@@ -73,6 +73,7 @@ import numpy as np
 # work (the same convention used by external_sci -> sbd_wrapper).
 import sbd_wrapper
 import scratch_pruning
+import scheduler
 import sqd_quantum_sampling
 
 
@@ -259,16 +260,6 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
 # ---------------------------------------------------------------------------
 # Slurm script generation (mirrors external_sci._write_sbd_slurm_script)
 # ---------------------------------------------------------------------------
-def _flatten_sbatch_options(d):
-    """``--key=value`` flattening (matches external_sci helper)."""
-    for k, v in (d or {}).items():
-        if k == "extra" and isinstance(v, dict):
-            for kk, vv in v.items():
-                yield f"--{kk.replace('_', '-')}={vv}"
-        else:
-            yield f"--{k.replace('_', '-')}={v}"
-
-
 def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
                             job_label, extra_exclude=None):
     """Write the per-SBD-call Slurm batch script and return its path.
@@ -339,18 +330,12 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
     if layout["cpus_per_task"] > 1:
         sbatch["cpus_per_task"] = layout["cpus_per_task"]
 
-    sbatch_opts = list(_flatten_sbatch_options(sbatch))
+    sched = scheduler.get(cfg)
     job_name = f"sqd_{job_label}_{os.path.basename(workdir)}"
     slurm_out = os.path.join(workdir, "slurm.out")
     slurm_err = os.path.join(workdir, "slurm.err")
 
-    header = "\n".join(
-        ["#!/bin/bash",
-         f"#SBATCH --job-name={job_name}",
-         f"#SBATCH --output={slurm_out}",
-         f"#SBATCH --error={slurm_err}"]
-        + [f"#SBATCH {opt}" for opt in sbatch_opts]
-    )
+    header = sched.header(job_name, slurm_out, slurm_err, sbatch)
 
     preamble = slurm.get("preamble", "")
     if isinstance(preamble, (list, tuple)):
@@ -406,7 +391,7 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
         "    fi\n"
         "}\n"
         "trap on_exit EXIT\n"
-        "echo \"RUNNING ${SLURM_JOB_ID:-?} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
+        f"echo \"RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
         f"{preamble_block}"
         f"{launcher_guard}"
         f"cd {shlex.quote(workdir)}\n"
@@ -428,20 +413,17 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
 # non-transient failure (unknown flag, missing partition) is surfaced at once.
 _SBATCH_TIMEOUT_S = 120
 _SBATCH_MAX_RETRIES = 5
-_TRANSIENT_SBATCH_MARKERS = (
-    "socket timed out", "unable to contact slurm controller", "try again",
-    "resource temporarily unavailable", "temporarily unavailable",
-    "communication connection failure", "connection refused", "timed out",
-)
 
 
-def _submit_slurm_job(sh_path: str) -> str:
-    """``sbatch --parsable`` wrapper that surfaces sbatch stderr on failure and
-    retries transient controller-overload failures / timeouts."""
+def _submit_slurm_job(sh_path: str, cfg: Optional[dict] = None) -> str:
+    """Submit ``sh_path`` with the scheduler chosen in ``cfg`` (default Slurm:
+    ``sbatch --parsable``); surfaces stderr on failure and retries transient
+    controller-overload failures / timeouts."""
+    sched = scheduler.get(cfg)
     delay = 5.0
     for attempt in range(_SBATCH_MAX_RETRIES + 1):
         try:
-            proc = subprocess.run(["sbatch", "--parsable", sh_path],
+            proc = subprocess.run(sched.submit_command(sh_path),
                                   capture_output=True, text=True, check=False,
                                   timeout=_SBATCH_TIMEOUT_S)
         except subprocess.TimeoutExpired:
@@ -454,9 +436,9 @@ def _submit_slurm_job(sh_path: str) -> str:
                 f"{_SBATCH_MAX_RETRIES + 1} attempts for {sh_path}; the Slurm "
                 f"controller may be overloaded.")
         if proc.returncode == 0:
-            return proc.stdout.strip().split(";")[0]
+            return sched.parse_job_id(proc.stdout)
         stderr = proc.stderr or ""
-        transient = any(m in stderr.lower() for m in _TRANSIENT_SBATCH_MARKERS)
+        transient = any(m in stderr.lower() for m in sched.transient_markers)
         if transient and attempt < _SBATCH_MAX_RETRIES:
             time.sleep(delay + random.uniform(0.0, delay))
             delay = min(delay * 2, 60.0)
@@ -590,7 +572,7 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
             job_label=job_label, extra_exclude=excluded)
         with open(status_path, "w") as fh:
             fh.write("SUBMITTED\n")
-        jid = _submit_slurm_job(sh_path)
+        jid = _submit_slurm_job(sh_path, cfg)
         if verbose:
             verbose.info("  SQD %s: submitted Slurm job %s in %s%s",
                          job_label, jid, workdir,
@@ -678,7 +660,7 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                 extra_exclude=excluded_per_batch[i])
             with open(status_paths[i], "w") as fh:
                 fh.write("SUBMITTED\n")
-            jid = _submit_slurm_job(sh)
+            jid = _submit_slurm_job(sh, cfg)
             if verbose:
                 verbose.info("  SQD %s[%d]: submitted Slurm job %s in %s%s",
                              job_label, i, jid, workdir,

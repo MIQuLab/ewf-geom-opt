@@ -81,7 +81,7 @@ class _BatchSubmissionHarness(unittest.TestCase):
                 fh.write("#!/bin/sh\n")
             return sh
 
-        def stub_submit(sh_path):
+        def stub_submit(sh_path, cfg=None):
             self._next_jid += 1
             self.submitted.append((os.path.dirname(sh_path), self._next_jid))
             return str(self._next_jid)

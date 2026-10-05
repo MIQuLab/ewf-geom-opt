@@ -136,6 +136,7 @@ finally:
 
 from isolated_casci_gradient import build_ewf_grad, build_grad
 from embedding_lagrangian import assemble_global_rdms_rdm_t_lambda
+import scheduler
 
 # Geometry-optimisation backends (geomeTRIC / PyBerny / Sella) are imported
 # lazily by the helpers below, so only the optimizer actually selected via
@@ -1429,16 +1430,6 @@ def _stage_label(stage, cfg):
     raise ValueError(f"Unknown stage: {stage!r}")
 
 
-def _flatten_sbatch_options(d):
-    """Yield ``--key=value`` strings from a dict, recursing into ``extra``."""
-    for k, v in d.items():
-        if k == "extra" and isinstance(v, dict):
-            for kk, vv in v.items():
-                yield f"--{kk.replace('_', '-')}={vv}"
-        else:
-            yield f"--{k.replace('_', '-')}={v}"
-
-
 def resolve_solve_solver(frag_idx, cfg, workdir):
     """Resolve the cluster solver for fragment ``frag_idx``'s solve job.
 
@@ -1544,15 +1535,8 @@ def write_slurm_script(stage, frag_idx, cfg, workdir, config_path,
                 f"-> {solver} (slurm.{solver} resources)\n")
             solver_arg = f" --solver {solver}"
 
-    sbatch_opts = list(_flatten_sbatch_options(sl_stage))
-
-    sbatch_header = "\n".join(
-        ["#!/bin/bash",
-         f"#SBATCH --job-name={job_name}",
-         f"#SBATCH --output={log_out}",
-         f"#SBATCH --error={log_err}"]
-        + [f"#SBATCH {opt}" for opt in sbatch_opts]
-    )
+    sched = scheduler.get(cfg)
+    sbatch_header = sched.header(job_name, log_out, log_err, sl_stage)
 
     # The job manages its own status file so the driver never has to
     # call squeue/sacct.  An EXIT trap captures both successful and
@@ -1593,12 +1577,12 @@ def write_slurm_script(stage, frag_idx, cfg, workdir, config_path,
         f'    fi\n'
         f'}}\n'
         f'trap on_exit EXIT\n'
-        f'echo "RUNNING ${{SLURM_JOB_ID:-?}} $(date -u +%FT%TZ)" > "$STATUS_FILE"\n'
+        f'echo "RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)" > "$STATUS_FILE"\n'
         f'cd "{os.path.abspath(os.getcwd())}"\n'
         f'{preamble_block}'
         f'{probe_block}'
-        f'export OMP_NUM_THREADS=${{SLURM_NTASKS:-1}}\n'
-        f'export MKL_NUM_THREADS=${{SLURM_NTASKS:-1}}\n'
+        f'export OMP_NUM_THREADS=${{{sched.ntasks_var}:-1}}\n'
+        f'export MKL_NUM_THREADS=${{{sched.ntasks_var}:-1}}\n'
         f'{solver_comment}'
         f'{shlex.quote(py)} {shlex.quote(os.path.abspath(script_path))} '
         f'--config {shlex.quote(os.path.abspath(config_path))} '
@@ -1620,11 +1604,6 @@ def write_slurm_script(stage, frag_idx, cfg, workdir, config_path,
 # config bugs are not masked by retries.
 _SBATCH_TIMEOUT_S = 120
 _SBATCH_MAX_RETRIES = 5
-_TRANSIENT_SBATCH_MARKERS = (
-    "socket timed out", "unable to contact slurm controller", "try again",
-    "resource temporarily unavailable", "temporarily unavailable",
-    "communication connection failure", "connection refused", "timed out",
-)
 
 
 def _sbatch_backoff_sleep(base):
@@ -1633,8 +1612,9 @@ def _sbatch_backoff_sleep(base):
     time.sleep(base + random.uniform(0.0, base))
 
 
-def submit_slurm_job(sh_path):
-    """`sbatch --parsable <sh_path>` -> str job id.
+def submit_slurm_job(sh_path, cfg=None):
+    """Submit ``sh_path`` with the scheduler chosen in ``cfg`` (default
+    Slurm: `sbatch --parsable <sh_path>`) -> str job id.
 
     On failure, surface sbatch's stderr to the user (the default
     ``CalledProcessError`` only shows the exit code, which makes it
@@ -1642,11 +1622,12 @@ def submit_slurm_job(sh_path):
     controller-overload failures / timeouts are retried (see
     ``_SBATCH_*`` above); persistent failures raise.
     """
+    sched = scheduler.get(cfg)
     delay = 5.0
     for attempt in range(_SBATCH_MAX_RETRIES + 1):
         try:
             proc = subprocess.run(
-                ["sbatch", "--parsable", sh_path],
+                sched.submit_command(sh_path),
                 capture_output=True, text=True, check=False,
                 timeout=_SBATCH_TIMEOUT_S)
         except subprocess.TimeoutExpired:
@@ -1661,9 +1642,9 @@ def submit_slurm_job(sh_path):
                 f"{_SBATCH_MAX_RETRIES + 1} attempts for {sh_path}; the Slurm "
                 f"controller may be overloaded.")
         if proc.returncode == 0:
-            return proc.stdout.strip().split(";")[0]
+            return sched.parse_job_id(proc.stdout)
         stderr = proc.stderr or ""
-        transient = any(m in stderr.lower() for m in _TRANSIENT_SBATCH_MARKERS)
+        transient = any(m in stderr.lower() for m in sched.transient_markers)
         if transient and attempt < _SBATCH_MAX_RETRIES:
             print(f"[driver] sbatch transient error for {sh_path}; retry "
                   f"{attempt + 1}/{_SBATCH_MAX_RETRIES}: {stderr.strip()[:200]}")
@@ -3012,7 +2993,7 @@ def _submit_stage(stage, nfrag, cfg, workdir, config_path, script_path,
         # file during the brief gap between submission and job start-up.
         with open(status_files[i], "w") as fh:
             fh.write("SUBMITTED\n")
-        jid = submit_slurm_job(sh)
+        jid = submit_slurm_job(sh, cfg)
         # The trailing 'SUBMITTED' token keeps wait_for_slurm_jobs in 'queued'
         # state until the job itself overwrites the file with RUNNING/DONE/FAILED.
         with open(status_files[i], "w") as fh:

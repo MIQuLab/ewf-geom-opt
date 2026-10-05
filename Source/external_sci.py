@@ -76,6 +76,7 @@ from pyscf.fci import cistring
 
 import sbd_wrapper
 import scratch_pruning
+import scheduler
 
 
 # ---------------------------------------------------------------------------
@@ -516,16 +517,6 @@ def _build_sbd_command(cfg, fcidump_path, adet_path, bdet_path, rdm=0,
 # mirrors EWF-CI_Geom_Opt_HPC.py: the job writes RUNNING/DONE/FAILED to a status
 # file and the driver only reads the local filesystem.
 # ---------------------------------------------------------------------------
-def _flatten_sbatch_options(d):
-    '''Yield ``--key=value`` strings from a dict, recursing into ``extra``.'''
-    for k, v in (d or {}).items():
-        if k == 'extra' and isinstance(v, dict):
-            for kk, vv in v.items():
-                yield f"--{kk.replace('_', '-')}={vv}"
-        else:
-            yield f"--{k.replace('_', '-')}={v}"
-
-
 def _write_sbd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
                             extra_exclude=None):
     '''Write the per-cycle SBD Slurm batch script and return its path.
@@ -620,18 +611,12 @@ def _write_sbd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
     if layout['cpus_per_task'] > 1:
         sbatch['cpus_per_task'] = layout['cpus_per_task']
 
-    sbatch_opts = list(_flatten_sbatch_options(sbatch))
+    sched = scheduler.get(cfg)
     job_name = 'sbd_' + os.path.basename(workdir)
     slurm_out = os.path.join(workdir, 'slurm.out')
     slurm_err = os.path.join(workdir, 'slurm.err')
 
-    header = "\n".join(
-        ["#!/bin/bash",
-         f"#SBATCH --job-name={job_name}",
-         f"#SBATCH --output={slurm_out}",
-         f"#SBATCH --error={slurm_err}"]
-        + [f"#SBATCH {opt}" for opt in sbatch_opts]
-    )
+    header = sched.header(job_name, slurm_out, slurm_err, sbatch)
 
     # Optional environment preamble (sbd.slurm.preamble): module loads + PATH /
     # LD_LIBRARY_PATH exports emitted verbatim INSIDE the sub-job script, so the
@@ -701,7 +686,7 @@ def _write_sbd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
         "    fi\n"
         "}\n"
         "trap on_exit EXIT\n"
-        "echo \"RUNNING ${SLURM_JOB_ID:-?} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
+        f"echo \"RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
         f"{preamble_block}"
         f"{launcher_guard}"
         f"cd {shlex.quote(workdir)}\n"
@@ -716,9 +701,11 @@ def _write_sbd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
     return sh_path
 
 
-def _submit_slurm_job(sh_path):
-    '''``sbatch --parsable <sh_path>`` -> job id (str); surface stderr on fail.'''
-    proc = subprocess.run(["sbatch", "--parsable", sh_path],
+def _submit_slurm_job(sh_path, cfg=None):
+    '''Submit ``sh_path`` with the scheduler chosen in ``cfg`` (default Slurm:
+    ``sbatch --parsable <sh_path>``) -> job id (str); surface stderr on fail.'''
+    sched = scheduler.get(cfg)
+    proc = subprocess.run(sched.submit_command(sh_path),
                           capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise RuntimeError(
@@ -727,7 +714,7 @@ def _submit_slurm_job(sh_path):
             f"--- sbatch stderr ---\n{proc.stderr}\n"
             f"Hint: check the #SBATCH directives generated from the 'slurm' "
             f"block of config.yaml (e.g. unknown flags, unavailable partition).")
-    return proc.stdout.strip().split(";")[0]
+    return sched.parse_job_id(proc.stdout)
 
 
 def _read_status(path):
@@ -844,7 +831,7 @@ def _submit_sbd_and_wait(workdir, cmd, cfg, verbose=None, label='SBD'):
             workdir, cmd, log_path, status_path, cfg, extra_exclude=excluded)
         with open(status_path, 'w') as fh:
             fh.write('SUBMITTED\n')
-        jid = _submit_slurm_job(sh_path)
+        jid = _submit_slurm_job(sh_path, cfg)
         if verbose:
             verbose.info('  %s: submitted Slurm job %s%s, waiting ...', label, jid,
                          (' [excluding %s]' % ','.join(excluded)) if excluded else '')
