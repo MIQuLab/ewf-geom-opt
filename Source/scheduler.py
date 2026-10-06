@@ -216,3 +216,114 @@ def settings(cfg):
     """The config block of the chosen scheduler (``cfg['slurm']`` or
     ``cfg['lsf']``): job resources and job settings."""
     return cfg.setdefault(get(cfg).name, {})
+
+
+# ---------------------------------------------------------------------------
+# Node checks inside a sub-job script (scheduler-independent)
+# ---------------------------------------------------------------------------
+# A sub-job that finds its node unusable writes the node name (first line) and
+# the reason (second line) to a marker file and exits; the driver then
+# resubmits with that node excluded (``max_node_retries``).
+
+def gpu_guard(node_marker, ngpu, timeout=120):
+    """Bash lines that fail the job fast when fewer than ``ngpu`` CUDA devices
+    are usable on the node.
+
+    The SBD GPU build picks its device with ``rank % device_count``, so a job
+    that sees no device dies with an integer divide-by-zero; a GPU that does
+    not answer can also hang its start-up for minutes first (observed on an LSF
+    cluster).  The check asks the CUDA driver itself (``cuInit`` +
+    ``cuDeviceGetCount``, which honour ``CUDA_VISIBLE_DEVICES``) with a time
+    limit, and logs what the node reports.  The marker's reason tells a node
+    with too few devices from a CUDA driver error and from a check that timed
+    out.  Without ``python3`` on the node it counts ``nvidia-smi -L``, limited
+    to the devices that ``CUDA_VISIBLE_DEVICES`` names when it is set.
+    """
+    import shlex
+    m = shlex.quote(node_marker)
+    n = int(ngpu)
+    t = int(timeout)
+    return (
+        "# --- GPU check: fail fast on a node whose GPU is not usable ----------\n"
+        "echo \"node $(hostname -s) CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-unset}\"\n"
+        "tmo=\n"
+        "if command -v timeout >/dev/null 2>&1; then\n"
+        f"    tmo=\"timeout -k 10 {t}\"\n"
+        "else\n"
+        "    echo \"no timeout command: the GPU check runs without a time limit\"\n"
+        "fi\n"
+        "$tmo nvidia-smi --query-gpu=name,index,compute_mode,memory.used,"
+        "memory.total --format=csv,noheader 2>&1 || echo \"nvidia-smi failed (exit $?)\"\n"
+        "ngpu_seen=0\n"
+        "gpu_why=\n"
+        "if command -v python3 >/dev/null 2>&1; then\n"
+        "    # Last line of the output: '<device count> <reason>'.\n"
+        "    gpu_out=$($tmo python3 - <<'PYEOF'\n"
+        "import ctypes\n"
+        "try:\n"
+        "    cuda = ctypes.CDLL('libcuda.so.1')\n"
+        "except OSError as e:\n"
+        "    print('0 libcuda.so.1 not loadable: %s' % e)\n"
+        "else:\n"
+        "    n = ctypes.c_int(0)\n"
+        "    rc = cuda.cuInit(0)\n"
+        "    if rc == 0:\n"
+        "        rc = cuda.cuDeviceGetCount(ctypes.byref(n))\n"
+        "    if rc == 0:\n"
+        "        print('%d ok' % n.value)\n"
+        "    else:\n"
+        "        print('0 CUDA driver error %d' % rc)\n"
+        "PYEOF\n"
+        ")\n"
+        "    gpu_rc=$?\n"
+        "    gpu_line=$(printf '%s\\n' \"$gpu_out\" | tail -n 1)\n"
+        "    case $gpu_rc in\n"
+        "        0) ngpu_seen=${gpu_line%% *}; gpu_why=${gpu_line#* } ;;\n"
+        f"        124|137) gpu_why=\"GPU check timed out after {t} s\" ;;\n"
+        "        *) gpu_why=\"GPU check failed (exit $gpu_rc)\" ;;\n"
+        "    esac\n"
+        "else\n"
+        "    ngpu_seen=$($tmo nvidia-smi -L 2>/dev/null | grep -c '^GPU ') || true\n"
+        "    if [ \"${CUDA_VISIBLE_DEVICES+set}\" = set ]; then\n"
+        "        case \"$CUDA_VISIBLE_DEVICES\" in\n"
+        "            *NoDevFiles*) ngpu_cvd=0 ;;\n"
+        "            *) ngpu_cvd=$(printf '%s\\n' \"$CUDA_VISIBLE_DEVICES\" | tr ',' '\\n' | grep -c .) || true ;;\n"
+        "        esac\n"
+        "        [ \"${ngpu_cvd:-0}\" -lt \"${ngpu_seen:-0}\" ] && ngpu_seen=${ngpu_cvd:-0}\n"
+        "    fi\n"
+        "fi\n"
+        "case \"$ngpu_seen\" in ''|*[!0-9]*) ngpu_seen=0 ;; esac\n"
+        f"echo \"CUDA devices usable: $ngpu_seen (need {n})${{gpu_why:+, $gpu_why}}\"\n"
+        f"if [ \"$ngpu_seen\" -lt {n} ]; then\n"
+        f"    gpu_reason=\"CUDA saw $ngpu_seen GPU(s), need {n}\"\n"
+        "    [ -n \"$gpu_why\" ] && [ \"$gpu_why\" != ok ] && gpu_reason=\"$gpu_reason: $gpu_why\"\n"
+        f"    {{ hostname -s; echo \"$gpu_reason\"; }} > {m} 2>/dev/null || true\n"
+        "    echo \"ERROR: node $(hostname -s): $gpu_reason.\" >&2\n"
+        "    echo \"  The driver will resubmit on another node (excluding this one).\" >&2\n"
+        "    exit 3\n"
+        "fi\n"
+    )
+
+
+def read_node_marker(path):
+    """``(node, reason)`` from a node marker file, or ``("", "")`` without
+    one.  Markers written before the reason line existed hold only the node,
+    and their reason is the missing MPI launcher."""
+    try:
+        with open(path) as fh:
+            lines = [l.strip() for l in fh.read().splitlines() if l.strip()]
+    except OSError:
+        return "", ""
+    if not lines:
+        return "", ""
+    return lines[0], (lines[1] if len(lines) > 1 else "MPI launcher not found")
+
+
+def retry_note(retries, excluded, reason):
+    """Text for a give-up error after bad-node retries: how many, the
+    excluded nodes, and the last node's reason ('' without retries)."""
+    if not retries and not reason:
+        return ""
+    return (" after %d bad-node retr%s (excluded %s; last node: %s)"
+            % (retries, "y" if retries == 1 else "ies",
+               ",".join(excluded) or "none", reason or "no marker"))

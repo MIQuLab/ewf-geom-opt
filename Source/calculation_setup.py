@@ -625,7 +625,7 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  # placement / mem / time (and optional extra.exclude).")
         a("  slurm:")
         a("    poll_interval: 15")
-        a("    max_node_retries: 5       # resubmit on another node if mpirun is missing")
+        a("    max_node_retries: 5       # resubmit elsewhere if mpirun is missing or no GPU is usable")
         _emit_slurm_preamble(a, H, gpu)
         a("    sbatch:")
         sbd_mem = "500G" if gpu else "1T"   # <-- UPDATE to your node size
@@ -748,7 +748,7 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  # knobs above; set only placement / mem / time (and optional extra.exclude).")
         a("  slurm:")
         a("    poll_interval: 15")
-        a("    max_node_retries: 5       # resubmit on another node if mpirun is missing")
+        a("    max_node_retries: 5       # resubmit elsewhere if mpirun is missing or no GPU is usable")
         _emit_slurm_preamble(a, H, gpu)
         a("    sbatch:")
         sqd_mem = "500G" if gpu else "1T"   # <-- UPDATE to your node size

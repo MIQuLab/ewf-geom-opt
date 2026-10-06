@@ -666,7 +666,7 @@ def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
     launcher_guard = (
         f"if ! command -v {ql} >/dev/null 2>&1; then\n"
         # Record the bad node so the driver can resubmit elsewhere (auto-retry).
-        f"    hostname -s > {shlex.quote(node_marker)} 2>/dev/null || true\n"
+        f"    {{ hostname -s; echo \"MPI launcher {ql} not found\"; }} > {shlex.quote(node_marker)} 2>/dev/null || true\n"
         f"    echo \"ERROR: MPI launcher {ql} not found on node $(hostname -s).\" >&2\n"
         f"    echo \"  The MPICH install is likely not mounted on this node, or the\" >&2\n"
         f"    echo \"  env preamble (module load / PATH export) did not apply.\" >&2\n"
@@ -690,6 +690,10 @@ def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
             gpu=(int(cfg.get("proc_type", 1)) == 1),
             gpu_processes=resource_probe.gpu_processes(cfg),
             **resource_probe.schedule(cfg))
+    # GPU jobs also check that the node's GPUs are usable (see scheduler.gpu_guard).
+    gpu_guard = ''
+    if cfg['proc_type'] == 1:
+        gpu_guard = scheduler.gpu_guard(node_marker, int(cfg['gpus_per_batch']))
 
     # The job manages its own status file (DONE / FAILED <rc>) via an EXIT trap
     # so the driver never has to query the Slurm controller.
@@ -708,6 +712,7 @@ def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
         f"echo \"RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
         f"{preamble_block}"
         f"{launcher_guard}"
+        f"{gpu_guard}"
         f"cd {shlex.quote(workdir)}\n"
         f"{probe_block}"
         f"{run_cmd} > {shlex.quote(log_path)} 2>&1\n"
@@ -830,7 +835,10 @@ def _warm_start_enabled(cfg):
 
 def _submit_sbd_and_wait(workdir, cmd, cfg, verbose=None, label='SBD'):
     '''Submit one SBD ``mpirun`` job (``cmd``) as a Slurm job in ``workdir`` and
-    block until it reports DONE, with the mpirun-missing bad-node auto-retry.
+    block until it reports DONE, with the bad-node auto-retry: a job whose
+    node has no MPI launcher or no usable GPU records the node in
+    ``mpirun_missing.node`` and is resubmitted elsewhere, at most
+    ``max_node_retries`` times.
 
     Factored out of :func:`sbd_eigensolver` so the per-cycle SCI diagonalizations
     and the final ``--rdm 1`` RDM job (:meth:`ExternalEigSelectedCI.make_rdm12_sbd`)
@@ -845,6 +853,8 @@ def _submit_sbd_and_wait(workdir, cmd, cfg, verbose=None, label='SBD'):
     max_node_retries = int(sl.get('max_node_retries', 5))
 
     excluded = []
+    retries = 0
+    reason = ''
     while True:
         if os.path.exists(node_marker):     # clear stale marker from a prior try
             os.remove(node_marker)
@@ -874,27 +884,21 @@ def _submit_sbd_and_wait(workdir, cmd, cfg, verbose=None, label='SBD'):
                 pass
             return log_path
 
-        # FAILED: was it the mpirun-missing (bad node) case?  Resubmit elsewhere.
-        bad_node = ''
-        if os.path.exists(node_marker):
-            try:
-                bad_node = open(node_marker).read().strip()
-            except OSError:
-                bad_node = ''
-        if bad_node and len(excluded) < max_node_retries:
+        # FAILED: did the job find its node unusable?  Resubmit elsewhere.
+        bad_node, reason = scheduler.read_node_marker(node_marker)
+        if bad_node and retries < max_node_retries:
+            retries += 1
             if bad_node not in excluded:
                 excluded.append(bad_node)
             if verbose:
-                verbose.info('  %s: mpirun unavailable on node %s; '
+                verbose.info('  %s: node %s unusable (%s); '
                              'resubmitting (retry %d/%d), excluding %s',
-                             label, bad_node, len(excluded),
+                             label, bad_node, reason, retries,
                              max_node_retries, ','.join(excluded))
             continue
 
         # Different failure, or out of bad-node retries -> give up.
-        extra = (' after %d bad-node retr%s (excluded %s)'
-                 % (len(excluded), 'y' if len(excluded) == 1 else 'ies',
-                    ','.join(excluded))) if excluded else ''
+        extra = scheduler.retry_note(retries, excluded, reason)
         raise RuntimeError(
             "SBD " + scheduler.get(cfg).label + " job failed (%s)%s; inspect %s and the slurm.out/slurm.err "
             "next to it." % (status, extra, log_path))
@@ -948,7 +952,7 @@ def sbd_eigensolver(op, x0, precond, nroots=1, ndim=None, myci=None,
 
     # Submit this SBD diagonalization as its own Slurm job (resources from the
     # config.yaml 'slurm' block) and block until it finishes, with the
-    # mpirun-missing bad-node auto-retry (see _submit_sbd_and_wait).
+    # bad-node auto-retry (see _submit_sbd_and_wait).
     t0 = time.time()
     log_path = _submit_sbd_and_wait(
         workdir, cmd, cfg, verbose=verbose,
