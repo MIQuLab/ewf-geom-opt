@@ -118,12 +118,14 @@ def sqd_parallel_layout(cfg: dict) -> dict:
                 cpus_per_task=omp, gpus_per_node=None, ntasks_per_node=None)
 
 
-def _mpi_env_arg(proc_type, name, value):
+def _mpi_env_arg(proc_type, name, value, flavor=None):
     """OpenMPI/MPICH-aware ``-x`` vs ``-env`` env passing -- see
-    :func:`external_sci._mpi_env_arg`."""
-    if proc_type == 1:      # MPICH / Hydra (GPU)
+    :func:`external_sci._mpi_env_arg` (``flavor`` from ``sqd.mpi_flavor``)."""
+    if flavor is None:
+        flavor = "mpich" if proc_type == 1 else "openmpi"
+    if flavor == "mpich":   # MPICH / Hydra
         return f"-env {name} {value}"
-    return f"-x {name}={value}"   # OpenMPI (CPU)
+    return f"-x {name}={value}"   # OpenMPI
 
 
 def _count_det_strings(path):
@@ -184,7 +186,8 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
     layout = sqd_parallel_layout(cfg)
     proc_type = cfg["proc_type"]
     exe = cfg["sbd_exe_path_gpu"] if proc_type == 1 else cfg["sbd_exe_path_cpu"]
-    omp_env = _mpi_env_arg(proc_type, "OMP_NUM_THREADS", layout["omp"])
+    omp_env = _mpi_env_arg(proc_type, "OMP_NUM_THREADS", layout["omp"],
+                           cfg.get("mpi_flavor"))
     launcher = cfg.get("mpi_launcher", "mpirun")
     base = (
         f"{launcher} -np {layout['nranks']} {omp_env} {exe} "
@@ -290,47 +293,59 @@ def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
     status_path = os.path.abspath(status_path)
     log_path = os.path.abspath(log_path)
 
-    slurm = cfg.get("slurm", {}) or {}
-    sbatch = dict(slurm.get("sbatch", {}) or {})
-
-    # Merge configured exclude with dynamically discovered bad nodes.
-    extra = dict(sbatch.get("extra", {}) or {})
-    excl = [n.strip() for n in str(extra.get("exclude", "")).split(",") if n.strip()]
-    for n in (extra_exclude or []):
-        if n and n not in excl:
-            excl.append(n)
-    if excl:
-        extra["exclude"] = ",".join(excl)
-        sbatch["extra"] = extra
-
-    layout = sqd_parallel_layout(cfg)
-    derived = {"ntasks": layout["ntasks"],
-               "ntasks_per_node": layout["ntasks_per_node"],
-               "gpus_per_node": layout["gpus_per_node"],
-               "cpus_per_task": layout["cpus_per_task"],
-               "gres": None}
-    for key, dval in derived.items():
-        for variant in {key, key.replace("_", "-")}:
-            if variant in sbatch:
-                uval = sbatch.pop(variant)
-                if dval is not None and str(uval) != str(dval):
-                    print(f"[warn] sqd.slurm.sbatch.{variant}={uval!r} overridden "
-                          f"-> {dval} (derived from sqd.proc_type + "
-                          f"gpus_per_batch/cpus_per_gpu/cpus_per_batch).",
-                          file=sys.stderr)
-                elif key == "gres":
-                    print(f"[warn] sqd.slurm.sbatch.{variant}={uval!r} dropped; "
-                          f"GPUs are requested via --gpus-per-node.",
-                          file=sys.stderr)
-    sbatch["ntasks"] = layout["ntasks"]
-    if layout["ntasks_per_node"] is not None:
-        sbatch["ntasks_per_node"] = layout["ntasks_per_node"]
-    if layout["gpus_per_node"] is not None:
-        sbatch["gpus_per_node"] = layout["gpus_per_node"]
-    if layout["cpus_per_task"] > 1:
-        sbatch["cpus_per_task"] = layout["cpus_per_task"]
-
+    # Settings block of the chosen scheduler (sqd.slurm or sqd.lsf), and its
+    # resource options (sbatch / bsub).
     sched = scheduler.get(cfg)
+    slurm = cfg.get(sched.name, {}) or {}
+    sbatch = dict(slurm.get(sched.resources_key, {}) or {})
+
+    if sched.name == "slurm":
+        # Merge configured exclude with dynamically discovered bad nodes.
+        extra = dict(sbatch.get("extra", {}) or {})
+        excl = [n.strip() for n in str(extra.get("exclude", "")).split(",") if n.strip()]
+        for n in (extra_exclude or []):
+            if n and n not in excl:
+                excl.append(n)
+        if excl:
+            extra["exclude"] = ",".join(excl)
+            sbatch["extra"] = extra
+
+        layout = sqd_parallel_layout(cfg)
+        derived = {"ntasks": layout["ntasks"],
+                   "ntasks_per_node": layout["ntasks_per_node"],
+                   "gpus_per_node": layout["gpus_per_node"],
+                   "cpus_per_task": layout["cpus_per_task"],
+                   "gres": None}
+        for key, dval in derived.items():
+            for variant in {key, key.replace("_", "-")}:
+                if variant in sbatch:
+                    uval = sbatch.pop(variant)
+                    if dval is not None and str(uval) != str(dval):
+                        print(f"[warn] sqd.slurm.sbatch.{variant}={uval!r} overridden "
+                              f"-> {dval} (derived from sqd.proc_type + "
+                              f"gpus_per_batch/cpus_per_gpu/cpus_per_batch).",
+                              file=sys.stderr)
+                    elif key == "gres":
+                        print(f"[warn] sqd.slurm.sbatch.{variant}={uval!r} dropped; "
+                              f"GPUs are requested via --gpus-per-node.",
+                              file=sys.stderr)
+        sbatch["ntasks"] = layout["ntasks"]
+        if layout["ntasks_per_node"] is not None:
+            sbatch["ntasks_per_node"] = layout["ntasks_per_node"]
+        if layout["gpus_per_node"] is not None:
+            sbatch["gpus_per_node"] = layout["gpus_per_node"]
+        if layout["cpus_per_task"] > 1:
+            sbatch["cpus_per_task"] = layout["cpus_per_task"]
+
+    else:
+        # Other schedulers: see external_sci._write_sbd_job_script.
+        excl = slurm.get("exclude") or []
+        if isinstance(excl, str):
+            excl = excl.split(",")
+        excl = [str(h).strip() for h in excl if str(h).strip()]
+        excl += [h for h in (extra_exclude or []) if h and h not in excl]
+        sbatch = sched.sub_job_resources(sbatch, sqd_parallel_layout(cfg), excl)
+
     job_name = f"sqd_{job_label}_{os.path.basename(workdir)}"
     slurm_out = os.path.join(workdir, "slurm.out")
     slurm_err = os.path.join(workdir, "slurm.err")
@@ -344,7 +359,7 @@ def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
     preamble_block = ""
     if preamble:
         preamble_block = (
-            "# --- sqd.slurm.preamble: set up GPU/MPI env on this node --------\n"
+            f"# --- sqd.{sched.name}.preamble: set up GPU/MPI env on this node --------\n"
             "set +u  # module/env scripts commonly reference unset variables\n"
             f"{preamble}\n"
             "set -u\n"
@@ -433,8 +448,8 @@ def _submit_job(sh_path: str, cfg: Optional[dict] = None) -> str:
                 delay = min(delay * 2, 60.0)
                 continue
             raise RuntimeError(
-                f"sbatch timed out (> {_SUBMIT_TIMEOUT_S}s) on all "
-                f"{_SUBMIT_MAX_RETRIES + 1} attempts for {sh_path}; the Slurm "
+                f"{sched.submit_program} timed out (> {_SUBMIT_TIMEOUT_S}s) on all "
+                f"{_SUBMIT_MAX_RETRIES + 1} attempts for {sh_path}; the {sched.label} "
                 f"controller may be overloaded.")
         if proc.returncode == 0:
             return sched.parse_job_id(proc.stdout)
@@ -444,12 +459,13 @@ def _submit_job(sh_path: str, cfg: Optional[dict] = None) -> str:
             time.sleep(delay + random.uniform(0.0, delay))
             delay = min(delay * 2, 60.0)
             continue
+        prog = sched.submit_program
         raise RuntimeError(
-            f"sbatch failed (exit {proc.returncode}) for {sh_path}\n"
-            f"--- sbatch stdout ---\n{proc.stdout}\n"
-            f"--- sbatch stderr ---\n{proc.stderr}\n"
-            f"Hint: check #SBATCH directives generated from the 'sqd.slurm' "
-            f"block of config.yaml (unknown flags, missing partition).")
+            f"{prog} failed (exit {proc.returncode}) for {sh_path}\n"
+            f"--- {prog} stdout ---\n{proc.stdout}\n"
+            f"--- {prog} stderr ---\n{proc.stderr}\n"
+            f"Hint: check {sched.directive} directives generated from the "
+            f"'sqd.{sched.name}' block of config.yaml ({sched.submit_hint}).")
 
 
 class _StdoutLogger:
@@ -560,7 +576,7 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
     log_path = os.path.join(workdir, "sbd_solver_logfile.log")
     status_path = os.path.join(workdir, "sbd_job.status")
     node_marker = os.path.join(workdir, "mpirun_missing.node")
-    sl = cfg.get("slurm", {}) or {}
+    sl = cfg.get(scheduler.get(cfg).name, {}) or {}
     poll = int(sl.get("poll_interval", 15))
     max_node_retries = int(sl.get("max_node_retries", 5))
 
@@ -575,7 +591,7 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
             fh.write("SUBMITTED\n")
         jid = _submit_job(sh_path, cfg)
         if verbose:
-            verbose.info("  SQD %s: submitted Slurm job %s in %s%s",
+            verbose.info("  SQD %s: submitted " + scheduler.get(cfg).label + " job %s in %s%s",
                          job_label, jid, workdir,
                          (" [excluding %s]" % ",".join(excluded)) if excluded else "")
         # Wait for this one (the iteration-level orchestration submits in
@@ -625,7 +641,7 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
     handled inside each batch's wait loop, but the submissions for sibling
     batches go out first so they queue concurrently.
     """
-    sl = cfg.get("slurm", {}) or {}
+    sl = cfg.get(scheduler.get(cfg).name, {}) or {}
     poll = int(sl.get("poll_interval", 15))
     max_node_retries = int(sl.get("max_node_retries", 5))
     fcidump_path = cfg["__fcidump_path"]
@@ -663,7 +679,7 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                 fh.write("SUBMITTED\n")
             jid = _submit_job(sh, cfg)
             if verbose:
-                verbose.info("  SQD %s[%d]: submitted Slurm job %s in %s%s",
+                verbose.info("  SQD %s[%d]: submitted " + scheduler.get(cfg).label + " job %s in %s%s",
                              job_label, i, jid, workdir,
                              (" [excluding %s]" % ",".join(excluded_per_batch[i]))
                              if excluded_per_batch[i] else "")

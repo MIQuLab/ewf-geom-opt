@@ -27,6 +27,7 @@ only from standard input).
 """
 
 import re
+import sys
 
 
 class Slurm:
@@ -34,6 +35,9 @@ class Slurm:
 
     name = "slurm"
     label = "Slurm"
+    # Key, inside a sub-job settings block (sbd.slurm / sqd.slurm), of the
+    # dict of resource options.
+    resources_key = "sbatch"
     directive = "#SBATCH"
     submit_hint = ("unknown flags such as --memory (use --mem), or an "
                    "unavailable partition")
@@ -94,6 +98,7 @@ class Lsf:
 
     name = "lsf"
     label = "LSF"
+    resources_key = "bsub"
     directive = "#BSUB"
     submit_hint = "unknown options, or an unavailable queue"
     job_id_var = "LSB_JOBID"
@@ -132,6 +137,51 @@ class Lsf:
              f"#BSUB -eo {err}"]
             + [f"#BSUB {opt}" for opt in self.options(resources)]
         )
+
+    def sub_job_resources(self, user, layout, exclude):
+        """bsub options for an SBD / SQD sub-job: the user's ``bsub`` block
+        (sbd.lsf.bsub / sqd.lsf.bsub) plus what the code derives from the
+        parallel layout, which the user block cannot override:
+
+        * ``-n``: slots = MPI ranks x OpenMP threads per rank;
+        * ``span[ptile=...]`` in ``-R``: all slots on one node (GPU runs);
+        * ``-gpu "num=<gpus>:mode=shared:j_exclusive=yes[:<user gpu options>]"``:
+          shared among the job's own ranks (several ranks feed each GPU) but
+          not with other jobs (j_exclusive; a GPU shared with another job ran
+          out of memory); a user ``gpu`` entry such as
+          ``gmodel=NVIDIAA100_SXM4_80GB`` is appended;
+        * ``select[hname!=...]`` in ``-R``: hosts to avoid (the bad-node retry).
+
+        The user's ``R`` string (for example ``rusage[mem=4]``) is kept and the
+        derived sections are added to it.
+        """
+        opts = dict(user or {})
+        gpu_user = ":".join(
+            p for p in str(opts.pop("gpu", "") or "").split(":")
+            if p and not p.startswith(("num=", "mode=", "j_exclusive=")))
+        r_parts = [str(opts.pop("R", "") or "").strip()]
+        per_rank = int(layout["cpus_per_task"])
+        slots = int(layout["ntasks"]) * per_rank
+        if "n" in opts and str(opts["n"]) != str(slots):
+            print(f"[warn] bsub n={opts['n']!r} overridden -> {slots} (MPI ranks x "
+                  f"threads per rank from the parallel layout).", file=sys.stderr)
+        opts["n"] = slots
+        if layout.get("ntasks_per_node") is not None:
+            r_parts.append(f"span[ptile={int(layout['ntasks_per_node']) * per_rank}]")
+        hosts = [h for h in (exclude or []) if h]
+        if hosts:
+            r_parts.append("select[" + " && ".join(f"hname!={h}" for h in hosts) + "]")
+        r = " ".join(p for p in r_parts if p)
+        if r:
+            opts["R"] = r
+        gpus = layout.get("gpus_per_node")
+        if gpus is not None:
+            # Slurm's "<type>:<n>" form carries a GPU type; LSF takes the model
+            # from the user's gpu entry (gmodel=...), so only the count is used.
+            ngpu = int(str(gpus).split(":")[-1])
+            opts["gpu"] = (f"num={ngpu}:mode=shared:j_exclusive=yes"
+                           + (f":{gpu_user}" if gpu_user else ""))
+        return opts
 
     def submit_command(self, script_path):
         return [self.submit_program]

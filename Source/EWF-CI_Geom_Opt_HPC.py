@@ -521,17 +521,13 @@ def load_config(path):
             "performance options, and the per-cycle 'sbd.slurm' resources "
             "(see the config.yaml template / "
             "SBD-in-PySCF-SCI-Exploration/README.md).")
-    # The SBD / SQD sub-jobs are not routed through the scheduler layer yet:
-    # they always submit to Slurm.  Refuse rather than
-    # call sbatch on a cluster that has another scheduler.
-    sched = scheduler.get(cfg)
-    sub_job_solvers = sorted(used_solvers & {"SCI_SBD", "SQD"})
-    if sched.name != "slurm" and sub_job_solvers:
-        raise ValueError(
-            f"job_scheduler: {sched.name} does not support the "
-            f"{', '.join(sub_job_solvers)} solver(s) yet: their sub-jobs are "
-            f"still submitted with sbatch.  Use FCI / SCI, or job_scheduler: "
-            f"slurm.")
+    # The SBD / SQD sub-jobs are submitted from inside the solve jobs, with the
+    # same scheduler: pass the choice down to their config blocks, which hold
+    # their own settings block per scheduler (sbd.slurm / sbd.lsf, ...).
+    sched = scheduler.get(cfg)  # also fails early on an unknown job_scheduler
+    for sub in ("sbd", "sqd"):
+        if isinstance(cfg.get(sub), dict):
+            cfg[sub].setdefault("job_scheduler", sched.name)
     if "SQD" in used_solvers and not cfg.get("sqd"):
         raise ValueError(
             "a cluster solver is set to 'SQD' but config.yaml has no 'sqd:' "
@@ -542,7 +538,6 @@ def load_config(path):
             "per-job 'sqd.slurm' resources (see the config.yaml template).")
     # Job settings and resources live in the block of the chosen scheduler
     # (``slurm:`` by default, ``lsf:`` with ``job_scheduler: lsf``).
-    scheduler.get(cfg)  # fail early on an unknown job_scheduler
     sl = scheduler.settings(cfg)
     sl.setdefault("python_executable", sys.executable or "python")
     sl.setdefault("poll_interval", 15)
