@@ -517,7 +517,7 @@ def _build_sbd_command(cfg, fcidump_path, adet_path, bdet_path, rdm=0,
 # mirrors EWF-CI_Geom_Opt_HPC.py: the job writes RUNNING/DONE/FAILED to a status
 # file and the driver only reads the local filesystem.
 # ---------------------------------------------------------------------------
-def _write_sbd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
+def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
                             extra_exclude=None):
     '''Write the per-cycle SBD Slurm batch script and return its path.
 
@@ -701,11 +701,12 @@ def _write_sbd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
     return sh_path
 
 
-def _submit_slurm_job(sh_path, cfg=None):
+def _submit_job(sh_path, cfg=None):
     '''Submit ``sh_path`` with the scheduler chosen in ``cfg`` (default Slurm:
     ``sbatch --parsable <sh_path>``) -> job id (str); surface stderr on fail.'''
     sched = scheduler.get(cfg)
     proc = subprocess.run(sched.submit_command(sh_path),
+                          input=sched.submit_input(sh_path),
                           capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise RuntimeError(
@@ -725,7 +726,7 @@ def _read_status(path):
         return ""
 
 
-def _wait_for_slurm_job(status_path, poll_interval=15, log_path=None):
+def _wait_for_job(status_path, poll_interval=15, log_path=None):
     '''Block until the job's status file reaches a terminal state and return it
     (``"DONE"`` or ``"FAILED <rc>"``).  The caller decides how to handle a
     failure (e.g. the bad-node auto-retry in :func:`sbd_eigensolver`).'''
@@ -827,15 +828,15 @@ def _submit_sbd_and_wait(workdir, cmd, cfg, verbose=None, label='SBD'):
     while True:
         if os.path.exists(node_marker):     # clear stale marker from a prior try
             os.remove(node_marker)
-        sh_path = _write_sbd_slurm_script(
+        sh_path = _write_sbd_job_script(
             workdir, cmd, log_path, status_path, cfg, extra_exclude=excluded)
         with open(status_path, 'w') as fh:
             fh.write('SUBMITTED\n')
-        jid = _submit_slurm_job(sh_path, cfg)
+        jid = _submit_job(sh_path, cfg)
         if verbose:
             verbose.info('  %s: submitted Slurm job %s%s, waiting ...', label, jid,
                          (' [excluding %s]' % ','.join(excluded)) if excluded else '')
-        status = _wait_for_slurm_job(status_path, poll_interval=poll,
+        status = _wait_for_job(status_path, poll_interval=poll,
                                      log_path=log_path)
         if status.startswith('DONE'):
             # Reduce this job's resource samples to peaks and record them

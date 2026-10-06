@@ -521,6 +521,17 @@ def load_config(path):
             "performance options, and the per-cycle 'sbd.slurm' resources "
             "(see the config.yaml template / "
             "SBD-in-PySCF-SCI-Exploration/README.md).")
+    # The SBD / SQD sub-jobs are not routed through the scheduler layer yet:
+    # they always submit to Slurm.  Refuse rather than
+    # call sbatch on a cluster that has another scheduler.
+    sched = scheduler.get(cfg)
+    sub_job_solvers = sorted(used_solvers & {"SCI_SBD", "SQD"})
+    if sched.name != "slurm" and sub_job_solvers:
+        raise ValueError(
+            f"job_scheduler: {sched.name} does not support the "
+            f"{', '.join(sub_job_solvers)} solver(s) yet: their sub-jobs are "
+            f"still submitted with sbatch.  Use FCI / SCI, or job_scheduler: "
+            f"slurm.")
     if "SQD" in used_solvers and not cfg.get("sqd"):
         raise ValueError(
             "a cluster solver is set to 'SQD' but config.yaml has no 'sqd:' "
@@ -529,7 +540,10 @@ def load_config(path):
             "paths, proc_type, SQD/ext-SQD parameters (iterations, "
             "n_batches, samples_per_batch, ext_sqd_dprime_cutoff), and the "
             "per-job 'sqd.slurm' resources (see the config.yaml template).")
-    sl = cfg.setdefault("slurm", {})
+    # Job settings and resources live in the block of the chosen scheduler
+    # (``slurm:`` by default, ``lsf:`` with ``job_scheduler: lsf``).
+    scheduler.get(cfg)  # fail early on an unknown job_scheduler
+    sl = scheduler.settings(cfg)
     sl.setdefault("python_executable", sys.executable or "python")
     sl.setdefault("poll_interval", 15)
     # Cap on how many per-fragment SOLVE jobs are kept in flight at once during
@@ -1459,10 +1473,10 @@ def resolve_solve_solver(frag_idx, cfg, workdir):
 def solve_stage_resources(cfg, solver):
     """Per-solver Slurm resource block for the cluster-solve wave
     (``slurm.FCI`` / ``slurm.SCI`` / ``slurm.SCI_SBD``)."""
-    return cfg["slurm"].get(solver, {})
+    return scheduler.settings(cfg).get(solver, {})
 
 
-def write_slurm_script(stage, frag_idx, cfg, workdir, config_path,
+def write_job_script(stage, frag_idx, cfg, workdir, config_path,
                        script_path):
     """Write the per-fragment Slurm batch script for ``stage`` and return
     its path.  ``stage`` is one of ``'dump'`` or ``'fci'``.
@@ -1478,7 +1492,7 @@ def write_slurm_script(stage, frag_idx, cfg, workdir, config_path,
     """
     if stage not in ("dump", "fci"):
         raise ValueError(f"Unknown stage: {stage!r}")
-    py = cfg["slurm"]["python_executable"]
+    py = scheduler.settings(cfg)["python_executable"]
 
     # Optional per-sub-job environment setup (slurm.preamble): module loads /
     # PATH / LD_LIBRARY_PATH lines emitted verbatim INSIDE each DUMP/solve
@@ -1488,7 +1502,7 @@ def write_slurm_script(stage, frag_idx, cfg, workdir, config_path,
     # module named 'yaml'" in worker sub-jobs on some sites (e.g. MSU).  Accepts
     # a block string or a list of lines.  (Using an absolute interpreter for
     # slurm.python_executable is the other half of this fix.)
-    preamble = cfg["slurm"].get("preamble", "")
+    preamble = scheduler.settings(cfg).get("preamble", "")
     if isinstance(preamble, (list, tuple)):
         preamble = "\n".join(str(x) for x in preamble)
     preamble = str(preamble).strip()
@@ -1518,7 +1532,7 @@ def write_slurm_script(stage, frag_idx, cfg, workdir, config_path,
     solver_comment = ""
     if stage == "dump":
         # DUMP wave: single resource block, no per-fragment solver.
-        sl_stage = cfg["slurm"]["dump"]
+        sl_stage = scheduler.settings(cfg)["dump"]
     else:
         # Solve wave: resolve THIS fragment's solver and request the matching
         # per-solver resource block.  In multi-solver mode also emit the audit
@@ -1602,17 +1616,17 @@ def write_slurm_script(stage, frag_idx, cfg, workdir, config_path,
 # failures are retried with exponential backoff + jitter.  A non-transient
 # failure (unknown flag, invalid partition) is surfaced immediately so real
 # config bugs are not masked by retries.
-_SBATCH_TIMEOUT_S = 120
-_SBATCH_MAX_RETRIES = 5
+_SUBMIT_TIMEOUT_S = 120
+_SUBMIT_MAX_RETRIES = 5
 
 
-def _sbatch_backoff_sleep(base):
+def _submit_backoff_sleep(base):
     """Sleep ``base`` seconds plus up to ``base`` of random jitter (so a fleet
     of retrying submitters does not resynchronize into another storm)."""
     time.sleep(base + random.uniform(0.0, base))
 
 
-def submit_slurm_job(sh_path, cfg=None):
+def submit_job(sh_path, cfg=None):
     """Submit ``sh_path`` with the scheduler chosen in ``cfg`` (default
     Slurm: `sbatch --parsable <sh_path>`) -> str job id.
 
@@ -1620,47 +1634,48 @@ def submit_slurm_job(sh_path, cfg=None):
     ``CalledProcessError`` only shows the exit code, which makes it
     impossible to diagnose e.g. an unknown ``--memory`` flag).  Transient
     controller-overload failures / timeouts are retried (see
-    ``_SBATCH_*`` above); persistent failures raise.
+    ``_SUBMIT_*`` above); persistent failures raise.
     """
     sched = scheduler.get(cfg)
+    prog = sched.submit_program
     delay = 5.0
-    for attempt in range(_SBATCH_MAX_RETRIES + 1):
+    for attempt in range(_SUBMIT_MAX_RETRIES + 1):
         try:
             proc = subprocess.run(
                 sched.submit_command(sh_path),
+                input=sched.submit_input(sh_path),
                 capture_output=True, text=True, check=False,
-                timeout=_SBATCH_TIMEOUT_S)
+                timeout=_SUBMIT_TIMEOUT_S)
         except subprocess.TimeoutExpired:
-            if attempt < _SBATCH_MAX_RETRIES:
-                print(f"[driver] sbatch timed out (> {_SBATCH_TIMEOUT_S}s) for "
-                      f"{sh_path}; retry {attempt + 1}/{_SBATCH_MAX_RETRIES}")
-                _sbatch_backoff_sleep(delay)
+            if attempt < _SUBMIT_MAX_RETRIES:
+                print(f"[driver] {prog} timed out (> {_SUBMIT_TIMEOUT_S}s) for "
+                      f"{sh_path}; retry {attempt + 1}/{_SUBMIT_MAX_RETRIES}")
+                _submit_backoff_sleep(delay)
                 delay = min(delay * 2, 60.0)
                 continue
             raise RuntimeError(
-                f"sbatch timed out (> {_SBATCH_TIMEOUT_S}s) on all "
-                f"{_SBATCH_MAX_RETRIES + 1} attempts for {sh_path}; the Slurm "
-                f"controller may be overloaded.")
+                f"{prog} timed out (> {_SUBMIT_TIMEOUT_S}s) on all "
+                f"{_SUBMIT_MAX_RETRIES + 1} attempts for {sh_path}; the "
+                f"{sched.label} controller may be overloaded.")
         if proc.returncode == 0:
             return sched.parse_job_id(proc.stdout)
         stderr = proc.stderr or ""
         transient = any(m in stderr.lower() for m in sched.transient_markers)
-        if transient and attempt < _SBATCH_MAX_RETRIES:
-            print(f"[driver] sbatch transient error for {sh_path}; retry "
-                  f"{attempt + 1}/{_SBATCH_MAX_RETRIES}: {stderr.strip()[:200]}")
-            _sbatch_backoff_sleep(delay)
+        if transient and attempt < _SUBMIT_MAX_RETRIES:
+            print(f"[driver] {prog} transient error for {sh_path}; retry "
+                  f"{attempt + 1}/{_SUBMIT_MAX_RETRIES}: {stderr.strip()[:200]}")
+            _submit_backoff_sleep(delay)
             delay = min(delay * 2, 60.0)
             continue
         raise RuntimeError(
-            f"sbatch failed (exit {proc.returncode}) for {sh_path}\n"
-            f"--- sbatch stdout ---\n{proc.stdout}\n"
-            f"--- sbatch stderr ---\n{proc.stderr}\n"
-            f"Hint: check #SBATCH directives in {sh_path}; common causes "
-            f"are unknown flags such as --memory (use --mem), or an "
-            f"unavailable partition.")
+            f"{prog} failed (exit {proc.returncode}) for {sh_path}\n"
+            f"--- {prog} stdout ---\n{proc.stdout}\n"
+            f"--- {prog} stderr ---\n{proc.stderr}\n"
+            f"Hint: check {sched.directive} directives in {sh_path}; common "
+            f"causes are {sched.submit_hint}.")
 
 
-def wait_for_slurm_jobs(status_files, poll_interval=15):
+def wait_for_jobs(status_files, poll_interval=15):
     """Block until every per-fragment status file reports a terminal state.
 
     The driver intentionally avoids talking to the Slurm controller
@@ -2956,7 +2971,7 @@ def _submit_stage(stage, nfrag, cfg, workdir, config_path, script_path,
     fragments are NOT submitted but their existing status file (written
     ``DONE`` by a previous run, or synthetically stamped here if the file
     is missing but the output artefact is present) is still returned in
-    the list, so :func:`wait_for_slurm_jobs` treats them as terminal.
+    the list, so :func:`wait_for_jobs` treats them as terminal.
 
     ``max_concurrent`` > 0 throttles submission so that at most that many jobs
     are in flight (``SUBMITTED`` / ``RUNNING``) at once: the remaining fragments
@@ -2987,19 +3002,19 @@ def _submit_stage(stage, nfrag, cfg, workdir, config_path, script_path,
               f"(output already on disk)")
 
     def _submit_one(i):
-        sh = write_slurm_script(
+        sh = write_job_script(
             stage, i, cfg, workdir, config_path, script_path)
         # Seed the status file BEFORE sbatch so we never see a missing
         # file during the brief gap between submission and job start-up.
         with open(status_files[i], "w") as fh:
             fh.write("SUBMITTED\n")
-        jid = submit_slurm_job(sh, cfg)
-        # The trailing 'SUBMITTED' token keeps wait_for_slurm_jobs in 'queued'
+        jid = submit_job(sh, cfg)
+        # The trailing 'SUBMITTED' token keeps wait_for_jobs in 'queued'
         # state until the job itself overwrites the file with RUNNING/DONE/FAILED.
         with open(status_files[i], "w") as fh:
             fh.write(f"SUBMITTED {jid}\n")
         print(f"[driver] Submitted {stage_label} fragment {i:>3d}  -> "
-              f"Slurm job {jid}  ({sh})")
+              f"{scheduler.get(cfg).label} job {jid}  ({sh})")
 
     pending = [i for i in range(nfrag) if i not in skip_set]
 
@@ -3064,7 +3079,7 @@ def _run_ewf_cycle(cfg, config_path, script_path, no_slurm=False,
 
     cluster_files = [fragment_paths(workdir, i)[0] for i in range(nfrag)]
     rdm_files = [fragment_paths(workdir, i)[1] for i in range(nfrag)]
-    poll = int(cfg["slurm"]["poll_interval"])
+    poll = int(scheduler.settings(cfg)["poll_interval"])
     restart = bool(cfg["calculation"].get("restart", False))
 
     # Wipe stale status files (and any pre-existing per-fragment data
@@ -3127,7 +3142,7 @@ def _run_ewf_cycle(cfg, config_path, script_path, no_slurm=False,
         dump_status_files = _submit_stage(
             "dump", nfrag, cfg, workdir, config_path, script_path,
             skip_indices=skip_dump)
-        wait_for_slurm_jobs(dump_status_files, poll_interval=poll)
+        wait_for_jobs(dump_status_files, poll_interval=poll)
         missing = wait_for_files_visible(cluster_files, label="cluster dump")
         if missing:
             raise RuntimeError(
@@ -3139,7 +3154,7 @@ def _run_ewf_cycle(cfg, config_path, script_path, no_slurm=False,
         skip_solve = ([i for i in range(nfrag) if _is_valid_h5(rdm_files[i])]
                       if restart else [])
         n_solve_new = nfrag - len(skip_solve)
-        max_conc = int(cfg["slurm"].get("max_concurrent_solve", 0) or 0)
+        max_conc = int(scheduler.settings(cfg).get("max_concurrent_solve", 0) or 0)
         throttle_note = (f", <= {max_conc} in flight" if max_conc > 0
                          else "")
         print(f"[{tag}] === Wave 2/2 : submitting {n_solve_new} solve "
@@ -3149,7 +3164,7 @@ def _run_ewf_cycle(cfg, config_path, script_path, no_slurm=False,
         fci_status_files = _submit_stage(
             "fci", nfrag, cfg, workdir, config_path, script_path,
             skip_indices=skip_solve, max_concurrent=max_conc, poll=poll)
-        wait_for_slurm_jobs(fci_status_files, poll_interval=poll)
+        wait_for_jobs(fci_status_files, poll_interval=poll)
 
     missing = wait_for_files_visible(rdm_files, label="RDM")
     if missing:

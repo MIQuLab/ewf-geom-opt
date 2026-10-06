@@ -258,13 +258,13 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
 
 
 # ---------------------------------------------------------------------------
-# Slurm script generation (mirrors external_sci._write_sbd_slurm_script)
+# Slurm script generation (mirrors external_sci._write_sbd_job_script)
 # ---------------------------------------------------------------------------
-def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
+def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
                             job_label, extra_exclude=None):
     """Write the per-SBD-call Slurm batch script and return its path.
 
-    Same pattern as :func:`external_sci._write_sbd_slurm_script`: the
+    Same pattern as :func:`external_sci._write_sbd_job_script`: the
     layout-controlled keys (``ntasks``/``gpus_per_node``/``cpus_per_task``,
     and any user-supplied ``gres``) are dropped from ``cfg['slurm']['sbatch']``
     with a warning if they conflict, and replaced by the values from
@@ -411,35 +411,36 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
 # and make sbatch time out or transiently fail.  Each attempt has a wall-clock
 # timeout; TRANSIENT failures are retried with exponential backoff + jitter.  A
 # non-transient failure (unknown flag, missing partition) is surfaced at once.
-_SBATCH_TIMEOUT_S = 120
-_SBATCH_MAX_RETRIES = 5
+_SUBMIT_TIMEOUT_S = 120
+_SUBMIT_MAX_RETRIES = 5
 
 
-def _submit_slurm_job(sh_path: str, cfg: Optional[dict] = None) -> str:
+def _submit_job(sh_path: str, cfg: Optional[dict] = None) -> str:
     """Submit ``sh_path`` with the scheduler chosen in ``cfg`` (default Slurm:
     ``sbatch --parsable``); surfaces stderr on failure and retries transient
     controller-overload failures / timeouts."""
     sched = scheduler.get(cfg)
     delay = 5.0
-    for attempt in range(_SBATCH_MAX_RETRIES + 1):
+    for attempt in range(_SUBMIT_MAX_RETRIES + 1):
         try:
             proc = subprocess.run(sched.submit_command(sh_path),
+                                  input=sched.submit_input(sh_path),
                                   capture_output=True, text=True, check=False,
-                                  timeout=_SBATCH_TIMEOUT_S)
+                                  timeout=_SUBMIT_TIMEOUT_S)
         except subprocess.TimeoutExpired:
-            if attempt < _SBATCH_MAX_RETRIES:
+            if attempt < _SUBMIT_MAX_RETRIES:
                 time.sleep(delay + random.uniform(0.0, delay))
                 delay = min(delay * 2, 60.0)
                 continue
             raise RuntimeError(
-                f"sbatch timed out (> {_SBATCH_TIMEOUT_S}s) on all "
-                f"{_SBATCH_MAX_RETRIES + 1} attempts for {sh_path}; the Slurm "
+                f"sbatch timed out (> {_SUBMIT_TIMEOUT_S}s) on all "
+                f"{_SUBMIT_MAX_RETRIES + 1} attempts for {sh_path}; the Slurm "
                 f"controller may be overloaded.")
         if proc.returncode == 0:
             return sched.parse_job_id(proc.stdout)
         stderr = proc.stderr or ""
         transient = any(m in stderr.lower() for m in sched.transient_markers)
-        if transient and attempt < _SBATCH_MAX_RETRIES:
+        if transient and attempt < _SUBMIT_MAX_RETRIES:
             time.sleep(delay + random.uniform(0.0, delay))
             delay = min(delay * 2, 60.0)
             continue
@@ -516,7 +517,7 @@ def _read_status(path):
         return ""
 
 
-def _wait_for_slurm_jobs(status_paths, poll_interval=15):
+def _wait_for_jobs(status_paths, poll_interval=15):
     """Block until every status file in ``status_paths`` is terminal.
 
     Returns a list of (path, final_status) in the input order.  Identical
@@ -567,19 +568,19 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
     while True:
         if os.path.exists(node_marker):
             os.remove(node_marker)
-        sh_path = _write_sqd_slurm_script(
+        sh_path = _write_sqd_job_script(
             workdir, cmd, log_path, status_path, cfg,
             job_label=job_label, extra_exclude=excluded)
         with open(status_path, "w") as fh:
             fh.write("SUBMITTED\n")
-        jid = _submit_slurm_job(sh_path, cfg)
+        jid = _submit_job(sh_path, cfg)
         if verbose:
             verbose.info("  SQD %s: submitted Slurm job %s in %s%s",
                          job_label, jid, workdir,
                          (" [excluding %s]" % ",".join(excluded)) if excluded else "")
         # Wait for this one (the iteration-level orchestration submits in
         # parallel by calling this in a thread; here we just block).
-        (_, status), = _wait_for_slurm_jobs([status_path], poll_interval=poll)
+        (_, status), = _wait_for_jobs([status_path], poll_interval=poll)
         if status.startswith("DONE"):
             # Peaks from this job's resource samples, beside the log.
             try:
@@ -654,13 +655,13 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
             node_marker = os.path.join(workdir, "mpirun_missing.node")
             if os.path.exists(node_marker):
                 os.remove(node_marker)
-            sh = _write_sqd_slurm_script(
+            sh = _write_sqd_job_script(
                 workdir, cmd, log_paths[i], status_paths[i], cfg,
                 job_label=f"{job_label}{i:03d}",
                 extra_exclude=excluded_per_batch[i])
             with open(status_paths[i], "w") as fh:
                 fh.write("SUBMITTED\n")
-            jid = _submit_slurm_job(sh, cfg)
+            jid = _submit_job(sh, cfg)
             if verbose:
                 verbose.info("  SQD %s[%d]: submitted Slurm job %s in %s%s",
                              job_label, i, jid, workdir,
@@ -668,7 +669,7 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                              if excluded_per_batch[i] else "")
 
         # Block for the whole wave.
-        results = _wait_for_slurm_jobs(status_paths, poll_interval=poll)
+        results = _wait_for_jobs(status_paths, poll_interval=poll)
 
         # Collect bad-node retries; anything still failing without a node
         # marker (or out of retries) is a hard error.
