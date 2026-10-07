@@ -86,7 +86,7 @@ class _BatchSubmissionHarness(unittest.TestCase):
             self.submitted.append((os.path.dirname(sh_path), self._next_jid))
             return str(self._next_jid)
 
-        def stub_wait(status_paths, poll_interval=15):
+        def stub_wait(status_paths, poll_interval=15, **kw):
             # Whatever was submitted finishes successfully.  The status files
             # are rewritten to DONE here, as the real jobs would.
             out = []

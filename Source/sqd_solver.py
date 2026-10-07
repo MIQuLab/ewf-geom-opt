@@ -410,13 +410,14 @@ def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
         "    fi\n"
         "}\n"
         "trap on_exit EXIT\n"
+        f"{sched.signal_traps}"
         f"echo \"RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
         f"{preamble_block}"
         f"{launcher_guard}"
         f"{gpu_guard}"
         f"cd {shlex.quote(workdir)}\n"
         f"{probe_block}"
-        f"{run_cmd} > {shlex.quote(log_path)} 2>&1\n"
+        + sched.main_command(f"{run_cmd} > {shlex.quote(log_path)} 2>&1")
     )
 
     sh_path = os.path.join(workdir, "sbd_job.sh")
@@ -538,20 +539,26 @@ def _read_status(path):
         return ""
 
 
-def _wait_for_jobs(status_paths, poll_interval=15):
+def _wait_for_jobs(status_paths, poll_interval=15, jobs=None, cfg=None,
+                   verbose=None):
     """Block until every status file in ``status_paths`` is terminal.
 
     Returns a list of (path, final_status) in the input order.  Identical
     in spirit to the per-cycle wait inside :mod:`external_sci`, just over
-    a *set* of concurrent batches.
+    a *set* of concurrent batches.  ``jobs`` (``(status_path, job id, node
+    marker)`` per job) lets :class:`scheduler.LivenessCheck` mark a job that
+    ended without writing its status ``FAILED lost`` (LSF only).
     """
     n = len(status_paths)
+    live = scheduler.LivenessCheck(cfg)
+    jobs = jobs or [(p, None, None) for p in status_paths]
     while True:
         statuses = [_read_status(p) for p in status_paths]
         done = sum(1 for s in statuses
                    if s.startswith("DONE") or s.startswith("FAILED"))
         if done == n:
             return list(zip(status_paths, statuses))
+        live.check(jobs, log=verbose)
         time.sleep(poll_interval)
 
 
@@ -603,7 +610,9 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
                          (" [excluding %s]" % ",".join(excluded)) if excluded else "")
         # Wait for this one (the iteration-level orchestration submits in
         # parallel by calling this in a thread; here we just block).
-        (_, status), = _wait_for_jobs([status_path], poll_interval=poll)
+        (_, status), = _wait_for_jobs(
+            [status_path], poll_interval=poll,
+            jobs=[(status_path, jid, node_marker)], cfg=cfg, verbose=verbose)
         if status.startswith("DONE"):
             # Peaks from this job's resource samples, beside the log.
             try:
@@ -654,6 +663,7 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
     retries_per_batch = [0 for _ in batch_workdirs]
     log_paths = [os.path.join(w, "sbd_solver_logfile.log") for w in batch_workdirs]
     status_paths = [os.path.join(w, "sbd_job.status") for w in batch_workdirs]
+    job_ids = [None for _ in batch_workdirs]
 
     while True:
         # Submit every batch that has not yet succeeded.
@@ -683,6 +693,7 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
             with open(status_paths[i], "w") as fh:
                 fh.write("SUBMITTED\n")
             jid = _submit_job(sh, cfg)
+            job_ids[i] = jid
             if verbose:
                 verbose.info("  SQD %s[%d]: submitted " + scheduler.get(cfg).label + " job %s in %s%s",
                              job_label, i, jid, workdir,
@@ -690,7 +701,10 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                              if excluded_per_batch[i] else "")
 
         # Block for the whole wave.
-        results = _wait_for_jobs(status_paths, poll_interval=poll)
+        results = _wait_for_jobs(
+            status_paths, poll_interval=poll, cfg=cfg, verbose=verbose,
+            jobs=[(p, j, os.path.join(w, "mpirun_missing.node"))
+                  for p, j, w in zip(status_paths, job_ids, batch_workdirs)])
 
         # Collect bad-node retries; anything still failing without a node
         # marker (or out of retries) is a hard error.

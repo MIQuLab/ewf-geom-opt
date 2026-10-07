@@ -709,13 +709,14 @@ def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
         "    fi\n"
         "}\n"
         "trap on_exit EXIT\n"
+        f"{sched.signal_traps}"
         f"echo \"RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
         f"{preamble_block}"
         f"{launcher_guard}"
         f"{gpu_guard}"
         f"cd {shlex.quote(workdir)}\n"
         f"{probe_block}"
-        f"{run_cmd} > {shlex.quote(log_path)} 2>&1\n"
+        + sched.main_command(f"{run_cmd} > {shlex.quote(log_path)} 2>&1")
     )
 
     sh_path = os.path.join(workdir, 'sbd_job.sh')
@@ -751,14 +752,19 @@ def _read_status(path):
         return ""
 
 
-def _wait_for_job(status_path, poll_interval=15, log_path=None):
+def _wait_for_job(status_path, poll_interval=15, log_path=None, jid=None,
+                  cfg=None, node_marker=None, verbose=None):
     '''Block until the job's status file reaches a terminal state and return it
     (``"DONE"`` or ``"FAILED <rc>"``).  The caller decides how to handle a
-    failure (e.g. the bad-node auto-retry in :func:`sbd_eigensolver`).'''
+    failure (e.g. the bad-node auto-retry in :func:`sbd_eigensolver`).  A job
+    the scheduler reports as ended without a status becomes ``FAILED lost``
+    (:class:`scheduler.LivenessCheck`; LSF only).'''
+    live = scheduler.LivenessCheck(cfg)
     while True:
         s = _read_status(status_path)
         if s.startswith("DONE") or s.startswith("FAILED"):
             return s
+        live.check([(status_path, jid, node_marker)], log=verbose)
         time.sleep(poll_interval)
 
 
@@ -868,7 +874,8 @@ def _submit_sbd_and_wait(workdir, cmd, cfg, verbose=None, label='SBD'):
                          scheduler.get(cfg).label, jid,
                          (' [excluding %s]' % ','.join(excluded)) if excluded else '')
         status = _wait_for_job(status_path, poll_interval=poll,
-                                     log_path=log_path)
+                               log_path=log_path, jid=jid, cfg=cfg,
+                               node_marker=node_marker, verbose=verbose)
         if status.startswith('DONE'):
             # Reduce this job's resource samples to peaks and record them
             # beside the log, so the measurement is available without having

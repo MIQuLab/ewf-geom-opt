@@ -1549,7 +1549,9 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
 
     # The job manages its own status file so the driver never has to
     # call squeue/sacct.  An EXIT trap captures both successful and
-    # failed exits (including SIGTERM from `scancel`).
+    # failed exits; a shell ended by a signal runs it with $? of the last
+    # finished command, so the back end may add traps that turn the signal
+    # into a failing exit code (scheduler.Lsf.signal_traps).
     # Peak host memory for this fragment job.  These run PySCF (FCI / SCI) on
     # CPU, so no device sampling -- but they are where the large-cluster memory
     # questions arise, and the measurement costs nothing.  Output is named per
@@ -1586,6 +1588,7 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
         f'    fi\n'
         f'}}\n'
         f'trap on_exit EXIT\n'
+        f'{sched.signal_traps}'
         f'echo "RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)" > "$STATUS_FILE"\n'
         f'cd "{os.path.abspath(os.getcwd())}"\n'
         f'{preamble_block}'
@@ -1593,10 +1596,10 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
         f'export OMP_NUM_THREADS=${{{sched.ntasks_var}:-1}}\n'
         f'export MKL_NUM_THREADS=${{{sched.ntasks_var}:-1}}\n'
         f'{solver_comment}'
+    ) + sched.main_command(
         f'{shlex.quote(py)} {shlex.quote(os.path.abspath(script_path))} '
         f'--config {shlex.quote(os.path.abspath(config_path))} '
-        f'--mode {worker_mode} --frag-idx {frag_idx}{solver_arg}{task_arg}\n'
-    )
+        f'--mode {worker_mode} --frag-idx {frag_idx}{solver_arg}{task_arg}')
 
     sh_path = os.path.join(stage_dir, f"frag_{tag}.sh")
     with open(sh_path, "w") as fh:
@@ -1670,7 +1673,7 @@ def submit_job(sh_path, cfg=None):
             f"causes are {sched.submit_hint}.")
 
 
-def wait_for_jobs(status_files, poll_interval=15):
+def wait_for_jobs(status_files, poll_interval=15, cfg=None):
     """Block until every per-fragment status file reports a terminal state.
 
     The driver intentionally avoids talking to the Slurm controller
@@ -1683,6 +1686,11 @@ def wait_for_jobs(status_files, poll_interval=15):
     ----------
     status_files : list[str]
         Paths to the per-fragment status files (see ``status_file_path``).
+    cfg : dict, optional
+        The run config.  Under LSF, a job the scheduler reports as ended while
+        its status file says SUBMITTED / RUNNING (killed before its EXIT trap
+        ran) is marked ``FAILED lost`` (:class:`scheduler.LivenessCheck`); the
+        Slurm back end never queries the scheduler.
 
     Returns
     -------
@@ -1692,6 +1700,7 @@ def wait_for_jobs(status_files, poll_interval=15):
     n = len(status_files)
     print(f"[driver] Waiting on {n} fragment status file(s) in "
           f"'{os.path.dirname(status_files[0]) if status_files else ''}'")
+    live = scheduler.LivenessCheck(cfg)
     while True:
         statuses = [read_status(p) for p in status_files]
         done = [s for s in statuses if _is_terminal_status(s)]
@@ -1701,6 +1710,7 @@ def wait_for_jobs(status_files, poll_interval=15):
         submitted = sum(1 for s in statuses if s.startswith("SUBMITTED"))
         print(f"[driver]   done={len(done)}/{n}  running={running}  "
               f"queued={submitted}  (poll {poll_interval}s)")
+        live.check([(p, None, None) for p in status_files])
         time.sleep(poll_interval)
     failed = [(p, s) for p, s in zip(status_files, statuses)
               if s.startswith("FAILED")]
@@ -3137,7 +3147,7 @@ def _run_ewf_cycle(cfg, config_path, script_path, no_slurm=False,
         dump_status_files = _submit_stage(
             "dump", nfrag, cfg, workdir, config_path, script_path,
             skip_indices=skip_dump)
-        wait_for_jobs(dump_status_files, poll_interval=poll)
+        wait_for_jobs(dump_status_files, poll_interval=poll, cfg=cfg)
         missing = wait_for_files_visible(cluster_files, label="cluster dump")
         if missing:
             raise RuntimeError(
@@ -3159,7 +3169,7 @@ def _run_ewf_cycle(cfg, config_path, script_path, no_slurm=False,
         fci_status_files = _submit_stage(
             "fci", nfrag, cfg, workdir, config_path, script_path,
             skip_indices=skip_solve, max_concurrent=max_conc, poll=poll)
-        wait_for_jobs(fci_status_files, poll_interval=poll)
+        wait_for_jobs(fci_status_files, poll_interval=poll, cfg=cfg)
 
     missing = wait_for_files_visible(rdm_files, label="RDM")
     if missing:
