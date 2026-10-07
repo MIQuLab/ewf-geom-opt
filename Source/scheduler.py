@@ -60,6 +60,18 @@ class Slurm:
     liveness_interval = 0
     # Lines after the job script's EXIT trap; none for Slurm (see Lsf).
     signal_traps = ""
+    # The sub-jobs' node checks (the GPU check before mpirun, the reason line
+    # in the node marker) and counting node retries per attempt are LSF-only:
+    # they have not been checked on a Slurm cluster.  They are scheduler-
+    # independent (gpu_guard asks the CUDA driver, which honours
+    # CUDA_VISIBLE_DEVICES; whether Slurm sets it for --gpus-per-node on a
+    # given site is not checked here; the excluded hosts are rendered per back
+    # end), so setting this to True enables them for Slurm; check then on a
+    # Slurm cluster that a node without a usable GPU is excluded and the job
+    # resubmitted.  Without the check, an SBD GPU job on a node whose GPU is not
+    # usable dies with an integer divide-by-zero at rank % device_count, as
+    # seen on an LSF cluster.  Slurm also keeps the original retry messages.
+    node_checks = False
 
     @staticmethod
     def main_command(line):
@@ -133,6 +145,8 @@ class Lsf:
     # at most this often (seconds; the settings block's 'liveness_interval'
     # overrides it).
     liveness_interval = 300
+    # Sub-job node checks and per-attempt retry counting (see Slurm.node_checks).
+    node_checks = True
     # bjobs states of a job that has ended (ZOMBI: killed, host unreachable).
     ended_states = ("DONE", "EXIT", "ZOMBI")
     # The job script's EXIT trap writes DONE when $? is 0, and a shell ended by
@@ -290,11 +304,12 @@ def settings(cfg):
 # ---------------------------------------------------------------------------
 # Node checks inside a sub-job script (scheduler-independent)
 # ---------------------------------------------------------------------------
-# A sub-job that finds its node unusable writes the node name (first line) and
-# the reason (second line) to a marker file and exits; the driver then
-# resubmits with that node excluded (``max_node_retries``).
+# A sub-job that finds its node unusable writes the node name to a marker file
+# and exits; with the node checks (LSF, ``node_checks``) a second line gives
+# the reason.  The driver then resubmits with that node excluded
+# (``max_node_retries``).
 
-def gpu_guard(node_marker, ngpu, timeout=120):
+def gpu_guard(node_marker, ngpu, timeout=120, max_used_mib=2048):
     """Bash lines that fail the job fast when fewer than ``ngpu`` CUDA devices
     are usable on the node.
 
@@ -307,11 +322,20 @@ def gpu_guard(node_marker, ngpu, timeout=120):
     with too few devices from a CUDA driver error and from a check that timed
     out.  Without ``python3`` on the node it counts ``nvidia-smi -L``, limited
     to the devices that ``CUDA_VISIBLE_DEVICES`` names when it is set.
+
+    A device whose memory is already in use counts as not usable: more than
+    ``max_used_mib`` MiB in use before the job starts (the check's own CUDA
+    context included, about 0.5 GB) means another process holds it.  On one LSF
+    cluster a process outside any LSF job held 75 GB of an H100 that LSF gave
+    to a job with ``j_exclusive=yes``, and SBD ran out of GPU memory there.  The
+    memory is read with ``cuMemGetInfo`` in each device's primary context; the
+    ``nvidia-smi`` fallback does not check it.
     """
     import shlex
     m = shlex.quote(node_marker)
     n = int(ngpu)
     t = int(timeout)
+    lim = int(max_used_mib)
     return (
         "# --- GPU check: fail fast on a node whose GPU is not usable ----------\n"
         "echo \"node $(hostname -s) CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-unset}\"\n"
@@ -326,9 +350,11 @@ def gpu_guard(node_marker, ngpu, timeout=120):
         "ngpu_seen=0\n"
         "gpu_why=\n"
         "if command -v python3 >/dev/null 2>&1; then\n"
-        "    # Last line of the output: '<device count> <reason>'.\n"
+        "    # Last line of the output: '<usable device count> <reason>'; the\n"
+        "    # lines before it give each device's memory in use.\n"
         "    gpu_out=$($tmo python3 - <<'PYEOF'\n"
         "import ctypes\n"
+        f"limit = {lim}\n"
         "try:\n"
         "    cuda = ctypes.CDLL('libcuda.so.1')\n"
         "except OSError as e:\n"
@@ -338,13 +364,39 @@ def gpu_guard(node_marker, ngpu, timeout=120):
         "    rc = cuda.cuInit(0)\n"
         "    if rc == 0:\n"
         "        rc = cuda.cuDeviceGetCount(ctypes.byref(n))\n"
-        "    if rc == 0:\n"
-        "        print('%d ok' % n.value)\n"
-        "    else:\n"
+        "    if rc != 0:\n"
         "        print('0 CUDA driver error %d' % rc)\n"
+        "    else:\n"
+        "        busy = []\n"
+        "        for i in range(n.value):\n"
+        "            dev = ctypes.c_int(0)\n"
+        "            ctx = ctypes.c_void_p()\n"
+        "            free = ctypes.c_size_t(0)\n"
+        "            total = ctypes.c_size_t(0)\n"
+        "            rc = cuda.cuDeviceGet(ctypes.byref(dev), i)\n"
+        "            if rc == 0:\n"
+        "                rc = cuda.cuDevicePrimaryCtxRetain(ctypes.byref(ctx), dev)\n"
+        "            if rc == 0:\n"
+        "                rc = cuda.cuCtxSetCurrent(ctx)\n"
+        "                if rc == 0:\n"
+        "                    rc = cuda.cuMemGetInfo_v2(ctypes.byref(free), ctypes.byref(total))\n"
+        "                cuda.cuDevicePrimaryCtxRelease_v2(dev)\n"
+        "            if rc != 0:\n"
+        "                busy.append('device %d: CUDA error %d reading its memory' % (i, rc))\n"
+        "                continue\n"
+        "            used = (total.value - free.value) >> 20\n"
+        "            print('device %d: %d of %d MiB in use' % (i, used, total.value >> 20))\n"
+        "            if used > limit:\n"
+        "                busy.append('device %d: %d of %d MiB already in use (limit %d)'\n"
+        "                            % (i, used, total.value >> 20, limit))\n"
+        "        if busy:\n"
+        "            print('%d %s' % (n.value - len(busy), '; '.join(busy)))\n"
+        "        else:\n"
+        "            print('%d ok' % n.value)\n"
         "PYEOF\n"
         ")\n"
         "    gpu_rc=$?\n"
+        "    printf '%s\\n' \"$gpu_out\" | sed '$d'\n"
         "    gpu_line=$(printf '%s\\n' \"$gpu_out\" | tail -n 1)\n"
         "    case $gpu_rc in\n"
         "        0) ngpu_seen=${gpu_line%% *}; gpu_why=${gpu_line#* } ;;\n"
@@ -364,7 +416,7 @@ def gpu_guard(node_marker, ngpu, timeout=120):
         "case \"$ngpu_seen\" in ''|*[!0-9]*) ngpu_seen=0 ;; esac\n"
         f"echo \"CUDA devices usable: $ngpu_seen (need {n})${{gpu_why:+, $gpu_why}}\"\n"
         f"if [ \"$ngpu_seen\" -lt {n} ]; then\n"
-        f"    gpu_reason=\"CUDA saw $ngpu_seen GPU(s), need {n}\"\n"
+        f"    gpu_reason=\"$ngpu_seen usable GPU(s), need {n}\"\n"
         "    [ -n \"$gpu_why\" ] && [ \"$gpu_why\" != ok ] && gpu_reason=\"$gpu_reason: $gpu_why\"\n"
         f"    {{ hostname -s; echo \"$gpu_reason\"; }} > {m} 2>/dev/null || true\n"
         "    echo \"ERROR: node $(hostname -s): $gpu_reason.\" >&2\n"
@@ -376,8 +428,9 @@ def gpu_guard(node_marker, ngpu, timeout=120):
 
 def read_node_marker(path):
     """``(node, reason)`` from a node marker file, or ``("", "")`` without
-    one.  Markers written before the reason line existed hold only the node,
-    and their reason is the missing MPI launcher."""
+    one.  A one-line marker (the form without node checks, i.e. Slurm, as the
+    original code writes it) holds only the node; its reason is the missing MPI
+    launcher."""
     try:
         with open(path) as fh:
             lines = [l.strip() for l in fh.read().splitlines() if l.strip()]

@@ -368,9 +368,12 @@ def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
     launcher = cfg.get("mpi_launcher", "mpirun")
     ql = shlex.quote(launcher)
     node_marker = os.path.join(workdir, "mpirun_missing.node")
+    # The node and, with the node checks (LSF), the reason (scheduler.Slurm.node_checks).
+    marker_write = (f'{{ hostname -s; echo "MPI launcher {ql} not found"; }}'
+                    if sched.node_checks else "hostname -s")
     launcher_guard = (
         f"if ! command -v {ql} >/dev/null 2>&1; then\n"
-        f"    {{ hostname -s; echo \"MPI launcher {ql} not found\"; }} > {shlex.quote(node_marker)} 2>/dev/null || true\n"
+        f"    {marker_write} > {shlex.quote(node_marker)} 2>/dev/null || true\n"
         f"    echo \"ERROR: MPI launcher {ql} not found on node $(hostname -s).\" >&2\n"
         f"    echo \"  The MPI install is likely not mounted on this node, or the\" >&2\n"
         f"    echo \"  env preamble (module load / PATH export) did not apply.\" >&2\n"
@@ -395,7 +398,7 @@ def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
             **resource_probe.schedule(cfg))
     # GPU jobs also check that the node's GPUs are usable (see scheduler.gpu_guard).
     gpu_guard = ""
-    if cfg["proc_type"] == 1:
+    if cfg["proc_type"] == 1 and sched.node_checks:
         gpu_guard = scheduler.gpu_guard(node_marker, int(cfg["gpus_per_batch"]))
 
     body = (
@@ -471,7 +474,8 @@ def _submit_job(sh_path: str, cfg: Optional[dict] = None) -> str:
             f"--- {prog} stdout ---\n{proc.stdout}\n"
             f"--- {prog} stderr ---\n{proc.stderr}\n"
             f"Hint: check {sched.directive} directives generated from the "
-            f"'sqd.{sched.name}' block of config.yaml ({sched.submit_hint}).")
+            f"'sqd.{sched.name}' block of config.yaml ("
+            f"{'unknown flags, missing partition' if sched.name == 'slurm' else sched.submit_hint}).")
 
 
 class _StdoutLogger:
@@ -627,19 +631,26 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
             return log_path
 
         bad_node, reason = scheduler.read_node_marker(node_marker)
-        if bad_node and retries < max_node_retries:
+        tries = retries if scheduler.get(cfg).node_checks else len(excluded)
+        if bad_node and tries < max_node_retries:
             retries += 1
             if bad_node not in excluded:
                 excluded.append(bad_node)
-            if verbose:
+            if verbose and scheduler.get(cfg).node_checks:
                 verbose.info("  SQD %s: node %s unusable (%s); resubmitting "
                              "(retry %d/%d), excluding %s",
                              job_label, bad_node, reason, retries,
                              max_node_retries, ",".join(excluded))
+            elif verbose:
+                verbose.info("  SQD %s: mpirun missing on node %s; resubmitting "
+                             "(retry %d/%d), excluding %s",
+                             job_label, bad_node, len(excluded),
+                             max_node_retries, ",".join(excluded))
             continue
+        note = (scheduler.retry_note(retries, excluded, reason)
+                if scheduler.get(cfg).node_checks else "")
         raise RuntimeError(
-            f"SQD {job_label} job failed in {workdir} ({status})"
-            f"{scheduler.retry_note(retries, excluded, reason)}; see "
+            f"SQD {job_label} job failed in {workdir} ({status}){note}; see "
             f"{log_path} and slurm.{{out,err}}.")
 
 
@@ -715,21 +726,31 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
             workdir = batch_workdirs[i]
             marker = os.path.join(workdir, "mpirun_missing.node")
             bad_node, reason = scheduler.read_node_marker(marker)
-            if bad_node and retries_per_batch[i] < max_node_retries:
+            tries = (retries_per_batch[i] if scheduler.get(cfg).node_checks
+                     else len(excluded_per_batch[i]))
+            if bad_node and tries < max_node_retries:
                 retries_per_batch[i] += 1
                 if bad_node not in excluded_per_batch[i]:
                     excluded_per_batch[i].append(bad_node)
-                if verbose:
+                if verbose and scheduler.get(cfg).node_checks:
                     verbose.info("  SQD %s[%d]: node %s unusable (%s); "
                                  "scheduling retry (%d/%d), excluding %s",
                                  job_label, i, bad_node, reason,
                                  retries_per_batch[i], max_node_retries,
                                  ",".join(excluded_per_batch[i]))
+                elif verbose:
+                    verbose.info("  SQD %s[%d]: mpirun missing on node %s; "
+                                 "scheduling retry (%d/%d), excluding %s",
+                                 job_label, i, bad_node,
+                                 len(excluded_per_batch[i]), max_node_retries,
+                                 ",".join(excluded_per_batch[i]))
                 any_retry = True
                 continue
+            note = (scheduler.retry_note(retries_per_batch[i],
+                                         excluded_per_batch[i], reason)
+                    if scheduler.get(cfg).node_checks else "")
             raise RuntimeError(
-                f"SQD {job_label}[{i}] failed in {workdir} ({status})"
-                f"{scheduler.retry_note(retries_per_batch[i], excluded_per_batch[i], reason)}; "
+                f"SQD {job_label}[{i}] failed in {workdir} ({status}){note}; "
                 f"inspect {log_paths[i]} and slurm.out/slurm.err.")
         if not any_retry:
             return log_paths

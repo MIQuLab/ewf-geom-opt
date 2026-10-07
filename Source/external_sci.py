@@ -663,10 +663,13 @@ def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
     launcher = cfg.get('mpi_launcher', 'mpirun')
     ql = shlex.quote(launcher)
     node_marker = os.path.join(workdir, 'mpirun_missing.node')
+    # The node and, with the node checks (LSF), the reason (scheduler.Slurm.node_checks).
+    marker_write = (f'{{ hostname -s; echo "MPI launcher {ql} not found"; }}'
+                    if sched.node_checks else "hostname -s")
     launcher_guard = (
         f"if ! command -v {ql} >/dev/null 2>&1; then\n"
         # Record the bad node so the driver can resubmit elsewhere (auto-retry).
-        f"    {{ hostname -s; echo \"MPI launcher {ql} not found\"; }} > {shlex.quote(node_marker)} 2>/dev/null || true\n"
+        f"    {marker_write} > {shlex.quote(node_marker)} 2>/dev/null || true\n"
         f"    echo \"ERROR: MPI launcher {ql} not found on node $(hostname -s).\" >&2\n"
         f"    echo \"  The MPICH install is likely not mounted on this node, or the\" >&2\n"
         f"    echo \"  env preamble (module load / PATH export) did not apply.\" >&2\n"
@@ -692,7 +695,7 @@ def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
             **resource_probe.schedule(cfg))
     # GPU jobs also check that the node's GPUs are usable (see scheduler.gpu_guard).
     gpu_guard = ''
-    if cfg['proc_type'] == 1:
+    if cfg['proc_type'] == 1 and sched.node_checks:
         gpu_guard = scheduler.gpu_guard(node_marker, int(cfg['gpus_per_batch']))
 
     # The job manages its own status file (DONE / FAILED <rc>) via an EXIT trap
@@ -740,7 +743,8 @@ def _submit_job(sh_path, cfg=None):
             f"--- {prog} stdout ---\n{proc.stdout}\n"
             f"--- {prog} stderr ---\n{proc.stderr}\n"
             f"Hint: check the {sched.directive} directives generated from the "
-            f"'{sched.name}' block of config.yaml (e.g. {sched.submit_hint}).")
+            f"'{sched.name}' block of config.yaml (e.g. "
+            f"{'unknown flags, unavailable partition' if sched.name == 'slurm' else sched.submit_hint}).")
     return sched.parse_job_id(proc.stdout)
 
 
@@ -840,11 +844,11 @@ def _warm_start_enabled(cfg):
 
 
 def _submit_sbd_and_wait(workdir, cmd, cfg, verbose=None, label='SBD'):
-    '''Submit one SBD ``mpirun`` job (``cmd``) as a Slurm job in ``workdir`` and
-    block until it reports DONE, with the bad-node auto-retry: a job whose
-    node has no MPI launcher or no usable GPU records the node in
-    ``mpirun_missing.node`` and is resubmitted elsewhere, at most
-    ``max_node_retries`` times.
+    '''Submit one SBD ``mpirun`` job (``cmd``) as a scheduler job in ``workdir``
+    and block until it reports DONE, with the bad-node auto-retry: a job whose
+    node has no MPI launcher or (LSF only, see ``scheduler.Slurm.node_checks``)
+    no usable GPU records the node in ``mpirun_missing.node`` and is
+    resubmitted elsewhere, at most ``max_node_retries`` times.
 
     Factored out of :func:`sbd_eigensolver` so the per-cycle SCI diagonalizations
     and the final ``--rdm 1`` RDM job (:meth:`ExternalEigSelectedCI.make_rdm12_sbd`)
@@ -893,19 +897,30 @@ def _submit_sbd_and_wait(workdir, cmd, cfg, verbose=None, label='SBD'):
 
         # FAILED: did the job find its node unusable?  Resubmit elsewhere.
         bad_node, reason = scheduler.read_node_marker(node_marker)
-        if bad_node and retries < max_node_retries:
+        tries = retries if scheduler.get(cfg).node_checks else len(excluded)
+        if bad_node and tries < max_node_retries:
             retries += 1
             if bad_node not in excluded:
                 excluded.append(bad_node)
-            if verbose:
+            if verbose and scheduler.get(cfg).node_checks:
                 verbose.info('  %s: node %s unusable (%s); '
                              'resubmitting (retry %d/%d), excluding %s',
                              label, bad_node, reason, retries,
                              max_node_retries, ','.join(excluded))
+            elif verbose:
+                verbose.info('  %s: mpirun unavailable on node %s; '
+                             'resubmitting (retry %d/%d), excluding %s',
+                             label, bad_node, len(excluded),
+                             max_node_retries, ','.join(excluded))
             continue
 
         # Different failure, or out of bad-node retries -> give up.
-        extra = scheduler.retry_note(retries, excluded, reason)
+        if scheduler.get(cfg).node_checks:
+            extra = scheduler.retry_note(retries, excluded, reason)
+        else:
+            extra = (' after %d bad-node retr%s (excluded %s)'
+                     % (len(excluded), 'y' if len(excluded) == 1 else 'ies',
+                        ','.join(excluded))) if excluded else ''
         raise RuntimeError(
             "SBD " + scheduler.get(cfg).label + " job failed (%s)%s; inspect %s and the slurm.out/slurm.err "
             "next to it." % (status, extra, log_path))
