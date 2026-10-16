@@ -53,6 +53,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shlex
 
 try:
@@ -566,6 +567,76 @@ def _wait_for_jobs(status_paths, poll_interval=15, jobs=None, cfg=None,
         time.sleep(poll_interval)
 
 
+# Failures of an SBD job that say nothing about its inputs: an administrator
+# killed it, or the interconnect timed out.  Such a job is resubmitted as it is
+# (same determinants, so the same result), on another node, up to
+# ``transient_retries`` times (scheduler section, default 2).  Only LSF's job
+# summary identifies the attempt, so elsewhere nothing is treated as transient.
+_OOM_MARKERS = ("out of memory", "cudaErrorMemoryAllocation", "CUDA: Error in cuMemcpy")
+
+
+def _transient_failure(workdir, jid, cfg, wait_s=60, poll_s=5):
+    """``(node, reason)`` if SBD job ``jid`` in ``workdir`` failed for a reason
+    that says nothing about its inputs, else ``(None, None)``.
+
+    Evidence must belong to this attempt: the LSF summary that names ``jid``
+    ("Subject: Job <jid>:"), which LSF appends to slurm.out after the job's exit
+    trap has written FAILED (so wait up to ``wait_s`` for it).  Then either
+      * the summary says TERM_ADMIN (killed by root or an administrator), or
+      * the job exited with code 134 and the SBD log (mpirun's output, rewritten
+        by this attempt) has UCX's "UD endpoint ...: unhandled timeout error",
+        and no out-of-memory marker (a rank that died first can make its peers
+        time out).
+    ``node`` is the summary's first execution host ("" if none).
+    """
+    if scheduler.get(cfg).name != "lsf" or not jid:
+        return None, None
+    out = os.path.join(workdir, "slurm.out")
+    log = os.path.join(workdir, "sbd_solver_logfile.log")
+
+    def _read(path):
+        try:
+            with open(path, errors="replace") as fh:
+                return fh.read()
+        except OSError:
+            return ""
+    tag = f"Subject: Job {jid}:"
+    deadline = time.time() + wait_s
+    while True:
+        text = _read(out)
+        if tag in text or time.time() >= deadline:
+            break
+        time.sleep(poll_s)
+    if tag not in text:
+        return None, None
+    summary = text[text.index(tag):]
+    # drop LSF's copy of the job script ("# LSBATCH: User input" up to the next
+    # line of dashes), which could contain anything; TERM_* and "Exited with"
+    # follow it
+    i = summary.find("# LSBATCH: User input")
+    if i >= 0:
+        j = summary.find("\n------", i)
+        summary = summary[:i] + (summary[j:] if j >= 0 else "")
+    m = re.search(r"executed on host\(s\) <(?:\d+\*)?([^>]+)>", summary)
+    node = m.group(1) if m else ""
+    if "TERM_ADMIN" in summary:
+        return node, "TERM_ADMIN"
+    if "Exited with exit code 134." in summary:
+        sbd = _read(log)
+        if ("UD endpoint" in sbd and "unhandled timeout error" in sbd
+                and not any(x in sbd for x in _OOM_MARKERS)):
+            return node, "UCX UD timeout"
+    return None, None
+
+
+def _keep_attempt_logs(workdir, n):
+    """Keep a transient attempt's SBD log and LSF output as ``*.transient<n>``."""
+    for f in ("sbd_solver_logfile.log", "slurm.out", "slurm.err"):
+        p = os.path.join(workdir, f)
+        if os.path.exists(p):
+            os.replace(p, f"{p}.transient{n}")
+
+
 def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
                         verbose=None, job_label="batch"):
     """Submit one SBD diagonalisation Slurm job and block until it finishes.
@@ -595,16 +666,19 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
     sl = cfg.get(scheduler.get(cfg).name, {}) or {}
     poll = int(sl.get("poll_interval", 15))
     max_node_retries = int(sl.get("max_node_retries", 5))
+    max_transient = int(sl.get("transient_retries", 2))
 
     excluded = []
+    t_excluded = []      # nodes of transient failures (not counted as bad nodes)
     retries = 0
+    transient = 0
     reason = ""
     while True:
         if os.path.exists(node_marker):
             os.remove(node_marker)
         sh_path = _write_sqd_job_script(
             workdir, cmd, log_path, status_path, cfg,
-            job_label=job_label, extra_exclude=excluded)
+            job_label=job_label, extra_exclude=excluded + t_excluded)
         with open(status_path, "w") as fh:
             fh.write("SUBMITTED\n")
         jid = _submit_job(sh_path, cfg)
@@ -647,8 +721,23 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
                              job_label, bad_node, len(excluded),
                              max_node_retries, ",".join(excluded))
             continue
+        t_node, t_marker = (_transient_failure(workdir, jid, cfg)
+                            if transient < max_transient else (None, None))
+        if t_marker:
+            transient += 1
+            if t_node and t_node not in t_excluded:
+                t_excluded.append(t_node)
+            _keep_attempt_logs(workdir, transient)
+            if verbose:
+                verbose.info("  SQD %s: %s on node %s (%s); resubmitting as is "
+                             "(transient retry %d/%d), excluding %s",
+                             job_label, status, t_node or "?", t_marker, transient,
+                             max_transient, ",".join(excluded + t_excluded))
+            continue
         note = (scheduler.retry_note(retries, excluded, reason)
                 if scheduler.get(cfg).node_checks else "")
+        if transient:
+            note += f" after {transient} transient retr{'y' if transient == 1 else 'ies'} (excluded {','.join(t_excluded) or '-'})"
         raise RuntimeError(
             f"SQD {job_label} job failed in {workdir} ({status}){note}; see "
             f"{log_path} and slurm.{{out,err}}.")
@@ -670,8 +759,11 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
     max_node_retries = int(sl.get("max_node_retries", 5))
     fcidump_path = cfg["__fcidump_path"]
 
+    max_transient = int(sl.get("transient_retries", 2))
     excluded_per_batch = [list() for _ in batch_workdirs]
     retries_per_batch = [0 for _ in batch_workdirs]
+    transient_per_batch = [0 for _ in batch_workdirs]
+    t_excluded_per_batch = [list() for _ in batch_workdirs]
     log_paths = [os.path.join(w, "sbd_solver_logfile.log") for w in batch_workdirs]
     status_paths = [os.path.join(w, "sbd_job.status") for w in batch_workdirs]
     job_ids = [None for _ in batch_workdirs]
@@ -700,7 +792,7 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
             sh = _write_sqd_job_script(
                 workdir, cmd, log_paths[i], status_paths[i], cfg,
                 job_label=f"{job_label}{i:03d}",
-                extra_exclude=excluded_per_batch[i])
+                extra_exclude=excluded_per_batch[i] + t_excluded_per_batch[i])
             with open(status_paths[i], "w") as fh:
                 fh.write("SUBMITTED\n")
             jid = _submit_job(sh, cfg)
@@ -746,9 +838,29 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                                  ",".join(excluded_per_batch[i]))
                 any_retry = True
                 continue
+            t_node, t_marker = (_transient_failure(workdir, job_ids[i], cfg)
+                                if transient_per_batch[i] < max_transient
+                                else (None, None))
+            if t_marker:
+                transient_per_batch[i] += 1
+                if t_node and t_node not in t_excluded_per_batch[i]:
+                    t_excluded_per_batch[i].append(t_node)
+                _keep_attempt_logs(workdir, transient_per_batch[i])
+                if verbose:
+                    verbose.info("  SQD %s[%d]: %s on node %s (%s); resubmitting "
+                                 "as is (transient retry %d/%d), excluding %s",
+                                 job_label, i, status, t_node or "?", t_marker,
+                                 transient_per_batch[i], max_transient,
+                                 ",".join(excluded_per_batch[i] + t_excluded_per_batch[i]))
+                any_retry = True
+                continue
             note = (scheduler.retry_note(retries_per_batch[i],
                                          excluded_per_batch[i], reason)
                     if scheduler.get(cfg).node_checks else "")
+            if transient_per_batch[i]:
+                n_t = transient_per_batch[i]
+                note += (f" after {n_t} transient retr{'y' if n_t == 1 else 'ies'} "
+                         f"(excluded {','.join(t_excluded_per_batch[i]) or '-'})")
             raise RuntimeError(
                 f"SQD {job_label}[{i}] failed in {workdir} ({status}){note}; "
                 f"inspect {log_paths[i]} and slurm.out/slurm.err.")
