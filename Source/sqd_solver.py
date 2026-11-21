@@ -129,6 +129,23 @@ def _mpi_env_arg(proc_type, name, value, flavor=None):
     return f"-x {name}={value}"   # OpenMPI
 
 
+def _mpi_bind_arg(cfg, proc_type):
+    """``--bind-to <mode>`` for Open MPI's ``mpirun`` under LSF, else ``''``
+    -- see :func:`external_sci._mpi_bind_arg` (``mode`` from
+    ``sqd.mpi_bind_to``, default ``none``; ``''``, ``null`` or ``false`` pass
+    nothing)."""
+    if scheduler.get(cfg).name != "lsf":
+        return ""
+    flavor = cfg.get("mpi_flavor")
+    if flavor is None:
+        flavor = "mpich" if proc_type == 1 else "openmpi"
+    if flavor == "mpich":
+        return ""
+    mode = cfg.get("mpi_bind_to", "none")
+    mode = "" if mode is None or mode is False else str(mode).strip()
+    return f"--bind-to {mode} " if mode else ""
+
+
 def _count_det_strings(path):
     """Number of determinant bitstrings (non-empty lines) in a det file, or
     ``-1`` if unreadable -- mirror of :func:`external_sci._count_det_strings`."""
@@ -190,8 +207,9 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
     omp_env = _mpi_env_arg(proc_type, "OMP_NUM_THREADS", layout["omp"],
                            cfg.get("mpi_flavor"))
     launcher = cfg.get("mpi_launcher", "mpirun")
+    bind = _mpi_bind_arg(cfg, proc_type)
     base = (
-        f"{launcher} -np {layout['nranks']} {omp_env} {exe} "
+        f"{launcher} -np {layout['nranks']} {bind}{omp_env} {exe} "
         f"--fcidump {fcidump_path} --adetfile {adet_path} "
         f"--bdetfile {bdet_path} --method 0 "
         f"--block {cfg['sbd_block']} --iteration {cfg['sbd_dav_iteration']} "

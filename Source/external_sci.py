@@ -333,6 +333,30 @@ def _mpi_env_arg(proc_type, name, value, flavor=None):
     return f"-x {name}={value}"   # OpenMPI
 
 
+def _mpi_bind_arg(cfg, proc_type):
+    '''``--bind-to <mode>`` for Open MPI's ``mpirun`` under LSF, else ``''``.
+
+    Under LSF the SBD jobs get no per-job cpuset, and Open MPI's default
+    binding put ``mpirun -np 1`` on core 0 of the host (with its SMT sibling);
+    separate jobs on one host would then share that core (inferred, not
+    tested).  On one LSF cluster the time of one such job outside SBD's logged
+    phases (mostly the matrix-form wavefunction dump; one 5,975 x 5,975 batch,
+    A100) was 690 s with the default binding and 404 s with ``--bind-to
+    none``.  ``mode`` is ``mpi_bind_to`` (default ``none``); ``''``, ``null`` or
+    ``false`` pass nothing.  The flavor is resolved as in :func:`_mpi_env_arg`
+    (Open MPI unless it is ``mpich``).  Slurm jobs and MPICH are unchanged.'''
+    if scheduler.get(cfg).name != 'lsf':
+        return ''
+    flavor = cfg.get('mpi_flavor')
+    if flavor is None:
+        flavor = 'mpich' if proc_type == 1 else 'openmpi'
+    if flavor == 'mpich':
+        return ''
+    mode = cfg.get('mpi_bind_to', 'none')
+    mode = '' if mode is None or mode is False else str(mode).strip()
+    return f"--bind-to {mode} " if mode else ''
+
+
 def _count_det_strings(path):
     """Number of determinant bitstrings (non-empty lines) in a det file, or
     ``-1`` if the file is missing/unreadable so the caller can fall back to the
@@ -428,8 +452,9 @@ def _build_sbd_command(cfg, fcidump_path, adet_path, bdet_path, rdm=0,
     # without depending on PATH -- avoids "mpirun: command not found" on nodes
     # where the module/PATH setup did not apply or the MPI install isn't mounted.
     launcher = cfg.get('mpi_launcher', 'mpirun')
+    bind = _mpi_bind_arg(cfg, proc_type)
     base = (
-        f"{launcher} -np {layout['nranks']} {omp_env} {exe} "
+        f"{launcher} -np {layout['nranks']} {bind}{omp_env} {exe} "
         f"--fcidump {fcidump_path} --adetfile {adet_path} "
         f"--bdetfile {bdet_path} --method 0 "
         f"--block {cfg['sbd_block']} --iteration {cfg['sbd_dav_iteration']} "
