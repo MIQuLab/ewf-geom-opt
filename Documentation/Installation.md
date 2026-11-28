@@ -14,12 +14,17 @@ cd ewf-geom-opt
 pip install -e .
 ```
 
-The project installs as the importable package **`ewf_geom_opt`** and provides two console scripts:
+The project installs as the importable package **`ewf_geom_opt`** and provides five console scripts, each a drop-in substitute for running the same file from a checkout:
 
-| command | equivalent to |
-|---|---|
-| `ewf-geom-opt --config config.yaml` | `python EWF-CI_Geom_Opt_HPC.py --config config.yaml` |
-| `ewf-setup` | `python calculation_setup.py` |
+| command | equivalent to | what it does |
+|---|---|---|
+| `ewf-geom-opt --config config.yaml` | `python EWF-CI_Geom_Opt_HPC.py --config config.yaml` | run the workflow |
+| `ewf-setup` | `python Source/calculation_setup.py` | generate a focused `config.yaml` |
+| `ewf-hpc-setup` | `python Utilities/hpc_settings_setup.py` | define a cluster — **step one at a new site** |
+| `ewf-bulk-setup` | `python Utilities/bulk_calculations_setup.py` | one run folder per geometry |
+| `ewf-jobs-check` | `python Utilities/slurm_jobs_check.py` | post-mortem Slurm diagnostics |
+
+Run `ewf-hpc-setup` and `ewf-setup` **in the folder the calculation will live in** — both read and write the current directory, which is where the settings file, the submit scripts and `config.yaml` belong.
 
 Optional feature sets are installed as **extras**, matching the sections below:
 
@@ -35,9 +40,9 @@ pip install -e ".[berny]"            # PyBerny optimizer
 
 > **Note on the `sqd` extra.** `qiskit-addon-sqd` is **pinned to an exact version** rather than tracked, because the SQD route's numerical output depends on it and the published results must stay reproducible. Bump it deliberately, not incidentally.
 
-The directory on disk is `Source/` while the package imports as `ewf_geom_opt`; `pyproject.toml` maps one to the other. The two names differ on purpose — see [`Source/__init__.py`](../Source/__init__.py).
+The directories on disk keep their names while the packages import under new ones — `Source/` as `ewf_geom_opt` and `Utilities/` as `ewf_geom_opt.utilities`; `pyproject.toml` maps each. The names differ on purpose, and nothing moved: see [`Source/__init__.py`](../Source/__init__.py) and [`Utilities/__init__.py`](../Utilities/__init__.py).
 
-> **Install editable (`-e`), not as a plain wheel.** A wheel contains the 15 Python modules of `Source/` and nothing else — no [`Examples/`](../Examples/), so the shipped-settings fallback in `calculation_setup.py` (which resolves `Examples/HPC_Settings/` relative to the source tree) finds nothing, and `ewf-setup` then insists you supply your own `<name>_HPC_settings.yaml`. With `pip install -e .` the repository stays the install, so the example site definitions and the archived campaigns remain reachable. Supply your own settings file and a plain `pip install .` is fine too.
+> **Editable (`-e`) is recommended, but a plain wheel works.** A wheel carries the Python modules of `Source/` and `Utilities/` and nothing else — no [`Examples/`](../Examples/). So the shipped-presets fallback in `calculation_setup.py`, which resolves `Examples/HPC_Settings/` relative to the source tree, finds nothing, and `ewf-setup` asks you to define your own site with `ewf-hpc-setup` first. That is one extra step, and it is the step you should be taking anyway: the presets describe the CCF and MSU clusters, not yours. With `pip install -e .` the repository *is* the install, so the example site definitions and the archived campaigns stay reachable.
 
 ### 2. Copy the source next to your run (still supported)
 
@@ -51,7 +56,19 @@ python EWF-CI_Geom_Opt_HPC.py --config config.yaml
 
 No installation is required for this mode. The modules find each other by placing their own directory on `sys.path`.
 
-> **Do not mix the two import styles in one process.** Because the same file is reachable as both `ewf_geom_opt.external_sci` and `external_sci`, importing it both ways creates two separate module objects that do **not** share module-level state. Scripts and run folders use bare names; notebooks, tests and other library consumers should use `from ewf_geom_opt import ...` throughout. The reasoning and a reproduction are in [`Source/__init__.py`](../Source/__init__.py).
+> **Do not mix the two import styles in one process.** Because the same file is reachable as both `ewf_geom_opt.external_sci` and `external_sci`, importing it both ways creates two separate module objects that do **not** share module-level state. Scripts and run folders use bare names; notebooks, tests and other library consumers should use `from ewf_geom_opt import ...` throughout. The same applies to `ewf_geom_opt.utilities`, whose tools also import each other by bare name. The reasoning and a reproduction are in [`Source/__init__.py`](../Source/__init__.py).
+
+---
+
+### Checking the install
+
+[`tests/`](../tests/) holds a smoke suite for the packaging itself — that the distribution contains every module, that all five console scripts resolve, and that the import bridge behaves as documented. It needs no test framework (standard-library `unittest`) and runs in about a second:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Modules needing an optional dependency are skipped rather than failed when it is absent, so the suite is useful even in a light environment. It deliberately runs **no calculation** — that needs PySCF and Vayesta and belongs to a campaign. The same suite runs in CI on both install modes and on both ends of the supported Python range ([`.github/workflows/packaging.yml`](../.github/workflows/packaging.yml)).
 
 ---
 

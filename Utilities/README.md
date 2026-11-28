@@ -4,6 +4,19 @@ Standalone analysis tools that accompany the EWF geometry-optimization driver. T
 the detailed reference for all of them; the top-level [`README.md`](../README.md) only
 lists them and points here.
 
+Every tool below runs as a script straight from a checkout, exactly as documented:
+`python Utilities/<tool>.py`. If you installed the package
+(see [Installation](../Documentation/Installation.md#installing)) this folder is also
+importable as `ewf_geom_opt.utilities`, and the three tools that are part of the
+*workflow* rather than of the manuscript analysis have console scripts that work from
+any directory:
+
+| console script | equivalent to |
+|---|---|
+| `ewf-hpc-setup` | `python Utilities/hpc_settings_setup.py` |
+| `ewf-bulk-setup` | `python Utilities/bulk_calculations_setup.py` |
+| `ewf-jobs-check` | `python Utilities/slurm_jobs_check.py` |
+
 | Tool | Role |
 |---|---|
 | [`slurm_jobs_check.py`](slurm_jobs_check.py) | Post-mortem diagnostic for the workflow's multi-layer Slurm jobs — resolves every job, runs `seff`, and explains failures (especially out-of-memory), pointing at the exact config knob to raise. |

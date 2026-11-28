@@ -5,8 +5,11 @@
 Every command below is written as `python EWF-CI_Geom_Opt_HPC.py ...`, which is how the archived campaigns under [`Examples/`](../Examples/) were run and how the generated Slurm scripts invoke the workers. If you installed the package (`pip install -e .`, see [Installation](Installation.md#installing)), the console script **`ewf-geom-opt`** is an exact substitute, accepting the same arguments from any working directory:
 
 ```bash
-ewf-geom-opt --config config.yaml           # == python EWF-CI_Geom_Opt_HPC.py --config config.yaml
-ewf-setup                                   # == python calculation_setup.py
+ewf-geom-opt --config config.yaml   # == python EWF-CI_Geom_Opt_HPC.py --config config.yaml
+ewf-setup                           # == python Source/calculation_setup.py
+ewf-hpc-setup                       # == python Utilities/hpc_settings_setup.py
+ewf-bulk-setup                      # == python Utilities/bulk_calculations_setup.py
+ewf-jobs-check                      # == python Utilities/slurm_jobs_check.py
 ```
 
 Everything else in this page applies unchanged to either form. Where a command is shown with `python EWF-CI_Geom_Opt_HPC.py`, read it as "the driver", however you invoke it.

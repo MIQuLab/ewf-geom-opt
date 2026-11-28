@@ -42,6 +42,7 @@ cd ewf-geom-opt
 pip install -e ".[sella]"          # core + the default geometry optimizer
 
 mkdir my_run && cd my_run
+ewf-hpc-setup                      # once per cluster: describes your site, writes submit scripts
 ewf-setup                          # interactive: writes a focused config.yaml here
 ewf-geom-opt --config config.yaml
 ```
@@ -57,6 +58,7 @@ Pick the extras for the features you intend to run (`sqd`, `sella`, `geometric`,
 | [`Source/`](Source/) | Driver, gradient code, Λ-relaxation module, cluster solvers, HPC-settings loader, interactive config generator |
 | [`Examples/`](Examples/) | Example outputs and config files |
 | [`Utilities/`](Utilities/) | Standalone analysis tools — Slurm job diagnostics, geometry comparison, fragmentation-effect analysis (each documented in [`Utilities/README.md`](Utilities/README.md)) |
+| [`tests/`](tests/) | Packaging smoke suite — standard-library `unittest`, no framework needed: `python -m unittest discover -s tests` |
 | [`Documentation/`](Documentation/) | Full documentation, split by topic (see *Documentation* below) |
 | [`Documentation/Images/`](Documentation/Images/) | Centralized image folder — every figure referenced from any README in this repository lives here |
 

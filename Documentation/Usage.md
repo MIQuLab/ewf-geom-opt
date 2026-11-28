@@ -16,15 +16,19 @@ ewf-setup                     # installed package (see Installation)
 python calculation_setup.py   # or, with the source copied into the run folder
 ```
 
+If it reports that no `*_HPC_settings.yaml` was found, define your cluster first with `ewf-hpc-setup` (or `python Utilities/hpc_settings_setup.py` from a checkout) — see *HPC settings* above. It writes the settings file and the submit scripts into the same folder, where `ewf-setup` then finds them.
+
 The result is a short, readable template rather than the full option set — the recommended starting point for a new calculation. The reference below documents the individual options it produces.
 
 ### Bulk setup (`bulk_calculations_setup.py`)
 
 To run the **same settings across many geometries**, [`Utilities/bulk_calculations_setup.py`](../Utilities/bulk_calculations_setup.py) asks the same setup questions as `calculation_setup.py` once (it reuses `calculation_setup.build_config` from `Source/`, so the configs are identical), preceded by three extra questions: the **input-geometries folder**, the **run-code template folder**, and the **output folder name**. It does *not* ask for a geometry file name — each input geometry is paired with its own run folder. For every geometry file it creates `<output>/<geometry_stem>/`, copies the template's contents in, copies the geometry file in, and writes a `config.yaml` whose `calculation.geometry_file` points at that geometry. See [`Utilities/README.md`](../Utilities/README.md) for details.
 
+The output folder name you give it is resolved against the current directory (an absolute path works too), so run it where the generated run folders should land:
+
 ```bash
-cd Utilities
-python bulk_calculations_setup.py
+ewf-bulk-setup                        # installed package
+python Utilities/bulk_calculations_setup.py   # or from a checkout
 ```
 
 Each generated `config.yaml` is a template (fill in `basis`/charge/spin, Slurm resources, and any executable paths per run folder before submitting).
