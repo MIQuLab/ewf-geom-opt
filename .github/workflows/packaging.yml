@@ -28,6 +28,11 @@ on:
       - 'Utilities/**'
       - 'tests/**'
       - '.github/workflows/packaging.yml'
+      # The SQD regression fixture asserts that the published campaign's
+      # FCIDUMPs and count dictionaries are still on disk, so a commit that
+      # touches that archive has to run these tests.  Narrow on purpose:
+      # other campaigns under Examples/ do not affect the fixture.
+      - 'Examples/Trp-cage_Single_Point/JCTC_2026/**'
   pull_request:
     paths:
       - 'pyproject.toml'
@@ -35,6 +40,7 @@ on:
       - 'Utilities/**'
       - 'tests/**'
       - '.github/workflows/packaging.yml'
+      - 'Examples/Trp-cage_Single_Point/JCTC_2026/**'
   workflow_dispatch:
 
 jobs:
@@ -54,7 +60,21 @@ jobs:
 
     name: ${{ matrix.install }} / py${{ matrix.python-version }}
     steps:
+      # Sparse checkout on purpose.  Examples/ holds ~3.3 GB of archived
+      # campaign data across ~8800 files and these jobs need none of it;
+      # cloning it four times over would dominate the run. The SQD fixture
+      # tests notice the archive is absent and skip the one assertion that
+      # reads it -- the `archive` job below covers that case.
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pyproject.toml
+            README.md
+            LICENSE
+            Source
+            Utilities
+            tests
+          sparse-checkout-cone-mode: false
 
       - uses: actions/setup-python@v5
         with:
@@ -87,11 +107,60 @@ jobs:
             command -v "$cmd" || { echo "missing console script: $cmd"; exit 1; }
           done
 
+  archive:
+    runs-on: ubuntu-latest
+    name: SQD fixture vs archived campaign
+    # Only worth the large checkout when the archive or the fixture changed.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(toJSON(github.event.commits.*.modified), 'JCTC_2026') ||
+      contains(toJSON(github.event.commits.*.removed), 'JCTC_2026') ||
+      github.event_name == 'pull_request'
+    steps:
+      # Still sparse, but including the one campaign the fixture asserts
+      # against, so the on-disk input check actually runs.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pyproject.toml
+            Source
+            Utilities
+            tests
+            Examples/Trp-cage_Single_Point/JCTC_2026
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Confirm the archive really is checked out
+        # Without this, a sparse-checkout mistake would silently turn the
+        # assertion below into a skip and the job would pass for free.
+        run: |
+          test -d Examples/Trp-cage_Single_Point/JCTC_2026/EWF-SQD_FCI_Data \
+            || { echo "archive missing: this job would only skip"; exit 1; }
+
+      - name: Run the SQD regression tests against the archive
+        # -p selects just this file; tests/ is not a package, so discover is
+        # the way in.  No dependencies needed: the test module is stdlib-only.
+        run: >
+          python -m unittest discover -s tests
+          -p 'test_sqd_regression.py' -v
+
   build:
     runs-on: ubuntu-latest
     name: sdist + wheel contents
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            pyproject.toml
+            README.md
+            LICENSE
+            Source
+            Utilities
+            tests
 
       - uses: actions/setup-python@v5
         with:
