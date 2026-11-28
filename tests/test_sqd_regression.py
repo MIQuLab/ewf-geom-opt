@@ -18,6 +18,7 @@ import json
 import math
 import os
 import re
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -243,6 +244,109 @@ class TestConfigSchemaStillExpressesPublishedRuns(unittest.TestCase):
                       "sqd.seed is what lets a seeded golden snapshot be "
                       "recorded; without it the published campaign's "
                       "irreproducibility repeats itself")
+
+
+GOLDEN = os.path.join(HERE, "fixtures", "sqd_golden.json")
+
+
+def _upstream_available():
+    try:
+        import qiskit_addon_sqd  # noqa: F401
+        import numpy  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+@unittest.skipUnless(os.path.isfile(GOLDEN), "sqd_golden.json missing")
+class TestGoldenSnapshotMetadata(unittest.TestCase):
+    """Checks on the snapshot that need neither qiskit nor the archive."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(GOLDEN) as fh:
+            cls.doc = json.load(fh)
+
+    def test_schema_and_seed(self):
+        self.assertEqual(self.doc["schema"], 1)
+        # The seed is the whole basis of the snapshot: if it is ever changed,
+        # every hash below changes with it and the comparison is meaningless.
+        self.assertIsInstance(self.doc["seed"], int)
+
+    def test_records_the_pinned_version(self):
+        """A snapshot that does not say what produced it cannot be acted on."""
+        pinned = self.doc["versions"]["qiskit-addon-sqd"]
+        self.assertIsNotNone(pinned)
+        self.assertEqual(pinned, "0.14.1",
+                         "the golden snapshot was taken against %s but "
+                         "pyproject.toml pins 0.14.1 -- regenerate it" % pinned)
+
+    def test_records_the_numpy_bit_generator(self):
+        """NumPy's default generator is part of the contract.
+
+        The determinant selection depends on NumPy's stream, not only on
+        upstream's code, so a change of default bit generator would move these
+        hashes without qiskit-addon-sqd changing at all.
+        """
+        self.assertEqual(self.doc["numpy_bit_generator"], "PCG64")
+
+    def test_every_batch_has_both_spin_sectors(self):
+        for c in self.doc["clusters"]:
+            for stage, batches in sorted(c["stages"].items()):
+                self.assertEqual(len(batches), self.doc["num_batches"])
+                for i, b in enumerate(batches):
+                    with self.subTest(cluster=c["cluster"], stage=stage,
+                                      batch=i):
+                        self.assertGreater(b["n_strs_a"], 0)
+                        self.assertGreater(b["n_strs_b"], 0)
+                        self.assertEqual(len(b["sha256_a"]), 64)
+                        self.assertEqual(len(b["sha256_b"]), 64)
+
+    def test_both_paths_of_the_selector_are_covered(self):
+        """iter1 and recovery are different code paths and both must be in."""
+        for c in self.doc["clusters"]:
+            with self.subTest(cluster=c["cluster"]):
+                self.assertEqual(sorted(c["stages"]), ["iter1", "recovery"])
+
+
+@unittest.skipUnless(os.path.isfile(GOLDEN), "sqd_golden.json missing")
+@unittest.skipUnless(ARCHIVE_PRESENT,
+                     "archived campaign not checked out; the golden snapshot "
+                     "replays its count dictionaries")
+@unittest.skipUnless(_upstream_available(),
+                     "qiskit-addon-sqd not installed -- this is the test that "
+                     "guards the pin, so install it to run it")
+class TestGoldenSnapshotMatches(unittest.TestCase):
+    """Re-run the sampling boundary and compare to the stored snapshot.
+
+    This is the test that makes a version bump checkable: it exercises
+    `postselect_by_hamming_right_and_left`, `recover_configurations`,
+    `subsample` and `bitstring_matrix_to_integers` through our own
+    `_select_ci_strings`, with a fixed seed and real published samples.  A
+    failure means upstream changed which determinants we select -- which is
+    exactly the silent breakage the plan's "pin vs track" question is about.
+
+    It takes tens of seconds: the published count dictionaries hold ~860k
+    unique bitstrings each.
+    """
+
+    def test_sampling_boundary_unchanged(self):
+        sys.path.insert(0, os.path.join(HERE, "fixtures"))
+        try:
+            import make_sqd_golden as gen
+        finally:
+            sys.path.pop(0)
+        with open(GOLDEN) as fh:
+            stored = json.load(fh)
+        fresh = gen.build(stored["seed"])
+        problems = gen.compare(stored, fresh)
+        self.assertEqual(
+            problems, [],
+            "the upstream sampling boundary moved.\n"
+            "stored against qiskit-addon-sqd %s, installed %s.\n%s"
+            % (stored["versions"].get("qiskit-addon-sqd"),
+               fresh["versions"].get("qiskit-addon-sqd"),
+               "\n".join("  " + p for p in problems)))
 
 
 class TestRerun(unittest.TestCase):

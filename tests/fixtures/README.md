@@ -9,15 +9,19 @@ published numbers.
 
 | file | what it is |
 |---|---|
-| [`extract_sqd_reference.py`](extract_sqd_reference.py) | regenerates the reference from the archived campaign |
-| `sqd_reference.json` | the generated reference: 304 clusters, ~670 KB, committed |
-| [`../test_sqd_regression.py`](../test_sqd_regression.py) | the tests that consume it |
-
-Regenerate with:
+| [`extract_sqd_reference.py`](extract_sqd_reference.py) | regenerates the statistical reference from the archived campaign |
+| `sqd_reference.json` | 304 clusters of published settings and results, ~670 KB, committed |
+| [`make_sqd_golden.py`](make_sqd_golden.py) | records / verifies the seeded snapshot of the upstream sampling boundary |
+| `sqd_golden.json` | that snapshot, taken against `qiskit-addon-sqd==0.14.1`, committed |
+| [`../test_sqd_regression.py`](../test_sqd_regression.py) | the tests that consume both |
 
 ```bash
-python tests/fixtures/extract_sqd_reference.py
+python tests/fixtures/extract_sqd_reference.py     # rebuild the reference
+python tests/fixtures/make_sqd_golden.py           # retake the snapshot
+python tests/fixtures/make_sqd_golden.py --check    # verify it, write nothing
 ```
+
+The `--check` form is what answers "is it safe to bump `qiskit-addon-sqd`?"
 
 ## What the published data turned out to be
 
@@ -79,7 +83,63 @@ not a flaw in the archive; it is a property of the runs. Three consequences:
    The published numbers then serve as the physics check (does the energy land
    in the right place?) while the golden snapshot serves as the regression check
    (did upstream's sampling behaviour change?). They are two different jobs and
-   should not be conflated.
+   should not be conflated. **This is now built — see below.**
+
+## The golden snapshot
+
+`sqd_golden.json`, taken against `qiskit-addon-sqd==0.14.1`.
+
+An earlier draft of this file said the snapshot would need a CCF run. **That
+was wrong, and the mistake is worth recording.** The expensive part of SQD is
+diagonalising the selected subspace, which does need SBD and GPUs — but the
+part *upstream owns* is the **selection**: post-selection by Hamming weight,
+configuration recovery, and subsampling. That is pure NumPy. So the boundary
+where an upstream bump can silently change our results is fully reproducible on
+a laptop, in seconds, as long as the RNG is seeded.
+
+What it pins, per cluster and per batch, as the determinant sets' SHA-256:
+
+| stage | path through `_select_ci_strings` |
+|---|---|
+| `iter1` | `current_occupancies is None` → `postselect_by_hamming_right_and_left` → `subsample` |
+| `recovery` | every later iteration → `recover_configurations` → `subsample` |
+
+The snapshot calls `sqd_solver._select_ci_strings` itself rather than
+re-implementing the sequence, so what is pinned is **our usage** of upstream —
+including the carryover, spin-symmetrisation and `max_dim` truncation we wrap
+around it.
+
+The `recovery` path needs average orbital occupancies, which in a real run come
+from the previous iteration's eigenvector and so from SBD. The snapshot derives
+them **deterministically** from the post-selected samples instead
+(probability-weighted mean occupancy per orbital). They are not any run's
+physical occupancies and do not need to be: the job is to pin upstream's
+recovery behaviour against a *fixed* input, and a fixed synthetic input does
+that exactly as well as a fixed physical one.
+
+Two clusters are used, both the smallest in the campaign (`norb=15`, ~4.0 MB
+count dictionaries, ~860k unique bitstrings each): Unfolded CLUST_0151 and
+Folded CLUST_0087. `samples_per_batch=250` and `num_batches=3`, far below the
+published 3000/10 on purpose — the point is to pin behaviour, not to reproduce
+a production subspace.
+
+**NumPy is part of the contract too.** The selection depends on NumPy's random
+stream, not only on upstream's code, so the snapshot records the default bit
+generator (`PCG64`) and a test asserts it. A NumPy change of default would move
+these hashes with `qiskit-addon-sqd` untouched, and that has to be
+distinguishable from an upstream regression.
+
+### How to use it when bumping the dependency
+
+```bash
+pip install "qiskit-addon-sqd==<new version>"
+python tests/fixtures/make_sqd_golden.py --check
+```
+
+Clean exit means the selection is unchanged and the bump is safe as far as
+determinant choice goes. A non-zero exit lists exactly which cluster, stage and
+batch moved. If the change is intended, retake the snapshot and say in the
+commit message which upstream change caused it.
 
 ## What the tests assert today
 

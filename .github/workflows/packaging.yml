@@ -123,6 +123,8 @@ jobs:
         with:
           sparse-checkout: |
             pyproject.toml
+            README.md
+            LICENSE
             Source
             Utilities
             tests
@@ -140,12 +142,29 @@ jobs:
           test -d Examples/Trp-cage_Single_Point/JCTC_2026/EWF-SQD_FCI_Data \
             || { echo "archive missing: this job would only skip"; exit 1; }
 
+      - name: Install the pinned upstream SQD stack
+        # This job is the only one that can run the golden-snapshot test, and
+        # that test is what makes a `qiskit-addon-sqd` bump checkable.  The
+        # pin here must match pyproject.toml; the test asserts that it does.
+        run: python -m pip install --upgrade pip "qiskit-addon-sqd==0.14.1" pyyaml
+
+      - name: Install the package
+        # make_sqd_golden.py reaches the selector as
+        # `from ewf_geom_opt import sqd_solver`, so the package has to be
+        # importable here, not merely present on disk.
+        run: python -m pip install --no-deps -e .
+
       - name: Run the SQD regression tests against the archive
         # -p selects just this file; tests/ is not a package, so discover is
-        # the way in.  No dependencies needed: the test module is stdlib-only.
+        # the way in.
         run: >
           python -m unittest discover -s tests
           -p 'test_sqd_regression.py' -v
+
+      - name: Verify the upstream sampling boundary directly
+        # Same comparison as the test above, via the generator's own CLI, so
+        # a mismatch prints which cluster/stage/batch moved.
+        run: python tests/fixtures/make_sqd_golden.py --check
 
   build:
     runs-on: ubuntu-latest
