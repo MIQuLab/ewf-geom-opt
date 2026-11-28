@@ -38,9 +38,17 @@ ENV/
 *.npy
 *.npz
 slurm-*.out
-matrixformwf.txt          # SBD wavefunction dumps (hundreds of MB each)
-vlog.txt                  # Vayesta's default log / error log.  Dropped in the
-verr.txt                  # cwd by any driver invocation, the repo root included.
+# NOTE: .gitignore has no trailing-comment syntax -- only a line starting with
+# '#' is a comment.  Keep every comment on its own line, or the pattern
+# silently becomes a literal string containing '#' and matches nothing.
+
+# SBD wavefunction dumps (hundreds of MB each).
+matrixformwf.txt
+
+# Vayesta's default log / error log, dropped in the cwd by any driver
+# invocation -- the repository root included.
+vlog.txt
+verr.txt
 
 # SCI-SBD initial exploration folder
 SBD-in-PySCF-SCI-Exploration/
