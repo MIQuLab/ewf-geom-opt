@@ -69,14 +69,21 @@ ewf-setup = "ewf_geom_opt.calculation_setup:main"
 # The driver's filename contains a hyphen, so it is not a valid Python module
 # name and cannot be imported.  _cli bridges to it; see Source/_cli.py.
 ewf-geom-opt = "ewf_geom_opt._cli:main"
+# The three Utilities/ tools that are part of the workflow rather than of the
+# manuscript analysis.  ewf-hpc-setup in particular is step one for a new
+# cluster, and ewf-setup's own error message points at it -- without this an
+# installed package could not bootstrap a settings file at all.
+ewf-hpc-setup = "ewf_geom_opt.utilities.hpc_settings_setup:main"
+ewf-bulk-setup = "ewf_geom_opt.utilities.bulk_calculations_setup:main"
+ewf-jobs-check = "ewf_geom_opt.utilities.slurm_jobs_check:main"
 
 [tool.setuptools]
-# The package is importable as `ewf_geom_opt` while the directory on disk
-# keeps its name.  Renaming Source/ would rewrite 92 references across 59
-# tracked files for no functional gain, and the archived Examples campaigns
+# Both packages are importable under `ewf_geom_opt` while the directories on
+# disk keep their names.  Renaming Source/ would rewrite 92 references across
+# 59 tracked files for no functional gain, and the archived Examples campaigns
 # reference the current layout.
-package-dir = { "ewf_geom_opt" = "Source" }
-packages = ["ewf_geom_opt"]
+package-dir = { "ewf_geom_opt" = "Source", "ewf_geom_opt.utilities" = "Utilities" }
+packages = ["ewf_geom_opt", "ewf_geom_opt.utilities"]
 
 [tool.setuptools.package-data]
 ewf_geom_opt = ["*.yaml"]

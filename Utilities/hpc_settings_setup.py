@@ -32,17 +32,32 @@ import sys
 # This tool lives in Utilities/, but it reuses the Source/ engine (hpc_settings)
 # and calculation_setup's prompt helpers, so the settings file it writes always
 # matches what the setup tools consume.
+#
+# Those two modules are reached by BARE name, under both of the supported
+# layouts, and that is deliberate.  `calculation_setup` itself does a bare
+# `import hpc_settings` internally, so a qualified `from ewf_geom_opt import
+# hpc_settings` here would load that module twice under two names -- the
+# split-import hazard documented in Source/__init__.py.  One style per process:
+# all this shim does is make the bare names resolvable.
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SOURCE = os.path.join(os.path.dirname(_HERE), "Source")
-if _SOURCE not in sys.path:
-    sys.path.insert(0, _SOURCE)
+try:
+    # Installed: importing the package puts its own directory on sys.path,
+    # which is the whole job of Source/__init__.py.
+    import ewf_geom_opt  # noqa: F401
+except ImportError:
+    # Flat checkout, nothing installed: Utilities/ sits beside Source/.
+    _SOURCE = os.path.join(os.path.dirname(_HERE), "Source")
+    if _SOURCE not in sys.path:
+        sys.path.insert(0, _SOURCE)
 try:
     import hpc_settings as hs
     from calculation_setup import ask_text, ask_yesno, ask_choice
 except Exception as exc:  # pragma: no cover - import-time environment issue
     sys.exit(
-        f"ERROR: could not import the Source/ engine from {_SOURCE!r}: {exc}\n"
-        "Run this from a checkout that still contains the Source/ folder.")
+        f"ERROR: could not import the Source/ engine: {exc}\n"
+        "Either run this from a checkout that still contains the Source/ "
+        "folder,\nor install the package ('pip install -e .') and use the "
+        "'ewf-hpc-setup' command.")
 
 
 # ---------------------------------------------------------------------------

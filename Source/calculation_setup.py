@@ -71,7 +71,10 @@ def _warn_shipped_fallback(found):
           "in the\n"
           "         generated config.yaml before submitting.\n"
           "         To define your own cluster instead:\n"
-          "             python Utilities/hpc_settings_setup.py\n"
+          "             ewf-hpc-setup                            "
+          "(installed package)\n"
+          "             python Utilities/hpc_settings_setup.py   "
+          "(from a checkout)\n"
           "         or copy one of the presets above here and edit it.",
           file=sys.stderr)
 
@@ -95,9 +98,15 @@ def select_hpc_settings(question="Which HPC settings to use?"):
         if found:
             _warn_shipped_fallback(found)
     if not found:
+        # Both forms are named because neither is always available: an
+        # installed package has no Utilities/ path on disk, and a bare
+        # checkout has no console scripts.
         print("\nERROR: no '*_HPC_settings.yaml' file found in the current "
               "directory.\nGenerate one first with:\n"
-              "   python Utilities/hpc_settings_setup.py\n"
+              "   ewf-hpc-setup                            "
+              "(installed package)\n"
+              "   python Utilities/hpc_settings_setup.py   "
+              "(from a checkout)\n"
               "(or copy an existing <name>_HPC_settings.yaml here).",
               file=sys.stderr)
         sys.exit(1)
