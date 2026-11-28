@@ -1,0 +1,145 @@
+name: packaging
+
+# Runs the tests/ smoke suite, which covers what packaging owns: that the
+# distribution contains every module, that the five console scripts resolve,
+# and that the two-layout import bridge behaves as documented.
+#
+# What this does NOT cover, deliberately:
+#   * any actual calculation -- that needs PySCF and Vayesta and belongs to a
+#     campaign, not to a CI job.  The suite skips those modules when the
+#     dependency is absent, and the jobs below install only the light core
+#     dependencies so they finish in seconds.
+#   * dependency *resolution*: the installs below pass --no-deps, so a typo in
+#     the pyproject dependency list would not fail here.  Resolving the real
+#     list means building PySCF and Vayesta, which is too slow and too fragile
+#     to gate a packaging change on.
+#
+# The paths filter keeps this off the data-only commits that dominate this
+# repository's history (new campaigns under Examples/ change nothing here).
+
+# (The paths list is spelled out twice rather than shared through a YAML
+# anchor: GitHub's workflow parser does not support anchors reliably.)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pyproject.toml'
+      - 'Source/**'
+      - 'Utilities/**'
+      - 'tests/**'
+      - '.github/workflows/packaging.yml'
+  pull_request:
+    paths:
+      - 'pyproject.toml'
+      - 'Source/**'
+      - 'Utilities/**'
+      - 'tests/**'
+      - '.github/workflows/packaging.yml'
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.10 is the floor declared by requires-python; 3.14 is what the
+        # group actually runs.  Testing both is what makes the declared floor
+        # a verified claim rather than an assumption.
+        python-version: ['3.10', '3.14']
+        # Both supported installs.  The wheel case is the one that catches a
+        # module present in git but missing from the distribution; the
+        # editable case is what Documentation/Installation.md recommends.
+        install: [editable, wheel]
+
+    name: ${{ matrix.install }} / py${{ matrix.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install light core dependencies
+        # The subset of the core dependencies that the smoke suite needs:
+        # PyYAML for hpc_settings, NumPy and SciPy for sbd_wrapper/sqd_solver.
+        run: python -m pip install --upgrade pip numpy scipy pyyaml
+
+      - name: Install the package (editable)
+        if: matrix.install == 'editable'
+        run: python -m pip install --no-deps -e .
+
+      - name: Install the package (wheel)
+        if: matrix.install == 'wheel'
+        run: python -m pip install --no-deps .
+
+      - name: Show what got installed
+        run: python -m pip show -f ewf-geom-opt
+
+      - name: Run the smoke suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Check the console scripts are on PATH
+        # The suite resolves the entry points in-process; this checks the
+        # shell wrappers were actually written.
+        run: |
+          for cmd in ewf-geom-opt ewf-setup ewf-hpc-setup ewf-bulk-setup ewf-jobs-check; do
+            command -v "$cmd" || { echo "missing console script: $cmd"; exit 1; }
+          done
+
+  build:
+    runs-on: ubuntu-latest
+    name: sdist + wheel contents
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build both distributions
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - name: Assert the distributions carry both packages and the driver
+        # The driver is not an importable module, so it is the file most
+        # likely to be dropped by a packaging change without anything else
+        # noticing -- hence checking it explicitly, in both artifacts.
+        run: |
+          python - <<'PY'
+          import glob, sys, tarfile, zipfile
+
+          REQUIRED = [
+              "ewf_geom_opt/__init__.py",
+              "ewf_geom_opt/_cli.py",
+              "ewf_geom_opt/EWF-CI_Geom_Opt_HPC.py",
+              "ewf_geom_opt/calculation_setup.py",
+              "ewf_geom_opt/utilities/__init__.py",
+              "ewf_geom_opt/utilities/hpc_settings_setup.py",
+          ]
+
+          wheel = glob.glob("dist/*.whl")[0]
+          names = zipfile.ZipFile(wheel).namelist()
+          missing = [p for p in REQUIRED if p not in names]
+          if missing:
+              sys.exit("wheel %s is missing: %s" % (wheel, missing))
+          print("wheel OK (%d entries)" % len(names))
+
+          sdist = glob.glob("dist/*.tar.gz")[0]
+          with tarfile.open(sdist) as tf:
+              members = tf.getnames()
+          # The sdist keeps the on-disk layout (Source/, Utilities/), not the
+          # installed one, so check for the source paths instead.
+          for p in ("Source/EWF-CI_Geom_Opt_HPC.py", "Source/__init__.py",
+                    "Utilities/__init__.py", "Utilities/hpc_settings_setup.py",
+                    "pyproject.toml"):
+              if not any(m.endswith("/" + p) or m == p for m in members):
+                  sys.exit("sdist %s is missing: %s" % (sdist, p))
+          print("sdist OK (%d entries)" % len(members))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/
