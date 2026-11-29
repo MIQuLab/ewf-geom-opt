@@ -293,6 +293,156 @@ class TestSciSolverAdapter(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, "qiskit-addon-sqd not installed")
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestUpstreamKwargs(unittest.TestCase):
+    """What `_run_sqd_iterations_upstream` actually passes to upstream.
+
+    This runs the whole function with `diagonalize_fermionic_hamiltonian`
+    stubbed, so it exercises the real FCIDUMP read, the real counts parse and
+    the real kwargs assembly without SBD or a cluster.  The kwargs are where
+    an engine mismatch hides: a missing `include_configurations` makes the two
+    engines build different subspaces from iteration 1, and passing
+    `carryover_threshold` alongside a `policy` is a ValueError upstream.
+    """
+
+    norb, nelec = 4, (2, 2)
+
+    def setUp(self):
+        try:
+            from pyscf.tools import fcidump
+        except ImportError:
+            self.skipTest("PySCF not installed")
+
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+        n = self.norb
+        rng = np.random.default_rng(0)
+        h1 = rng.normal(size=(n, n))
+        h1 = h1 + h1.T
+        h2 = np.zeros((n, n, n, n))
+        for i in range(n):
+            h2[i, i, i, i] = 0.5
+        self.fcidump_path = os.path.join(self.tmp, "fci_dump.txt")
+        fcidump.from_integrals(self.fcidump_path, h1, h2, n,
+                               sum(self.nelec), ms=0)
+
+        # A handful of bitstrings with the right Hamming weights; the layout is
+        # beta in the left half, alpha in the right, as the solver assumes.
+        counts = {"00110011": 500, "01010101": 300, "10011001": 200}
+        self.count_path = os.path.join(self.tmp, "count_dict.txt")
+        with open(self.count_path, "w") as fh:
+            json.dump(counts, fh)
+
+        self.captured = {}
+
+        from qiskit_addon_sqd import fermion as upstream_fermion
+        from qiskit_addon_sqd.fermion import SCIResult, SCIState
+
+        strs = np.array([3, 5, 6], dtype=np.int64)
+        amps = np.eye(3) * 0.5
+
+        def fake_diagonalize(one_body, two_body, bit_array, **kwargs):
+            self.captured.clear()
+            self.captured.update(kwargs)
+            self.captured["_one_body_shape"] = one_body.shape
+            self.captured["_two_body_shape"] = two_body.shape
+            return SCIResult(
+                energy=-1.5,
+                sci_state=SCIState(amplitudes=amps, ci_strs_a=strs,
+                                   ci_strs_b=strs, norb=self.norb,
+                                   nelec=self.nelec),
+                orbital_occupancies=(np.ones(self.norb), np.ones(self.norb)),
+            )
+
+        original = upstream_fermion.diagonalize_fermionic_hamiltonian
+        upstream_fermion.diagonalize_fermionic_hamiltonian = fake_diagonalize
+        self.addCleanup(
+            setattr, upstream_fermion,
+            "diagonalize_fermionic_hamiltonian", original)
+
+    def _run(self, **cfg):
+        base = {"engine": "upstream", "seed": 1234,
+                "__fcidump_path": self.fcidump_path}
+        base.update(cfg)
+        return sqd_solver._run_sqd_iterations_upstream(
+            sqd_cfg=base, sqd_workdir=self.tmp, norb=self.norb,
+            nelec=self.nelec, fcidump_path=self.fcidump_path,
+            count_dict_path=self.count_path)
+
+    def test_integrals_are_read_from_the_fcidump(self):
+        self._run()
+        self.assertEqual(self.captured["_one_body_shape"],
+                         (self.norb, self.norb))
+        self.assertEqual(self.captured["_two_body_shape"],
+                         (self.norb,) * 4)
+
+    def test_hf_string_is_forwarded_as_include_configurations(self):
+        """The legacy engine pins HF into every subspace; so must this one.
+
+        Upstream's `include_configurations` has the same "goes into every
+        subspace" semantics as the legacy include_a/include_b.  Without it the
+        two engines diverge at iteration 1 for a reason that has nothing to do
+        with the loop.
+        """
+        self._run(add_hf_string=True)
+        inc = self.captured["include_configurations"]
+        self.assertIsInstance(inc, tuple)
+        hf = sqd_solver._hf_address(self.norb, self.nelec[0])
+        self.assertEqual(inc, ([hf], [hf]))
+
+    def test_hf_string_can_be_switched_off(self):
+        self._run(add_hf_string=False)
+        self.assertIsNone(self.captured["include_configurations"])
+
+    def test_seed_is_forwarded(self):
+        """Without this the comparison against the legacy engine is void."""
+        self._run(seed=4321)
+        self.assertEqual(self.captured["seed"], 4321)
+
+    def test_standard_batching_passes_carryover_threshold_and_no_policy(self):
+        self._run(batching="standard", carryover_threshold=2.5e-4)
+        self.assertEqual(self.captured["carryover_threshold"], 2.5e-4)
+        self.assertNotIn("policy", self.captured)
+
+    def test_trim_batching_passes_a_policy_and_not_the_threshold(self):
+        """Upstream raises ValueError if both are given."""
+        self._run(batching="trim", carryover_threshold=2.5e-4)
+        self.assertNotIn("carryover_threshold", self.captured)
+        from qiskit_addon_sqd.trim import TrimPolicy
+        self.assertIsInstance(self.captured["policy"], TrimPolicy)
+        # The cluster's threshold is forwarded into the policy instead.
+        self.assertAlmostEqual(
+            self.captured["policy"].carryover_threshold, 2.5e-4)
+
+    def test_trim_block_overrides_the_forwarded_threshold(self):
+        self._run(batching="trim", carryover_threshold=2.5e-4,
+                  trim={"carryover_threshold": 9.0e-4, "trim_ratio": 0.2})
+        self.assertAlmostEqual(
+            self.captured["policy"].carryover_threshold, 9.0e-4)
+
+    def test_best_batch_files_are_written_for_ext_sqd(self):
+        """The on-disk handover must exist, or ext-SQD has no input."""
+        result = self._run()
+        for name in ("address_alpha_for_lowest_energy_batch.txt",
+                     "address_beta_for_lowest_energy_batch.txt",
+                     "sci_vector_for_lowest_energy_batch.txt"):
+            with self.subTest(file=name):
+                self.assertTrue(os.path.isfile(os.path.join(self.tmp, name)))
+        self.assertAlmostEqual(result["best"]["energy"], -1.5)
+
+    def test_returns_the_legacy_contract(self):
+        result = self._run()
+        self.assertIn("best", result)
+        self.assertIn("history", result)
+        for key in ("energy", "sci_coeff_flat", "ci_strs_a_unique",
+                    "ci_strs_b_unique", "ci_strs_a_nonunique",
+                    "ci_strs_b_nonunique", "occupancies"):
+            with self.subTest(key=key):
+                self.assertIn(key, result["best"])
+
+
+@unittest.skipUnless(HAVE_UPSTREAM, "qiskit-addon-sqd not installed")
 @unittest.skipIf(sqd_solver is None, "solver missing")
 class TestUpstreamEngineGuards(unittest.TestCase):
 

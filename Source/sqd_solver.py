@@ -1630,6 +1630,24 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
     seed = sqd_cfg.get("seed", None)
     max_dim = sqd_cfg.get("max_dim", None)
 
+    # The HF determinant is pinned into every subspace when `add_hf_string` is
+    # set, exactly as the legacy engine does through its include_a/include_b.
+    # Upstream's `include_configurations` has the same semantics -- its own
+    # docstring says the requested configurations "go into every subspace", and
+    # it unpacks a (alpha, beta) tuple the same way -- so this maps directly.
+    # Leaving it out would make the two engines build different subspaces from
+    # iteration 1, which is not a difference anyone wants to debug.
+    include_configurations = None
+    if bool(sqd_cfg.get("add_hf_string", True)):
+        hf_a = _hf_address(norb, int(nelec[0]))
+        hf_b = _hf_address(norb, int(nelec[1]))
+        if hf_a is None or hf_b is None:
+            raise ValueError(
+                "cannot build the HF determinant for norb=%d, nelec=%s; set "
+                "sqd.add_hf_string: false if this is intended"
+                % (norb, tuple(nelec)))
+        include_configurations = ([int(hf_a)], [int(hf_b)])
+
     # Upstream needs the integrals even though SBD reads the FCIDUMP, because
     # its own default solver and its RDM helpers are expressed in terms of
     # them.  Read them from the very file SBD will use, so the two cannot
@@ -1690,6 +1708,7 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
         sci_solver=_make_sci_solver(sqd_cfg, sqd_workdir, verbose=verbose),
         symmetrize_spin=symmetrize_spin,
         max_dim=max_dim,
+        include_configurations=include_configurations,
         callback=callback,
         seed=seed,
     )
