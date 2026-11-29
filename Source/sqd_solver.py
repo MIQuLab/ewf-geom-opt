@@ -1431,7 +1431,305 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
 
 
 # ---------------------------------------------------------------------------
+# Upstream engine: qiskit_addon_sqd.diagonalize_fermionic_hamiltonian
+#
+# The legacy engine above re-implements upstream's loop so that each batch can
+# be a Slurm/SBD job.  Upstream has since grown the seam that makes the
+# re-implementation unnecessary: `sci_solver`, which it calls with the
+# subspaces of one round and expects a list of SCIResult back.  That is what
+# `_submit_batches_in_parallel` + `_parse_sbd_batch_outputs` already do, so the
+# adapter below is thin.
+#
+# Delegating the loop also buys upstream's `policy` argument, which is how
+# TrimSQD is selected: `policy=None` installs upstream's StandardPolicy (the
+# classic behaviour), `policy=TrimPolicy(...)` screens disjoint batches instead.
+# ext-SQD is deliberately NOT a policy -- see the note on `_run_ext_sqd` and
+# Code_for_SQD_incorporation/MIQuLab_Modernization.md §5c.
+# ---------------------------------------------------------------------------
+_SQD_ENGINES = ("legacy", "upstream")
+_SQD_BATCHINGS = ("standard", "trim")
+
+
+def sqd_engine_settings(sqd_cfg: dict) -> dict:
+    """Validate and normalise the engine/batching knobs.
+
+    Separated out so the choice can be checked (and unit-tested) without
+    touching Slurm, SBD or qiskit.
+    """
+    engine = str(sqd_cfg.get("engine", "legacy")).strip().lower()
+    if engine not in _SQD_ENGINES:
+        raise ValueError(
+            "sqd.engine must be one of %s, got %r"
+            % (" / ".join(_SQD_ENGINES), sqd_cfg.get("engine")))
+
+    batching = str(sqd_cfg.get("batching", "standard")).strip().lower()
+    if batching not in _SQD_BATCHINGS:
+        raise ValueError(
+            "sqd.batching must be one of %s, got %r"
+            % (" / ".join(_SQD_BATCHINGS), sqd_cfg.get("batching")))
+
+    # The legacy engine re-implements only the standard schedule.  Silently
+    # ignoring `batching: trim` there would hand back plain SQD numbers under
+    # a TrimSQD label, so refuse instead.
+    if engine == "legacy" and batching != "standard":
+        raise ValueError(
+            "sqd.batching=%r needs sqd.engine='upstream': the legacy engine "
+            "implements only the standard schedule.  Set engine: upstream to "
+            "use TrimSQD." % batching)
+
+    trim = dict(sqd_cfg.get("trim", {}) or {})
+    unknown = set(trim) - {"trim_ratio", "carryover_threshold",
+                           "carryover_ratio", "max_strings_per_trim",
+                           "max_carryover"}
+    if unknown:
+        raise ValueError("unknown sqd.trim keys: %s" % sorted(unknown))
+
+    return {"engine": engine, "batching": batching, "trim": trim}
+
+
+def _make_sci_solver(sqd_cfg, sqd_workdir, verbose=None):
+    """Build the callable upstream expects for ``sci_solver``.
+
+    Upstream's contract is
+    ``(ci_strings, hcore, eri, norb, nelec) -> list[SCIResult]``, where
+    ``ci_strings`` holds one ``(strs_a, strs_b)`` pair per subspace of the
+    current round.  Each pair becomes one Slurm/SBD job, exactly as in the
+    legacy engine.
+
+    ``hcore`` and ``eri`` are **ignored on purpose**: SBD reads the
+    Hamiltonian from the FCIDUMP at ``sqd_cfg["__fcidump_path"]``, which is
+    written from the same cluster integrals upstream is handing us here.  The
+    norb consistency check below is what guards that assumption, since passing
+    a mismatched FCIDUMP would otherwise produce plausible-looking energies for
+    the wrong Hamiltonian.
+    """
+    # One directory per call rather than per iteration: a policy may ask for
+    # several rounds within one iteration (TrimPolicy asks for two), and
+    # upstream does not tell the solver which iteration or round it is in.
+    state = {"calls": 0}
+
+    def sci_solver(ci_strings, hcore, eri, norb, nelec):
+        state["calls"] += 1
+        call = state["calls"]
+
+        if int(norb) != int(hcore.shape[0]):
+            raise ValueError(
+                "upstream passed norb=%d but a %dx%d one-body tensor"
+                % (norb, hcore.shape[0], hcore.shape[1]))
+
+        call_dir = os.path.join(sqd_workdir, "upstream_call_%04d" % call)
+        batch_workdirs = [os.path.join(call_dir, "batch_%d" % i)
+                          for i in range(len(ci_strings))]
+        for w in batch_workdirs:
+            os.makedirs(w, exist_ok=True)
+
+        if verbose:
+            verbose.info("[SQD/upstream] call %d: %d subspace(s), dims %s",
+                         call, len(ci_strings),
+                         ", ".join("%dx%d" % (len(a), len(b))
+                                   for a, b in ci_strings))
+
+        _submit_batches_in_parallel(
+            sqd_cfg, batch_workdirs, ci_strings, norb,
+            with_rdm=False, verbose=verbose, job_label="batch")
+
+        from qiskit_addon_sqd.fermion import SCIResult, SCIState
+
+        results = []
+        for w in batch_workdirs:
+            out = _parse_sbd_batch_outputs(w, norb, nelec, with_rdm=False)
+            amplitudes = out["sci_coeff_flat"].reshape(
+                out["ci_strs_a_unique"].size, out["ci_strs_b_unique"].size)
+            # amplitudes[i][j] <-> (ci_strs_a[i], ci_strs_b[j]) in PySCF's
+            # sign convention -- the same matrix this parser already feeds to
+            # PySCF's _as_SCIvector, so no reordering phase is needed.
+            results.append(SCIResult(
+                energy=float(out["energy"]),
+                sci_state=SCIState(
+                    amplitudes=amplitudes,
+                    ci_strs_a=out["ci_strs_a_unique"],
+                    ci_strs_b=out["ci_strs_b_unique"],
+                    norb=int(norb),
+                    nelec=(int(nelec[0]), int(nelec[1])),
+                ),
+                orbital_occupancies=out["occupancies"],
+            ))
+        return results
+
+    return sci_solver
+
+
+def _write_best_batch_files(sqd_workdir, sci_state):
+    """Write the three files ``_run_ext_sqd`` consumes, from an SCIState.
+
+    The handover between the iteration loop and ext-SQD is on disk, not in the
+    return value, which is what lets ext-SQD stay engine-agnostic.  The legacy
+    engine writes these from SBD's determinant-by-determinant output; here the
+    equivalent flat lists come from the Cartesian product of the state's two
+    string arrays, kept parallel to the flattened amplitudes.
+    """
+    amps = np.asarray(sci_state.amplitudes)
+    strs_a = np.asarray(sci_state.ci_strs_a, dtype=np.int64)
+    strs_b = np.asarray(sci_state.ci_strs_b, dtype=np.int64)
+    # C-order flatten, so index k = i * len(strs_b) + j pairs with
+    # (strs_a[i], strs_b[j]) -- the same pairing amplitudes[i][j] declares.
+    addr_a = np.repeat(strs_a, strs_b.size)
+    addr_b = np.tile(strs_b, strs_a.size)
+    vec = amps.reshape(-1)
+    if not (addr_a.size == addr_b.size == vec.size):
+        raise AssertionError(
+            "best-batch arrays disagree: %d / %d / %d"
+            % (addr_a.size, addr_b.size, vec.size))
+    np.savetxt(os.path.join(
+        sqd_workdir, "address_alpha_for_lowest_energy_batch.txt"), addr_a)
+    np.savetxt(os.path.join(
+        sqd_workdir, "address_beta_for_lowest_energy_batch.txt"), addr_b)
+    np.savetxt(os.path.join(
+        sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"), vec)
+
+
+def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
+                                 nelec, fcidump_path: str,
+                                 count_dict_path: str, verbose=None,
+                                 restart: bool = False) -> dict:
+    """Run the configuration-recovery loop through upstream, SBD underneath.
+
+    Returns the same ``{"best": ..., "history": ...}`` contract as the legacy
+    engine, so ``solve_with_sqd`` and ``_run_ext_sqd`` do not care which engine
+    ran.
+    """
+    try:
+        from qiskit_addon_sqd.counts import counts_to_arrays
+        from qiskit_addon_sqd.fermion import diagonalize_fermionic_hamiltonian
+    except ImportError as exc:
+        raise ImportError(
+            "sqd.engine='upstream' requires the `qiskit_addon_sqd` package.  "
+            "Install it with `pip install qiskit-addon-sqd`."
+        ) from exc
+
+    settings = sqd_engine_settings(sqd_cfg)
+
+    if restart:
+        # Be explicit rather than quietly redoing finished work.  The legacy
+        # engine resumes because it owns the loop and persists per-iteration
+        # state; upstream owns the loop here and has no resume hook.  Replaying
+        # it would need a fixed `sqd.seed` plus a cache keyed on the subspaces,
+        # which is a separate piece of work.
+        raise NotImplementedError(
+            "restart is not supported with sqd.engine='upstream' yet: the "
+            "iteration loop belongs to qiskit-addon-sqd, which has no resume "
+            "hook.  Re-run with sqd.engine='legacy' to resume, or with "
+            "--no-restart to start this cluster over.")
+
+    iterations = int(sqd_cfg.get("iterations", 5))
+    n_batches = int(sqd_cfg.get("n_batches", 2))
+    samples_per_batch = int(sqd_cfg.get("samples_per_batch", 200))
+    energy_tol = float(sqd_cfg.get("energy_tol", 1.0e-8))
+    occupancies_tol = float(sqd_cfg.get("occupancies_tol", 1.0e-5))
+    symmetrize_spin = bool(sqd_cfg.get("symmetrize_spin", True))
+    seed = sqd_cfg.get("seed", None)
+    max_dim = sqd_cfg.get("max_dim", None)
+
+    # Upstream needs the integrals even though SBD reads the FCIDUMP, because
+    # its own default solver and its RDM helpers are expressed in terms of
+    # them.  Read them from the very file SBD will use, so the two cannot
+    # disagree.
+    from pyscf import ao2mo
+    from pyscf.tools import fcidump as _fcidump
+    dump = _fcidump.read(fcidump_path, verbose=False)
+    hcore = np.asarray(dump["H1"])
+    eri = ao2mo.restore(1, np.asarray(dump["H2"]), norb)
+
+    with open(count_dict_path) as fh:
+        counts = json.loads(fh.read().replace("\n", "").replace("'", '"'))
+    bitstrings, probs = counts_to_arrays(counts)
+
+    policy = None
+    if settings["batching"] == "trim":
+        from qiskit_addon_sqd.trim import TrimPolicy
+        trim_kwargs = dict(settings["trim"])
+        # A policy owns its carryover, so upstream raises ValueError if the
+        # function-level threshold is passed alongside one.  Forward the
+        # cluster's configured threshold into the policy unless the trim block
+        # overrides it.
+        trim_kwargs.setdefault(
+            "carryover_threshold",
+            float(sqd_cfg.get("carryover_threshold", 1.0e-4)))
+        policy = TrimPolicy(**trim_kwargs)
+        if verbose:
+            verbose.info("[SQD/upstream] batching: TrimPolicy(%s)",
+                         ", ".join("%s=%r" % kv
+                                   for kv in sorted(trim_kwargs.items())))
+    elif verbose:
+        verbose.info("[SQD/upstream] batching: upstream StandardPolicy")
+
+    history = []
+
+    def callback(results):
+        best = min(r.energy for r in results)
+        history.append({
+            "iteration": len(history) + 1,
+            "energies": [float(r.energy) for r in results],
+            "best_energy": float(best),
+            "dims": [int(np.prod(r.sci_state.amplitudes.shape))
+                     for r in results],
+        })
+        if verbose:
+            verbose.info("[SQD/upstream] iteration %d: best %.10f Ha "
+                         "over %d subspace(s)",
+                         len(history), best, len(results))
+
+    kwargs = dict(
+        samples_per_batch=samples_per_batch,
+        norb=norb,
+        nelec=(int(nelec[0]), int(nelec[1])),
+        num_batches=n_batches,
+        energy_tol=energy_tol,
+        occupancies_tol=occupancies_tol,
+        max_iterations=iterations,
+        sci_solver=_make_sci_solver(sqd_cfg, sqd_workdir, verbose=verbose),
+        symmetrize_spin=symmetrize_spin,
+        max_dim=max_dim,
+        callback=callback,
+        seed=seed,
+    )
+    if policy is None:
+        kwargs["carryover_threshold"] = float(
+            sqd_cfg.get("carryover_threshold", 1.0e-4))
+    else:
+        kwargs["policy"] = policy
+
+    result = diagonalize_fermionic_hamiltonian(hcore, eri, bitstrings, **kwargs)
+
+    if result.sci_state is None:
+        raise RuntimeError(
+            "upstream returned a result without an SCI state, so ext-SQD has "
+            "nothing to augment")
+    _write_best_batch_files(sqd_workdir, result.sci_state)
+
+    strs_a = np.asarray(result.sci_state.ci_strs_a, dtype=np.int64)
+    strs_b = np.asarray(result.sci_state.ci_strs_b, dtype=np.int64)
+    best = {
+        "energy": float(result.energy),
+        "sci_coeff_flat": np.asarray(result.sci_state.amplitudes).reshape(-1),
+        "ci_strs_a_unique": strs_a,
+        "ci_strs_b_unique": strs_b,
+        "ci_strs_a_nonunique": np.repeat(strs_a, strs_b.size),
+        "ci_strs_b_nonunique": np.tile(strs_b, strs_a.size),
+        "occupancies": result.orbital_occupancies,
+    }
+    return {"best": best, "history": history}
+
+
+# ---------------------------------------------------------------------------
 # ext-SQD: dominant-config augmentation + single SBD run with --rdm 1
+#
+# Deliberately a post-step on whatever the loop returned, not a
+# SubspacePolicy.  Upstream's `refine()` hook fires once per *iteration*, while
+# ext-SQD is a once-per-cluster finalisation that cost 34 h on the largest
+# published cluster -- and the protocol has no "loop has converged" hook.
+# Keeping it here is also what makes `batching` and ext-SQD orthogonal, so
+# SQD+ext-SQD and TrimSQD+ext-SQD are both just a config choice.
 # ---------------------------------------------------------------------------
 def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
                  verbose=None, restart: bool = False,
@@ -1663,7 +1961,17 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     count_dict_path = os.path.abspath(os.path.join(sqd_workdir, "count_dict.txt"))
 
     # --- 2) SQD configuration-recovery loop ---------------------------------
-    sqd_result = _run_sqd_iterations(
+    # `legacy` is the default and runs the in-tree loop that produced the
+    # published results; `upstream` delegates to
+    # qiskit_addon_sqd.diagonalize_fermionic_hamiltonian with SBD injected
+    # through `sci_solver`, which is also what makes `batching: trim`
+    # available.  Both return the same contract.
+    _engine = sqd_engine_settings(sqd_cfg)["engine"]
+    _loop = (_run_sqd_iterations_upstream if _engine == "upstream"
+             else _run_sqd_iterations)
+    if verbose:
+        verbose.info("[SQD] engine: %s", _engine)
+    sqd_result = _loop(
         sqd_cfg=sqd_cfg, sqd_workdir=sqd_workdir, norb=norb, nelec=nelec,
         fcidump_path=fcidump_path, count_dict_path=count_dict_path,
         verbose=verbose, restart=restart)

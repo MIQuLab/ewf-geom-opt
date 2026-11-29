@@ -127,6 +127,32 @@ The driver implementation lives in [`Source/sqd_solver.py`](../Source/sqd_solver
 1. **SQD configuration-recovery loop** — over `sqd.iterations` cycles, sub-sample the bitstring counts into `sqd.n_batches` independent batches (Hamming-symmetric post-selection + electron-number recovery), submit **one SBD Slurm sub-job per batch in parallel** to diagonalize each batch's subspace, then carry the high-weight determinants across all batches forward to the next iteration. The loop terminates on energy / orbital-occupancy convergence (`sqd.energy_tol`, `sqd.occupancies_tol`) or after `sqd.iterations` cycles.
 2. **ext-SQD finalization** — the recovered subspace is augmented with PyCI single excitations from each surviving determinant (`sqd.ext_sqd_dprime_cutoff` filters by amplitude), and a final SBD Slurm job runs with `--rdm 1` to produce the per-fragment 1- and 2-RDMs consumed by the assembly routes (`rdm_t`, `rdm_t_lambda`, `ci_vayesta`, `ci_revised`, `democratic`, `projected_lambda`) — i.e. `SQD` is supported by every density-assembly route.
 
+**Which loop runs the batching (`sqd.engine`, `sqd.batching`).** Stage 1 above can be driven by either of two engines, selected per run. They produce the same on-disk handover to stage 2, so ext-SQD is unaffected by the choice:
+
+| `sqd.engine` | stage-1 loop | `sqd.batching` |
+|---|---|---|
+| `legacy` (**default**) | the in-tree loop in `Source/sqd_solver.py`, which produced the published results | `standard` only |
+| `upstream` | [`qiskit-addon-sqd`](https://github.com/Qiskit/qiskit-addon-sqd)'s `diagonalize_fermionic_hamiltonian`, with the SBD Slurm fan-out injected as its `sci_solver` | `standard` or `trim` |
+
+`sqd.batching` picks the per-iteration schedule:
+
+- **`standard`** (default) — subsample `n_batches` independent batches, diagonalize each, report the lowest. This is upstream's `StandardPolicy` and matches the legacy loop.
+- **`trim`** — **TrimSQD**: diagonalize every batch, keep the highest-weight CI strings of each, merge them, and run *one further* diagonalization over the merged subspace. That merged result is what the iteration reports and what seeds the next one. Costs `n_batches + 1` diagonalizations per iteration instead of `n_batches`, so hold the other knobs fixed when comparing against `standard`. Tuned by an optional `sqd.trim` block (`trim_ratio`, `carryover_threshold`, `carryover_ratio`, `max_strings_per_trim`, `max_carryover`), passed straight to upstream's `TrimPolicy`.
+
+Because the ext-SQD finalization is a post-step rather than part of the loop, the two axes are orthogonal — so **SQD + ext-SQD** and **TrimSQD + ext-SQD** are both just a config choice:
+
+```yaml
+sqd:
+  engine: upstream      # legacy (default) | upstream
+  batching: trim        # standard (default) | trim  -- trim needs engine: upstream
+  trim:
+    trim_ratio: 0.1
+    carryover_ratio: 0.1
+  carryover_threshold: 1.0e-4   # forwarded into TrimPolicy when batching: trim
+```
+
+Three caveats. `batching: trim` with `engine: legacy` is a **hard error** rather than a silent fallback, since the legacy loop implements only the standard schedule and quietly ignoring the request would label plain SQD numbers as TrimSQD. `carryover_threshold` is upstream's `StandardPolicy` setting, so upstream refuses it alongside a policy — the driver forwards it *into* `TrimPolicy` instead, and an explicit `sqd.trim.carryover_threshold` wins. And **`--restart` is not yet supported with `engine: upstream`**: the iteration loop belongs to upstream and has no resume hook, so the driver raises a clear error instead of redoing finished work; use `engine: legacy` for runs you expect to resume.
+
 Like `SCI_SBD`, the SBD sub-jobs run on either **CPU or GPU** (`sqd.proc_type`, with the same `gpus_per_batch` / `cpus_per_gpu` / `cpus_per_batch` knobs and per-cycle `sqd.slurm.sbatch` resources), and the per-cycle MPI launch layout is derived automatically from the chosen backend.
 
 The **quantum-sampling source** is selected by the `sqd:` block:
