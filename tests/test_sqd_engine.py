@@ -347,6 +347,7 @@ class TestUpstreamKwargs(unittest.TestCase):
             self.captured.update(kwargs)
             self.captured["_one_body_shape"] = one_body.shape
             self.captured["_two_body_shape"] = two_body.shape
+            self.captured["_bit_array"] = bit_array
             return SCIResult(
                 energy=-1.5,
                 sci_state=SCIState(amplitudes=amps, ci_strs_a=strs,
@@ -369,6 +370,58 @@ class TestUpstreamKwargs(unittest.TestCase):
             sqd_cfg=base, sqd_workdir=self.tmp, norb=self.norb,
             nelec=self.nelec, fcidump_path=self.fcidump_path,
             count_dict_path=self.count_path)
+
+    def test_sampling_weights_survive_as_a_bitarray(self):
+        """The measured probabilities must reach upstream, not be flattened.
+
+        Regression test for a silent bug: `bit_array` accepts an ndarray and
+        reads it as *raw shots*, deriving probabilities from row multiplicity.
+        Passing `counts_to_arrays(counts)[0]`, whose duplicates are already
+        collapsed, therefore gave every configuration equal weight -- the loop
+        sampled uniformly over the postselected configurations instead of by
+        the measured distribution.  It still converged to a plausible energy,
+        which is exactly why this needs a test rather than a code comment.
+        """
+        self._run()
+        ba = self.captured["_bit_array"]
+        # Raw shots, not distinct configurations.
+        self.assertEqual(int(ba.num_shots), 1000)
+        self.assertEqual(int(ba.num_bits), 2 * self.norb)
+
+        from qiskit_addon_sqd.counts import bit_array_to_arrays
+        _, probs = bit_array_to_arrays(ba)
+        probs = np.asarray(probs)
+        # The counts in setUp are 500 / 300 / 200, so the probabilities must
+        # be three distinct values, not one.
+        self.assertEqual(len(np.unique(probs)), 3,
+                         "the sampling weights were flattened")
+        self.assertAlmostEqual(float(probs.max()), 0.5, places=6)
+        self.assertAlmostEqual(float(probs.min()), 0.2, places=6)
+
+    def test_shot_total_mismatch_is_caught(self):
+        """The guard fires when the shot total is not the measurement count.
+
+        That mismatch is the signature of handing upstream collapsed rows
+        instead of raw shots, so the guard has to be the thing that stops it
+        rather than a comment asking the next person not to.
+        """
+        import qiskit.primitives.containers.bit_array as ba_mod
+
+        class WrongBitArray:
+            num_shots = 3          # distinct configurations, not shots
+            num_bits = 2 * self.norb
+
+            @classmethod
+            def from_counts(cls, counts, num_bits=None):
+                return cls()
+
+        original = ba_mod.BitArray
+        ba_mod.BitArray = WrongBitArray
+        self.addCleanup(setattr, ba_mod, "BitArray", original)
+
+        with self.assertRaises(AssertionError) as cm:
+            self._run()
+        self.assertIn("sampling weights", str(cm.exception))
 
     def test_integrals_are_read_from_the_fcidump(self):
         self._run()

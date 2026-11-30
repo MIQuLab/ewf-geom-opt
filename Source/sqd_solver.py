@@ -1599,7 +1599,6 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
     ran.
     """
     try:
-        from qiskit_addon_sqd.counts import counts_to_arrays
         from qiskit_addon_sqd.fermion import diagonalize_fermionic_hamiltonian
     except ImportError as exc:
         raise ImportError(
@@ -1660,7 +1659,42 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
 
     with open(count_dict_path) as fh:
         counts = json.loads(fh.read().replace("\n", "").replace("'", '"'))
-    bitstrings, probs = counts_to_arrays(counts)
+
+    # Hand upstream a BitArray, NOT the collapsed (bitstrings, probs) pair.
+    #
+    # This is load-bearing and was got wrong once.  `bit_array` is annotated
+    # `BitArray | np.ndarray`, and an ndarray is interpreted as *raw shots* --
+    # one row per measurement -- with the sampling probabilities re-derived
+    # from row multiplicity.  Passing `counts_to_arrays(counts)[0]`, whose
+    # duplicates are already collapsed to unique rows, therefore gives every
+    # configuration equal weight: the measured probabilities are silently
+    # discarded and the loop samples uniformly over the postselected
+    # configurations.  That is not SQD -- the whole point is that the subspace
+    # is seeded by the measured distribution -- yet it still converges to a
+    # plausible energy, so nothing complains.
+    #
+    # BitArray.from_counts keeps the multiplicities, and upstream's own
+    # bit_array_to_arrays then reproduces exactly the probabilities the legacy
+    # engine uses (verified: same 69 distinct values, same min and max).
+    try:
+        from qiskit.primitives.containers.bit_array import BitArray
+    except ImportError:  # older/newer qiskit layouts
+        from qiskit.primitives.containers import BitArray  # type: ignore
+
+    bit_array = BitArray.from_counts(counts, num_bits=2 * norb)
+
+    # The invariant that distinguishes "raw shots" from "collapsed rows": the
+    # shot total must be the number of measurements, not the number of
+    # distinct configurations.  Cheap, and it is exactly the mistake above.
+    total_shots = int(sum(counts.values()))
+    if int(bit_array.num_shots) != total_shots:
+        raise AssertionError(
+            "BitArray holds %d shots but the count dictionary totals %d; the "
+            "sampling weights would be wrong"
+            % (bit_array.num_shots, total_shots))
+    if verbose:
+        verbose.info("[SQD/upstream] %d shots over %d distinct configurations",
+                     total_shots, len(counts))
 
     policy = None
     if settings["batching"] == "trim":
@@ -1734,7 +1768,7 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
     else:
         kwargs["policy"] = policy
 
-    result = diagonalize_fermionic_hamiltonian(hcore, eri, bitstrings, **kwargs)
+    result = diagonalize_fermionic_hamiltonian(hcore, eri, bit_array, **kwargs)
 
     if result.sci_state is None:
         raise RuntimeError(
