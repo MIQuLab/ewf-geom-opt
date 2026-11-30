@@ -1682,6 +1682,7 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
         verbose.info("[SQD/upstream] batching: upstream StandardPolicy")
 
     history = []
+    report = bool(sqd_cfg.get("report_batches", False))
 
     def callback(results):
         best = min(r.energy for r in results)
@@ -1692,6 +1693,21 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
             "dims": [int(np.prod(r.sci_state.amplitudes.shape))
                      for r in results],
         })
+        # print(), not verbose.info(): `solve_with_sqd` is called without a
+        # verbose logger, so a verbose-only report is emitted nowhere at all.
+        # The legacy engine's _print_iteration_batches uses print() for the
+        # same reason, and matching it keeps the two engines' per-iteration
+        # output in the same stream and comparable.
+        if report:
+            it = len(history)
+            print("[SQD/upstream] iteration %d/%d: %d batch(es)"
+                  % (it, iterations, len(results)))
+            for i, r in enumerate(results):
+                print("                Subsample %d" % i)
+                print("                Energy: %r" % float(r.energy))
+                print("                Subspace dimension: %d"
+                      % int(np.prod(r.sci_state.amplitudes.shape)))
+            print("Lowest total energy value: %r" % float(best))
         if verbose:
             verbose.info("[SQD/upstream] iteration %d: best %.10f Ha "
                          "over %d subspace(s)",
@@ -1988,6 +2004,11 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     _engine = sqd_engine_settings(sqd_cfg)["engine"]
     _loop = (_run_sqd_iterations_upstream if _engine == "upstream"
              else _run_sqd_iterations)
+    # print(), not verbose.info(): this function is called without a logger,
+    # so a verbose-only line would never reach any log.  Which engine ran is
+    # the first thing anybody reading a run needs to know.
+    print("[SQD] engine: %s  batching: %s"
+          % (_engine, sqd_engine_settings(sqd_cfg)["batching"]))
     if verbose:
         verbose.info("[SQD] engine: %s", _engine)
     sqd_result = _loop(
