@@ -87,3 +87,6 @@ Trp-Cage_Comparison/
 
 # Folder for creating the drafts of GitHub images
 Drafts_of_images/
+
+# Session checkpoint for resuming work after a chat loss (local only).
+AI_Checkpoint/
