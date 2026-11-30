@@ -14,6 +14,7 @@ What is *not* covered here is a real diagonalization: that needs SBD.  See
 tests/fixtures/README.md.
 """
 
+import glob
 import json
 import os
 import shutil
@@ -495,23 +496,295 @@ class TestUpstreamKwargs(unittest.TestCase):
                 self.assertIn(key, result["best"])
 
 
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestRestartFingerprint(unittest.TestCase):
+    """Restart for the upstream engine is *replay*, so it must be guarded.
+
+    `_submit_batches_in_parallel` skips any batch whose status file reads DONE
+    **without checking what determinants that batch held**.  So a replay that
+    asks for different subspaces than the interrupted run would silently be
+    served the old energies.  The fingerprint is what makes that impossible,
+    and these tests cover the three outcomes: reuse, refuse, and wipe.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.ci = [(np.array([3, 5], dtype=np.int64),
+                    np.array([3, 6], dtype=np.int64)),
+                   (np.array([5, 6], dtype=np.int64),
+                    np.array([3, 5], dtype=np.int64))]
+        self.submitted = []
+
+        def fake_submit(cfg, batch_workdirs, ci_strings, norb, with_rdm,
+                        verbose=None, job_label="batch"):
+            self.submitted.append(list(batch_workdirs))
+            for w in batch_workdirs:
+                with open(os.path.join(w, "sbd_job.status"), "w") as fh:
+                    fh.write("DONE\n")
+
+        def fake_parse(workdir, norb, nelec, with_rdm):
+            a = np.array([3, 5], dtype=np.int64)
+            b = np.array([3, 6], dtype=np.int64)
+            return {"energy": -1.0,
+                    "sci_coeff_flat": np.array([1.0, 0.0, 0.0, 0.0]),
+                    "ci_strs_a_unique": a, "ci_strs_b_unique": b,
+                    "occupancies": (np.ones(4), np.ones(4))}
+
+        for name, fn in (("_submit_batches_in_parallel", fake_submit),
+                         ("_parse_sbd_batch_outputs", fake_parse)):
+            original = getattr(sqd_solver, name)
+            setattr(sqd_solver, name, fn)
+            self.addCleanup(setattr, sqd_solver, name, original)
+
+    def _solver(self, restart, seed=7):
+        return sqd_solver._make_sci_solver(
+            {"__fcidump_path": "/nonexistent"}, self.tmp,
+            restart=restart, seed=seed)
+
+    def _run_once(self, solver):
+        if not HAVE_UPSTREAM:
+            self.skipTest("qiskit-addon-sqd not installed")
+        return solver(self.ci, np.zeros((4, 4)), np.zeros((4,) * 4), 4, (2, 2))
+
+    def test_fingerprint_is_stable_and_order_sensitive(self):
+        fp = sqd_solver._subspace_fingerprint
+        self.assertEqual(fp(self.ci), fp(self.ci))
+        swapped = [(b, a) for a, b in self.ci]
+        self.assertNotEqual(fp(self.ci), fp(swapped),
+                            "alpha/beta swap must change the fingerprint")
+        grown = [(np.append(a, 99), b) for a, b in self.ci]
+        self.assertNotEqual(fp(self.ci), fp(grown))
+
+    def test_fingerprint_is_written_on_a_fresh_run(self):
+        self._run_once(self._solver(restart=False))
+        path = os.path.join(self.tmp, "upstream_call_0001",
+                            "subspace_fingerprint.json")
+        self.assertTrue(os.path.isfile(path))
+        with open(path) as fh:
+            doc = json.load(fh)
+        self.assertEqual(doc["sha256"],
+                         sqd_solver._subspace_fingerprint(self.ci))
+        self.assertEqual(doc["seed"], 7)
+        self.assertEqual(doc["n_batches"], 2)
+
+    def test_restart_reuses_a_matching_call(self):
+        self._run_once(self._solver(restart=False))
+        first = len(self.submitted)
+        # Replay: same subspaces, batches already DONE -> nothing resubmitted
+        # by our stub beyond the one call, and no error.
+        self._run_once(self._solver(restart=True))
+        self.assertEqual(len(self.submitted), first + 1,
+                         "the solver should still delegate to the submitter, "
+                         "which is what skips the DONE batches")
+
+    def test_restart_refuses_a_diverged_replay(self):
+        """The guard that stops a wrong energy being reported."""
+        self._run_once(self._solver(restart=False))
+        diverged = [(np.array([3, 5, 9], dtype=np.int64),
+                     np.array([3, 6], dtype=np.int64)),
+                    (np.array([5, 6], dtype=np.int64),
+                     np.array([3, 5], dtype=np.int64))]
+        solver = self._solver(restart=True)
+        with self.assertRaises(RuntimeError) as cm:
+            solver(diverged, np.zeros((4, 4)), np.zeros((4,) * 4), 4, (2, 2))
+        msg = str(cm.exception)
+        self.assertIn("diverged", msg)
+        self.assertIn("no-restart", msg)
+
+    def test_restart_refuses_a_call_without_a_fingerprint(self):
+        """An older or hand-made directory cannot be verified, so is refused."""
+        call = os.path.join(self.tmp, "upstream_call_0001", "batch_0")
+        os.makedirs(call)
+        with open(os.path.join(call, "sbd_job.status"), "w") as fh:
+            fh.write("DONE\n")
+        solver = self._solver(restart=True)
+        with self.assertRaises(RuntimeError) as cm:
+            self._run_once(solver)
+        self.assertIn("subspace_fingerprint.json", str(cm.exception))
+
+    def test_a_fresh_run_wipes_a_previous_attempt(self):
+        """restart=False must not inherit DONE batches from an old attempt."""
+        stale = os.path.join(self.tmp, "upstream_call_0001", "batch_0")
+        os.makedirs(stale)
+        marker = os.path.join(stale, "leftover.txt")
+        with open(marker, "w") as fh:
+            fh.write("from a previous run\n")
+        self._run_once(self._solver(restart=False))
+        self.assertFalse(os.path.exists(marker),
+                         "the stale attempt should have been removed")
+
+
+@unittest.skipUnless(HAVE_UPSTREAM, "qiskit-addon-sqd not installed")
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestReplayIsDeterministic(unittest.TestCase):
+    """The premise restart rests on: a seeded replay asks for the same work.
+
+    Everything else about restart assumes this.  Here the **real** upstream
+    loop runs -- real postselection, real subsampling, real configuration
+    recovery -- with only the SBD submission and parsing stubbed, so what is
+    under test is whether replaying the loop with the same seed reconstructs
+    the same subspaces call for call.
+
+    If upstream ever changes how it consumes the RNG, this fails, and restart
+    for this engine has to be revisited.
+    """
+
+    # 8 orbitals, 4 electrons per spin: C(8,4) = 70 strings per spin sector.
+    # Deliberately not smaller -- with a handful of orbitals every seed draws
+    # the same strings and the seed-sensitivity test below passes vacuously.
+    norb, nelec = 8, (4, 4)
+
+    def setUp(self):
+        try:
+            from pyscf.tools import fcidump
+        except ImportError:
+            self.skipTest("PySCF not installed")
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+        n = self.norb
+        rng = np.random.default_rng(3)
+        h1 = rng.normal(size=(n, n))
+        h1 = h1 + h1.T
+        h2 = np.zeros((n, n, n, n))
+        for i in range(n):
+            h2[i, i, i, i] = 0.5
+        self.fcidump_path = os.path.join(self.tmp, "fci_dump.txt")
+        fcidump.from_integrals(self.fcidump_path, h1, h2, n, sum(self.nelec),
+                               ms=0)
+
+        # A pool of valid bitstrings with uneven counts, large enough that
+        # two seeds draw different subsets of it.
+        import itertools
+        half = ["".join(b) for b in itertools.permutations("11110000")]
+        half = sorted(set(h for h in half if h.count("1") == self.nelec[0]))
+        counts = {}
+        for i, (beta, alpha) in enumerate(
+                itertools.islice(itertools.product(half, half), 0, 400, 3)):
+            counts[beta + alpha] = int(10 + (i * 37) % 90)
+        self.count_path = os.path.join(self.tmp, "count_dict.txt")
+        with open(self.count_path, "w") as fh:
+            json.dump(counts, fh)
+        self.assertGreater(len(counts), 100)
+
+        def fake_submit(cfg, batch_workdirs, ci_strings, norb, with_rdm,
+                        verbose=None, job_label="batch"):
+            for w in batch_workdirs:
+                with open(os.path.join(w, "sbd_job.status"), "w") as fh:
+                    fh.write("DONE\n")
+
+        def fake_parse(workdir, norb, nelec, with_rdm):
+            # Deterministic, so the occupancies feeding the next iteration's
+            # configuration recovery are identical on a replay.
+            a = np.array([15, 23, 27, 29], dtype=np.int64)
+            return {"energy": -1.0,
+                    "sci_coeff_flat": np.eye(4).reshape(-1),
+                    "ci_strs_a_unique": a, "ci_strs_b_unique": a,
+                    "occupancies": (np.full(self.norb, 0.5),
+                                    np.full(self.norb, 0.5))}
+
+        for name, fn in (("_submit_batches_in_parallel", fake_submit),
+                         ("_parse_sbd_batch_outputs", fake_parse)):
+            original = getattr(sqd_solver, name)
+            setattr(sqd_solver, name, fn)
+            self.addCleanup(setattr, sqd_solver, name, original)
+
+    def _run(self, workdir, restart, seed=20261130):
+        os.makedirs(workdir, exist_ok=True)
+        return sqd_solver._run_sqd_iterations_upstream(
+            sqd_cfg={"engine": "upstream", "seed": seed, "iterations": 2,
+                     "n_batches": 2, "samples_per_batch": 20,
+                     "symmetrize_spin": True,
+                     "__fcidump_path": self.fcidump_path},
+            sqd_workdir=workdir, norb=self.norb, nelec=self.nelec,
+            fcidump_path=self.fcidump_path,
+            count_dict_path=self.count_path, restart=restart)
+
+    def _fingerprints(self, workdir):
+        out = {}
+        for d in sorted(glob.glob(os.path.join(workdir, "upstream_call_*"))):
+            doc = sqd_solver._read_fingerprint(
+                os.path.join(d, "subspace_fingerprint.json"))
+            out[os.path.basename(d)] = doc["sha256"] if doc else None
+        return out
+
+    def test_same_seed_gives_the_same_subspaces(self):
+        a = os.path.join(self.tmp, "run_a")
+        b = os.path.join(self.tmp, "run_b")
+        self._run(a, restart=False)
+        self._run(b, restart=False)
+        fa, fb = self._fingerprints(a), self._fingerprints(b)
+        self.assertTrue(fa, "no calls were recorded")
+        self.assertEqual(fa, fb,
+                         "two runs with the same seed asked for different "
+                         "subspaces, so a replay cannot be relied on")
+
+    def test_a_different_seed_gives_different_subspaces(self):
+        """Guards the test above from passing vacuously."""
+        a = os.path.join(self.tmp, "seed_a")
+        b = os.path.join(self.tmp, "seed_b")
+        self._run(a, restart=False, seed=1)
+        self._run(b, restart=False, seed=2)
+        self.assertNotEqual(self._fingerprints(a), self._fingerprints(b))
+
+    def test_restart_replays_without_complaint(self):
+        w = os.path.join(self.tmp, "resumed")
+        self._run(w, restart=False)
+        before = self._fingerprints(w)
+        # The replay must accept every call directory it finds.
+        self._run(w, restart=True)
+        self.assertEqual(before, self._fingerprints(w))
+
+    def test_restart_detects_a_changed_seed(self):
+        """The realistic way a replay diverges: someone edits sqd.seed."""
+        w = os.path.join(self.tmp, "changed_seed")
+        self._run(w, restart=False, seed=1234)
+        with self.assertRaises(RuntimeError) as cm:
+            self._run(w, restart=True, seed=4321)
+        self.assertIn("diverged", str(cm.exception))
+
+
 @unittest.skipUnless(HAVE_UPSTREAM, "qiskit-addon-sqd not installed")
 @unittest.skipIf(sqd_solver is None, "solver missing")
 class TestUpstreamEngineGuards(unittest.TestCase):
 
-    def test_restart_is_refused_with_a_clear_message(self):
-        """Better to refuse than to silently redo finished work."""
+    def test_restart_without_a_seed_is_refused(self):
+        """Restart is replay, and replay needs a fixed seed to be sound.
+
+        Without one the replay draws different determinants while the
+        finished batches on disk hold the old ones -- and the batch submitter
+        skips DONE batches without inspecting them, so the run would report a
+        confident, wrong energy.  Refusing is the only safe answer.
+        """
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
-        with self.assertRaises(NotImplementedError) as cm:
+        with self.assertRaises(ValueError) as cm:
             sqd_solver._run_sqd_iterations_upstream(
                 sqd_cfg={"engine": "upstream"}, sqd_workdir=tmp, norb=4,
                 nelec=(2, 2), fcidump_path=os.path.join(tmp, "fcidump"),
                 count_dict_path=os.path.join(tmp, "count_dict.txt"),
                 restart=True)
         msg = str(cm.exception)
-        self.assertIn("restart", msg.lower())
+        self.assertIn("sqd.seed", msg)
         self.assertIn("legacy", msg)
+
+    def test_restart_with_a_seed_gets_past_the_seed_check(self):
+        """With a seed set, restart proceeds (and fails later, on real I/O).
+
+        The point is only that the seed guard no longer blocks it; the next
+        thing it needs is a FCIDUMP that exists.
+        """
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        with self.assertRaises(Exception) as cm:
+            sqd_solver._run_sqd_iterations_upstream(
+                sqd_cfg={"engine": "upstream", "seed": 11}, sqd_workdir=tmp,
+                norb=4, nelec=(2, 2),
+                fcidump_path=os.path.join(tmp, "missing_fcidump"),
+                count_dict_path=os.path.join(tmp, "count_dict.txt"),
+                restart=True)
+        self.assertNotIsInstance(cm.exception, ValueError)
 
 
 if __name__ == "__main__":

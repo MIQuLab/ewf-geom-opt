@@ -149,9 +149,19 @@ sqd:
     trim_ratio: 0.1
     carryover_ratio: 0.1
   carryover_threshold: 1.0e-4   # forwarded into TrimPolicy when batching: trim
+  seed: 20261130        # REQUIRED for engine: upstream with restart (see below)
 ```
 
-Three caveats. `batching: trim` with `engine: legacy` is a **hard error** rather than a silent fallback, since the legacy loop implements only the standard schedule and quietly ignoring the request would label plain SQD numbers as TrimSQD. `carryover_threshold` is upstream's `StandardPolicy` setting, so upstream refuses it alongside a policy — the driver forwards it *into* `TrimPolicy` instead, and an explicit `sqd.trim.carryover_threshold` wins. And **`--restart` is not yet supported with `engine: upstream`**: the iteration loop belongs to upstream and has no resume hook, so the driver raises a clear error instead of redoing finished work; use `engine: legacy` for runs you expect to resume.
+Three caveats. `batching: trim` with `engine: legacy` is a **hard error** rather than a silent fallback, since the legacy loop implements only the standard schedule and quietly ignoring the request would label plain SQD numbers as TrimSQD. `carryover_threshold` is upstream's `StandardPolicy` setting, so upstream refuses it alongside a policy — the driver forwards it *into* `TrimPolicy` instead, and an explicit `sqd.trim.carryover_threshold` wins. And **`engine: upstream` requires `sqd.seed` whenever `calculation.restart` is on** — see below.
+
+**Restart with `engine: upstream` (`sqd.seed` required).** The legacy engine resumes because it owns the loop and persists its own per-iteration state. Upstream owns the loop and offers no resume hook, so restart here is **replay**: the loop runs again and the batches that already finished are served from disk instead of resubmitted. That reconstructs the same subspaces only if the subsampling is reproducible, so the driver **refuses to restart without `sqd.seed`** rather than risk reusing batches computed for different determinants.
+
+Two safeguards make this sound rather than hopeful:
+
+- Each `sci_solver` call writes a `subspace_fingerprint.json` into its `upstream_call_<NNNN>/` directory, recording a digest of the determinants it asked for. On a replay the fingerprint is **verified** before anything is reused, and a mismatch is a hard error naming the call that diverged — because the batch submitter skips any batch whose status reads `DONE` *without inspecting its contents*, so an unverified reuse would produce a confident, wrong energy.
+- A run with restart **off** deletes any existing `upstream_call_*` directory before submitting, so a fresh run never silently inherits a previous attempt.
+
+In practice: set `sqd.seed`, and a resumed run picks up at the first incomplete batch. Edit the seed, the sampling input or the solver between runs and the replay is refused, not silently wrong. The ext-SQD finalisation has always been separately resumable and is unaffected.
 
 Like `SCI_SBD`, the SBD sub-jobs run on either **CPU or GPU** (`sqd.proc_type`, with the same `gpus_per_batch` / `cpus_per_gpu` / `cpus_per_batch` knobs and per-cycle `sqd.slurm.sbatch` resources), and the per-cycle MPI launch layout is derived automatically from the chosen backend.
 

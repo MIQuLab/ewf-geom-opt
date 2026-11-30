@@ -49,6 +49,7 @@ is unavailable, and the bad-node auto-retry resubmits elsewhere up to
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 import random
@@ -1449,6 +1450,42 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
 _SQD_ENGINES = ("legacy", "upstream")
 _SQD_BATCHINGS = ("standard", "trim")
 
+#: Scratch layout for the upstream engine: one directory per `sci_solver`
+#: call, since a policy may ask for several rounds within one iteration and
+#: upstream does not say which round it is in.
+_UPSTREAM_CALL_PREFIX = "upstream_call_"
+#: Written into each call directory so a resumed run can prove that the
+#: subspaces it is about to reuse are the ones it is now asking for.
+_SUBSPACE_FINGERPRINT = "subspace_fingerprint.json"
+
+
+def _subspace_fingerprint(ci_strings) -> str:
+    """A stable digest of one call's requested subspaces.
+
+    Restart for this engine works by *replaying* upstream's loop and serving
+    already-finished batches from disk.  That is only sound if the replay asks
+    for the same determinants it asked for last time, and
+    ``_submit_batches_in_parallel`` skips any batch whose status file says
+    DONE **without checking what that batch contained**.  So the subspaces are
+    fingerprinted on the way in and verified on the way back; a mismatch is a
+    hard error rather than a silently wrong energy.
+    """
+    h = hashlib.sha256()
+    for strs_a, strs_b in ci_strings:
+        h.update(np.ascontiguousarray(strs_a, dtype=np.int64).tobytes())
+        h.update(b"|")
+        h.update(np.ascontiguousarray(strs_b, dtype=np.int64).tobytes())
+        h.update(b";")
+    return h.hexdigest()
+
+
+def _read_fingerprint(path):
+    try:
+        with open(path) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
 
 def sqd_engine_settings(sqd_cfg: dict) -> dict:
     """Validate and normalise the engine/batching knobs.
@@ -1487,7 +1524,8 @@ def sqd_engine_settings(sqd_cfg: dict) -> dict:
     return {"engine": engine, "batching": batching, "trim": trim}
 
 
-def _make_sci_solver(sqd_cfg, sqd_workdir, verbose=None):
+def _make_sci_solver(sqd_cfg, sqd_workdir, verbose=None, restart=False,
+                     seed=None):
     """Build the callable upstream expects for ``sci_solver``.
 
     Upstream's contract is
@@ -1517,11 +1555,63 @@ def _make_sci_solver(sqd_cfg, sqd_workdir, verbose=None):
                 "upstream passed norb=%d but a %dx%d one-body tensor"
                 % (norb, hcore.shape[0], hcore.shape[1]))
 
-        call_dir = os.path.join(sqd_workdir, "upstream_call_%04d" % call)
+        call_dir = os.path.join(
+            sqd_workdir, "%s%04d" % (_UPSTREAM_CALL_PREFIX, call))
+        fingerprint = _subspace_fingerprint(ci_strings)
+        fp_path = os.path.join(call_dir, _SUBSPACE_FINGERPRINT)
+
+        if os.path.isdir(call_dir):
+            if not restart:
+                # A from-scratch run must inherit nothing.  This matters
+                # because `_submit_batches_in_parallel` skips any batch whose
+                # status file reads DONE, so a leftover attempt would be
+                # silently reused even though the user asked for a fresh run.
+                if os.path.basename(call_dir).startswith(
+                        _UPSTREAM_CALL_PREFIX):
+                    shutil.rmtree(call_dir)
+            else:
+                stored = _read_fingerprint(fp_path)
+                if stored is None:
+                    raise RuntimeError(
+                        "restart: %s exists but has no %s, so there is no way "
+                        "to tell whether its finished batches hold the "
+                        "subspaces this replay wants.  Delete the directory "
+                        "and rerun, or use --no-restart."
+                        % (call_dir, _SUBSPACE_FINGERPRINT))
+                if stored.get("sha256") != fingerprint:
+                    raise RuntimeError(
+                        "restart: the replay diverged at call %d.  %s holds "
+                        "batches for a different set of determinants than the "
+                        "loop is now asking for (stored %s, now %s).\n"
+                        "The replay is only reproducible if sqd.seed, the "
+                        "sampling input and the solver code are all unchanged "
+                        "since the interrupted run -- stored seed was %r, this "
+                        "run uses %r.  Rerun with --no-restart to start this "
+                        "cluster over."
+                        % (call, call_dir, stored.get("sha256", "?")[:16],
+                           fingerprint[:16], stored.get("seed"), seed))
+                done = sum(
+                    1 for i in range(len(ci_strings))
+                    if _read_status(os.path.join(
+                        call_dir, "batch_%d" % i, "sbd_job.status")
+                    ).startswith("DONE"))
+                print("[SQD/upstream] call %d: resuming, %d/%d batch(es) "
+                      "already complete" % (call, done, len(ci_strings)))
+
         batch_workdirs = [os.path.join(call_dir, "batch_%d" % i)
                           for i in range(len(ci_strings))]
         for w in batch_workdirs:
             os.makedirs(w, exist_ok=True)
+        if not os.path.isfile(fp_path):
+            with open(fp_path, "w") as fh:
+                json.dump({
+                    "sha256": fingerprint,
+                    "call": call,
+                    "n_batches": len(ci_strings),
+                    "dims": [[int(len(a)), int(len(b))] for a, b in ci_strings],
+                    "seed": seed,
+                }, fh, indent=1)
+                fh.write("\n")
 
         if verbose:
             verbose.info("[SQD/upstream] call %d: %d subspace(s), dims %s",
@@ -1608,18 +1698,6 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
 
     settings = sqd_engine_settings(sqd_cfg)
 
-    if restart:
-        # Be explicit rather than quietly redoing finished work.  The legacy
-        # engine resumes because it owns the loop and persists per-iteration
-        # state; upstream owns the loop here and has no resume hook.  Replaying
-        # it would need a fixed `sqd.seed` plus a cache keyed on the subspaces,
-        # which is a separate piece of work.
-        raise NotImplementedError(
-            "restart is not supported with sqd.engine='upstream' yet: the "
-            "iteration loop belongs to qiskit-addon-sqd, which has no resume "
-            "hook.  Re-run with sqd.engine='legacy' to resume, or with "
-            "--no-restart to start this cluster over.")
-
     iterations = int(sqd_cfg.get("iterations", 5))
     n_batches = int(sqd_cfg.get("n_batches", 2))
     samples_per_batch = int(sqd_cfg.get("samples_per_batch", 200))
@@ -1628,6 +1706,24 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
     symmetrize_spin = bool(sqd_cfg.get("symmetrize_spin", True))
     seed = sqd_cfg.get("seed", None)
     max_dim = sqd_cfg.get("max_dim", None)
+
+    # Restart here is *replay*, not resume: the iteration loop belongs to
+    # qiskit-addon-sqd and has no resume hook, so the only way back to where
+    # an interrupted run stopped is to run the loop again and serve the
+    # batches that already finished from disk.  That reconstructs the same
+    # subspaces only if the draw is reproducible, which needs a fixed seed.
+    # Without one the replay would ask for different determinants while the
+    # finished batches on disk hold the old ones -- and
+    # `_submit_batches_in_parallel` skips DONE batches without looking at
+    # their contents, so the result would be a confident, wrong energy.
+    if restart and seed is None:
+        raise ValueError(
+            "sqd.engine='upstream' with restart requires sqd.seed to be set.  "
+            "Restart replays qiskit-addon-sqd's loop and reuses the batches "
+            "that already finished, which is only reproducible with a fixed "
+            "seed.  Set sqd.seed, run with --no-restart, or use "
+            "sqd.engine='legacy' (which owns its loop and persists its own "
+            "per-iteration state).")
 
     # The HF determinant is pinned into every subspace when `add_hf_string` is
     # set, exactly as the legacy engine does through its include_a/include_b.
@@ -1755,7 +1851,8 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
         energy_tol=energy_tol,
         occupancies_tol=occupancies_tol,
         max_iterations=iterations,
-        sci_solver=_make_sci_solver(sqd_cfg, sqd_workdir, verbose=verbose),
+        sci_solver=_make_sci_solver(sqd_cfg, sqd_workdir, verbose=verbose,
+                                    restart=restart, seed=seed),
         symmetrize_spin=symmetrize_spin,
         max_dim=max_dim,
         include_configurations=include_configurations,
