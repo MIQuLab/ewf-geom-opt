@@ -90,3 +90,6 @@ Drafts_of_images/
 
 # Session checkpoint for resuming work after a chat loss (local only).
 AI_Checkpoint/
+
+# Spin-off project planning (discusses the private excited-state path; local only).
+Spinoff-Projects/
