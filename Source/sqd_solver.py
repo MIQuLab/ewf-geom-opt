@@ -1924,9 +1924,10 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
         outputs_ok = all(os.path.isfile(os.path.join(ext_dir, fn))
                          for fn in required)
         if status_ok and outputs_ok:
-            if verbose:
-                verbose.info("[ext-SQD] restart: reusing completed SBD job in "
-                             "%s (status DONE + outputs present)", ext_dir)
+            # print(), same reason: this is the one line that says ext-SQD was
+            # reused rather than re-solved on a restart.
+            print("[ext-SQD] restart: reusing completed SBD job in %s "
+                  "(status DONE + outputs present)" % ext_dir)
             out = _parse_sbd_batch_outputs(ext_dir, norb, nelec,
                                            with_rdm=with_rdm)
             if with_rdm and ("rdm1" not in out or "rdm2" not in out):
@@ -1955,9 +1956,9 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
         sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"))
 
     weight = float(np.sum(vec[vec ** 2 > dprime_cutoff] ** 2))
-    if verbose:
-        verbose.info("[ext-SQD] retained SQD weight: %.2f%% (dprime_cutoff=%g)",
-                     weight * 100.0, dprime_cutoff)
+    # print(), for the reason given at the augmented-dimension report below.
+    print("[ext-SQD] retained SQD weight: %.2f%% (dprime_cutoff=%g)"
+          % (weight * 100.0, dprime_cutoff))
 
     keep = np.where(vec ** 2 > dprime_cutoff)[0]
     a_prime = addr_a[keep]
@@ -1975,10 +1976,16 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
     addresses_alpha_aug = np.unique(dets_aug[:, 0]).astype(int)
     addresses_beta_aug = np.unique(dets_aug[:, 1]).astype(int)
 
-    if verbose:
-        verbose.info("[ext-SQD] augmented subspace dimension: %d x %d = %d",
-                     addresses_alpha_aug.size, addresses_beta_aug.size,
-                     addresses_alpha_aug.size * addresses_beta_aug.size)
+    # print(), not verbose.info(): `solve_with_sqd` is called without a verbose
+    # logger (EWF-CI_Geom_Opt_HPC.py passes none), so a verbose-only line is
+    # emitted nowhere at all -- the same defect cff1360f fixed for the engine
+    # and iteration report.  This one matters because the augmented dimension
+    # is the only record of what ext-SQD actually solved: with it missing from
+    # the log, the restart drill's ext-SQD check could only read it back out of
+    # the ext_sqd_iter scratch, which prune_scratch is meant to delete.
+    print("[ext-SQD] augmented subspace dimension: %d x %d = %d"
+          % (addresses_alpha_aug.size, addresses_beta_aug.size,
+             addresses_alpha_aug.size * addresses_beta_aug.size))
 
     # Single SBD job (mirrors the single-batch ext-SQD submission).  RDM=1
     # hands 1- and 2-RDMs back to the RDM-derived assembly routes; RDM=0 (the
