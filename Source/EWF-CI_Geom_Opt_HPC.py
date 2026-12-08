@@ -525,8 +525,10 @@ def load_config(path):
     # same scheduler: pass the choice down to their config blocks, which hold
     # their own settings block per scheduler (sbd.slurm / sbd.lsf, ...).
     sched = scheduler.get(cfg)  # also fails early on an unknown job_scheduler
+    # (Slurm is the default, so nothing is written for it: config.yaml copies
+    # stay as they were.)
     for sub in ("sbd", "sqd"):
-        if isinstance(cfg.get(sub), dict):
+        if isinstance(cfg.get(sub), dict) and sched.name != scheduler.Slurm.name:
             cfg[sub].setdefault("job_scheduler", sched.name)
     if "SQD" in used_solvers and not cfg.get("sqd"):
         raise ValueError(
