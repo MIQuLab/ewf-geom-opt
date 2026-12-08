@@ -1504,7 +1504,7 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
     preamble_block = ""
     if preamble:
         preamble_block = (
-            "# --- slurm.preamble: set up the worker environment on this node -\n"
+            f"# --- {scheduler.get(cfg).name}.preamble: set up the worker environment on this node -\n"
             "set +u  # module/env scripts commonly reference unset variables\n"
             f"{preamble}\n"
             "set -u\n"
@@ -1565,7 +1565,7 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
     task_arg = f" --task {_rt}" if _rt in _RUN_TASKS_CLI else ""
 
     probe_block = ""
-    if resource_probe is not None and resource_probe.enabled(cfg.get("slurm", {})):
+    if resource_probe is not None and resource_probe.enabled(cfg.get(sched.name, {})):
         # abspath: calculation.workdir is relative in every shipped config
         # ('jobs'), so stage_dir is relative too -- and probe_block REQUIRES an
         # absolute path, because the block is written to sit anywhere in the
@@ -1574,7 +1574,8 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
         probe_block = resource_probe.probe_block(
             os.path.abspath(
                 os.path.join(stage_dir, "frag_%s.resource.jsonl" % tag)),
-            gpu=False, **resource_probe.schedule(cfg.get("slurm", {})))
+            gpu=False, job_id_var=sched.job_id_var,
+            **resource_probe.schedule(cfg.get(sched.name, {})))
 
     body = (
         f'set -u\n'

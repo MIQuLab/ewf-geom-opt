@@ -414,6 +414,7 @@ def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
             os.path.abspath(os.path.join(workdir, "resource_probe.jsonl")),
             gpu=(int(cfg.get("proc_type", 1)) == 1),
             gpu_processes=resource_probe.gpu_processes(cfg),
+            job_id_var=sched.job_id_var,
             **resource_probe.schedule(cfg))
     # GPU jobs also check that the node's GPUs are usable (see scheduler.gpu_guard).
     gpu_guard = ""
