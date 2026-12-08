@@ -997,6 +997,64 @@ def _prune_iteration_scratch(iter_dir, n_batches, best_batch_idx, level,
                      removed, os.path.basename(iter_dir), level)
 
 
+def resolve_prune_level(sqd_cfg):
+    """Validated ``sqd.prune_scratch``: one of ``none`` / ``safe`` /
+    ``aggressive``.
+
+    Separated out so both engines read the knob the same way, and so the
+    normalisation can be unit-tested without touching Slurm or SBD.  An
+    unrecognised value degrades to ``none`` -- pruning is a disk optimisation,
+    so a typo should never be able to delete more than the user asked for.
+    """
+    level = str(sqd_cfg.get("prune_scratch", "none")).strip().lower()
+    return level if level in ("none", "safe", "aggressive") else "none"
+
+
+def _prune_upstream_call_scratch(call_dir, n_batches, level, verbose=None):
+    """Tier-1 pruning for one ``upstream_call_<NNNN>/`` directory.
+
+    **Tier 1 only, deliberately, and ``aggressive`` is treated as ``safe``
+    here.**  Tier 2 deletes the non-best batches' ``matrixformwf.txt``, which
+    is sound for the legacy engine because once an iteration's
+    ``iteration_summary.json`` is written nothing ever needs those
+    wavefunctions again.  Under the upstream engine it is NOT sound:
+    ``_run_sqd_iterations_upstream`` has no "already finished" shortcut, so a
+    restart *replays* qiskit-addon-sqd's loop, and on every replayed call
+    ``sci_solver`` must hand back a full ``SCIResult`` -- amplitudes included
+    -- for **every** subspace, served from these very directories.  Deleting
+    the non-best wavefunctions would leave a restart unable to reconstruct
+    calls it is required to reproduce, and it would fail part-way through the
+    replay rather than up front.
+
+    Be aware that Tier 1 is nearly worthless on disk: measured on the CCF
+    upstream run, a batch directory is 7.4 MB of ``matrixformwf.txt`` and
+    ~18 KB of everything Tier 1 removes, so this recovers about **0.25%**.
+    It is implemented because the knob should do what it says rather than
+    nothing at all, not because it saves meaningful space.  Making
+    ``aggressive`` genuinely effective here needs a durable loop-completion
+    record so a restart can skip the replay entirely; that is a change to
+    restart semantics and is not done here.
+    """
+    if level not in ("safe", "aggressive"):
+        return 0
+    removed = 0
+    for j in range(n_batches):
+        # batch_<j>, not batch_<j:03d>: the upstream call directories use the
+        # unpadded name that `_make_sci_solver` creates.  Getting this wrong
+        # would silently prune nothing, which is how the knob came to do
+        # nothing in the first place.
+        w = os.path.join(call_dir, "batch_%d" % j)
+        if not os.path.isdir(w):
+            continue
+        for fn in _PRUNE_SAFE_FILES:
+            removed += _try_remove(os.path.join(w, fn))
+    if removed and verbose:
+        verbose.info("  SQD/upstream: pruned %d scratch file(s) in %s "
+                     "(prune_scratch=%s, Tier 1 only)",
+                     removed, os.path.basename(call_dir), level)
+    return removed
+
+
 def _iter_all_batches_done(iter_dir, n_batches):
     """True iff the iteration is complete on disk.
 
@@ -1233,9 +1291,7 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
     # best batch's wavefunction per iteration.  The durable iteration_summary.json
     # is written at EVERY level (it is the restart-proof lowest-energy-batch
     # record) so restart + per-iteration analysis survive pruning.
-    prune_level = str(sqd_cfg.get("prune_scratch", "none")).lower()
-    if prune_level not in ("none", "safe", "aggressive"):
-        prune_level = "none"
+    prune_level = resolve_prune_level(sqd_cfg)
     # Per-batch detail to stdout.  Set by solve_with_sqd: on for
     # run_mode: fcidump (one Hamiltonian, studied closely), off for the
     # fragmented modes (hundreds of fragments would bury the log), and
@@ -1546,6 +1602,10 @@ def _make_sci_solver(sqd_cfg, sqd_workdir, verbose=None, restart=False,
     # upstream does not tell the solver which iteration or round it is in.
     state = {"calls": 0}
 
+    # Read once, outside the callback: the knob cannot change mid-loop, and
+    # re-parsing it per call would only invite a per-call inconsistency.
+    _prune = resolve_prune_level(sqd_cfg)
+
     def sci_solver(ci_strings, hcore, eri, norb, nelec):
         state["calls"] += 1
         call = state["calls"]
@@ -1644,6 +1704,15 @@ def _make_sci_solver(sqd_cfg, sqd_workdir, verbose=None, restart=False,
                 ),
                 orbital_occupancies=out["occupancies"],
             ))
+
+        # Prune only after every batch of this call has been parsed into a
+        # result.  `_parse_sbd_batch_outputs` raises rather than returning
+        # partial data, so reaching this line means all of them read cleanly;
+        # pruning any earlier could delete files the loop above still needs.
+        # What survives is exactly what a replay requires: the wavefunctions,
+        # the SBD logs, the status files and the fingerprint.
+        _prune_upstream_call_scratch(
+            call_dir, len(batch_workdirs), _prune, verbose=verbose)
         return results
 
     return sci_solver
@@ -1810,6 +1879,19 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
                                    for kv in sorted(trim_kwargs.items())))
     elif verbose:
         verbose.info("[SQD/upstream] batching: upstream StandardPolicy")
+
+    # Say what pruning will and will not do, rather than letting the knob
+    # quietly mean something different here than it does for the legacy
+    # engine.  print(), not verbose.info(): solve_with_sqd is called without a
+    # logger, so a verbose-only line reaches no log at all.
+    _prune = resolve_prune_level(sqd_cfg)
+    if _prune == "aggressive":
+        print("[SQD/upstream] prune_scratch: 'aggressive' is applied as "
+              "'safe' by this engine -- Tier 2 would delete the non-best "
+              "batches' matrixformwf.txt, which a restart must replay from. "
+              "Expect ~0.25% of the scratch to be removed, not ~67%.")
+    elif _prune == "safe":
+        print("[SQD/upstream] prune_scratch: safe (Tier 1)")
 
     history = []
     report = bool(sqd_cfg.get("report_batches", False))

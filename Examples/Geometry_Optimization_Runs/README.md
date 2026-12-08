@@ -159,6 +159,16 @@ at both thresholds, displaced coordinate, truncated run, log disagreeing with
 disk, `Converged: False` — and to report `----` rather than `ok` when a log or
 trajectory is missing.
 
+## One thing to expect in the SQD log
+
+`prune_scratch: aggressive` is applied as `safe` by the upstream engine, and
+the run prints a line saying so. That is deliberate: restart on that engine
+replays qiskit-addon-sqd's loop and has to re-serve every batch's wavefunction
+from the `upstream_call_<NNNN>/` directories, so the non-best wavefunctions
+cannot be deleted. Expect ~0.25% of the SQD scratch to be pruned rather than
+the ~67% the legacy engine manages with three batches — it is a disk
+trade-off, not a correctness one.
+
 ## What gets committed back
 
 Inputs, the driver log, `run_provenance.txt`, the trajectory `.xyz`, and each

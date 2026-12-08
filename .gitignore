@@ -94,6 +94,12 @@ AI_Checkpoint/
 # Spin-off project planning (discusses the private excited-state path; local only).
 Spinoff-Projects/
 
+# Snapshot rsync'd back from CCF to diff local against what the cluster holds.
+# A download, not a source of truth: its Source/ is a copy of this repo's and
+# its harness folder is ignored by name anyway, so tracking it would commit a
+# second, silently diverging copy of the driver.
+Test_Engine_From_HPC/
+
 # compare_geomopt.py's output.  Regenerated from the run folders on demand, so
 # a local test run does not dirty the tree.  Use `git add -f` to commit the
 # real passing result as provenance once the CCF runs are in.

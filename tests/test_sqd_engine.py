@@ -787,5 +787,255 @@ class TestUpstreamEngineGuards(unittest.TestCase):
         self.assertNotIsInstance(cm.exception, ValueError)
 
 
+@unittest.skipIf(sqd_solver is None, "ewf_geom_opt.sqd_solver not importable")
+class TestPruneLevel(unittest.TestCase):
+    """`sqd.prune_scratch` is normalised the same way for both engines."""
+
+    def test_absent_means_none(self):
+        self.assertEqual(sqd_solver.resolve_prune_level({}), "none")
+
+    def test_known_levels_pass_through(self):
+        for level in ("none", "safe", "aggressive"):
+            self.assertEqual(
+                sqd_solver.resolve_prune_level({"prune_scratch": level}),
+                level)
+
+    def test_case_and_whitespace_tolerated(self):
+        self.assertEqual(
+            sqd_solver.resolve_prune_level({"prune_scratch": "  Aggressive "}),
+            "aggressive")
+
+    def test_a_typo_degrades_to_none_and_never_to_more(self):
+        # Pruning deletes files, so an unrecognised value must fall back to
+        # the level that deletes nothing -- not to a default that deletes.
+        for bad in ("agressive", "all", "yes", "1", ""):
+            self.assertEqual(
+                sqd_solver.resolve_prune_level({"prune_scratch": bad}),
+                "none")
+
+
+@unittest.skipIf(sqd_solver is None, "ewf_geom_opt.sqd_solver not importable")
+class TestUpstreamPruning(unittest.TestCase):
+    """Tier-1 pruning of `upstream_call_<NNNN>/`, and the Tier-2 refusal.
+
+    `prune_scratch` used to be read only by the legacy loop, so under
+    `engine: upstream` it silently did nothing at all.  These tests pin down
+    both halves of the fix: that Tier 1 now really happens, and that Tier 2
+    deliberately does NOT -- a restart replays upstream's loop and must be
+    able to re-serve every batch's wavefunction from these directories.
+    """
+
+    #: Everything a replay needs, plus the logs we promise never to prune.
+    KEEP = ("matrixformwf.txt", "sbd_solver_logfile.log", "sbd_job.status",
+            "slurm.out", "slurm.err", "slurm_job_id.txt")
+
+    def _call_dir(self, n_batches=3, pad=False):
+        call = os.path.join(self.tmp, "upstream_call_0001")
+        for j in range(n_batches):
+            w = os.path.join(call, ("batch_%03d" % j) if pad
+                             else ("batch_%d" % j))
+            os.makedirs(w)
+            for fn in sqd_solver._PRUNE_SAFE_FILES + self.KEEP:
+                with open(os.path.join(w, fn), "w") as fh:
+                    fh.write("x")
+        return call
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def _survivors(self, call, n_batches=3):
+        out = {}
+        for j in range(n_batches):
+            w = os.path.join(call, "batch_%d" % j)
+            out[j] = set(os.listdir(w)) if os.path.isdir(w) else set()
+        return out
+
+    def test_none_deletes_nothing(self):
+        call = self._call_dir()
+        removed = sqd_solver._prune_upstream_call_scratch(call, 3, "none")
+        self.assertEqual(removed, 0)
+        for files in self._survivors(call).values():
+            self.assertEqual(
+                files,
+                set(sqd_solver._PRUNE_SAFE_FILES) | set(self.KEEP))
+
+    def test_safe_removes_tier_one_from_every_batch(self):
+        call = self._call_dir()
+        removed = sqd_solver._prune_upstream_call_scratch(call, 3, "safe")
+        self.assertEqual(removed, 3 * len(sqd_solver._PRUNE_SAFE_FILES))
+        for files in self._survivors(call).values():
+            self.assertEqual(files, set(self.KEEP))
+
+    def test_aggressive_keeps_every_wavefunction(self):
+        # The whole point.  In the legacy engine `aggressive` deletes the
+        # non-best batches' matrixformwf.txt; here all of them must survive,
+        # including batches 1 and 2, because a replayed call has to return an
+        # SCIResult with amplitudes for every subspace -- not just the best.
+        call = self._call_dir()
+        sqd_solver._prune_upstream_call_scratch(call, 3, "aggressive")
+        for j, files in self._survivors(call).items():
+            self.assertIn("matrixformwf.txt", files,
+                          "batch %d lost its wavefunction, so a restart "
+                          "could not replay this call" % j)
+            self.assertEqual(files, set(self.KEEP))
+
+    def test_aggressive_matches_safe_exactly(self):
+        a, b = self._call_dir(), None
+        sqd_solver._prune_upstream_call_scratch(a, 3, "aggressive")
+        after_aggressive = self._survivors(a)
+        shutil.rmtree(a)
+        b = self._call_dir()
+        sqd_solver._prune_upstream_call_scratch(b, 3, "safe")
+        self.assertEqual(after_aggressive, self._survivors(b))
+
+    def test_legacy_padded_names_are_not_touched(self):
+        # Regression for the original defect's mechanism.  The legacy pruner
+        # looks for batch_<j:03d>; the upstream call directories are
+        # batch_<j>.  Pointing the legacy pruner at an upstream layout finds
+        # nothing -- which is exactly why the knob appeared to work and did
+        # not.  The upstream pruner must use the unpadded name.
+        call = self._call_dir()
+        sqd_solver._prune_iteration_scratch(call, 3, 0, "aggressive")
+        for files in self._survivors(call).values():
+            self.assertEqual(
+                files,
+                set(sqd_solver._PRUNE_SAFE_FILES) | set(self.KEEP),
+                "the legacy pruner silently matched the upstream layout")
+
+    def test_missing_batch_directories_are_skipped(self):
+        call = self._call_dir(n_batches=2)
+        # Ask for 5; only 2 exist.  A crash here would turn a disk
+        # optimisation into a run failure.
+        removed = sqd_solver._prune_upstream_call_scratch(call, 5, "safe")
+        self.assertEqual(removed, 2 * len(sqd_solver._PRUNE_SAFE_FILES))
+
+
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestPruningIsWiredIntoTheAdapter(unittest.TestCase):
+    """`_make_sci_solver` actually calls the pruner, at the configured level.
+
+    The original defect was not that either half was wrong -- it was that the
+    two never met -- so the wiring needs its own test.  Both SBD submission
+    and SBD parsing are stubbed, and the stubbed submit writes a realistic
+    batch directory so there is something to prune.
+
+    Upstream's `SCIResult` / `SCIState` are stubbed too when
+    qiskit-addon-sqd is absent, with the same keyword interface the adapter
+    uses.  What is under test is our code, and skipping this locally would
+    leave the one test that pins the wiring unrun on most machines.
+    """
+
+    KEEP = TestUpstreamPruning.KEEP
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.norb, self.nelec = 4, (2, 2)
+        self.strs_a = np.array([3, 5], dtype=np.int64)
+        self.strs_b = np.array([3, 6], dtype=np.int64)
+        self.amps = np.array([[0.9, 0.1], [0.2, 0.3]])
+
+        if not HAVE_UPSTREAM:
+            self._install_upstream_stub()
+
+        def fake_submit(cfg, batch_workdirs, ci_strings, norb, with_rdm,
+                        verbose=None, job_label="batch"):
+            for w in batch_workdirs:
+                for fn in sqd_solver._PRUNE_SAFE_FILES + self.KEEP:
+                    with open(os.path.join(w, fn), "w") as fh:
+                        fh.write("x")
+
+        def fake_parse(workdir, norb, nelec, with_rdm):
+            return {
+                "energy": -1.25,
+                "sci_coeff_flat": self.amps.reshape(-1).copy(),
+                "ci_strs_a_unique": self.strs_a,
+                "ci_strs_b_unique": self.strs_b,
+                "occupancies": (np.zeros(norb), np.zeros(norb)),
+            }
+
+        for name, fn in (("_submit_batches_in_parallel", fake_submit),
+                         ("_parse_sbd_batch_outputs", fake_parse)):
+            original = getattr(sqd_solver, name)
+            setattr(sqd_solver, name, fn)
+            self.addCleanup(setattr, sqd_solver, name, original)
+
+    def _install_upstream_stub(self):
+        """Minimal stand-ins for the two upstream types the adapter builds."""
+        import sys
+        import types
+
+        class SCIState:
+            def __init__(self, amplitudes, ci_strs_a, ci_strs_b, norb, nelec):
+                self.amplitudes = amplitudes
+                self.ci_strs_a = ci_strs_a
+                self.ci_strs_b = ci_strs_b
+                self.norb = norb
+                self.nelec = nelec
+
+        class SCIResult:
+            def __init__(self, energy, sci_state, orbital_occupancies):
+                self.energy = energy
+                self.sci_state = sci_state
+                self.orbital_occupancies = orbital_occupancies
+
+        pkg = sys.modules.get("qiskit_addon_sqd")
+        created_pkg = pkg is None
+        if created_pkg:
+            pkg = types.ModuleType("qiskit_addon_sqd")
+            sys.modules["qiskit_addon_sqd"] = pkg
+        fermion = types.ModuleType("qiskit_addon_sqd.fermion")
+        fermion.SCIResult = SCIResult
+        fermion.SCIState = SCIState
+        previous = sys.modules.get("qiskit_addon_sqd.fermion")
+        sys.modules["qiskit_addon_sqd.fermion"] = fermion
+
+        def restore():
+            if previous is None:
+                sys.modules.pop("qiskit_addon_sqd.fermion", None)
+            else:
+                sys.modules["qiskit_addon_sqd.fermion"] = previous
+            if created_pkg:
+                sys.modules.pop("qiskit_addon_sqd", None)
+
+        self.addCleanup(restore)
+
+    def _run(self, cfg, n=3):
+        solver = sqd_solver._make_sci_solver(
+            dict({"__fcidump_path": "/nonexistent/fcidump"}, **cfg), self.tmp)
+        hcore = np.zeros((self.norb, self.norb))
+        eri = np.zeros((self.norb,) * 4)
+        results = solver([(self.strs_a, self.strs_b)] * n,
+                         hcore, eri, self.norb, self.nelec)
+        self.assertEqual(len(results), n)   # pruning must not cost a result
+        call = os.path.join(self.tmp, "upstream_call_0001")
+        return [set(os.listdir(os.path.join(call, "batch_%d" % j)))
+                for j in range(n)]
+
+    def test_configured_safe_level_is_applied(self):
+        for files in self._run({"prune_scratch": "safe"}):
+            self.assertEqual(files, set(self.KEEP))
+
+    def test_configured_none_level_leaves_everything(self):
+        for files in self._run({"prune_scratch": "none"}):
+            self.assertEqual(
+                files,
+                set(sqd_solver._PRUNE_SAFE_FILES) | set(self.KEEP))
+
+    def test_aggressive_still_leaves_every_wavefunction_in_place(self):
+        for j, files in enumerate(self._run({"prune_scratch": "aggressive"})):
+            self.assertIn("matrixformwf.txt", files,
+                          "batch %d lost its wavefunction, so a restart "
+                          "could not replay this call" % j)
+
+    def test_default_is_no_pruning(self):
+        # No prune_scratch key at all: the adapter must not invent one.
+        for files in self._run({}):
+            self.assertEqual(
+                files,
+                set(sqd_solver._PRUNE_SAFE_FILES) | set(self.KEEP))
+
+
 if __name__ == "__main__":
     unittest.main()

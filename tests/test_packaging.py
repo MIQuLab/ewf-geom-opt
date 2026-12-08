@@ -225,5 +225,191 @@ class TestPackagedModules(unittest.TestCase):
             os.path.join(installed, "EWF-CI_Geom_Opt_HPC.py")))
 
 
+class TestGeneratedSubmitScriptInvokesTheInstalledDriver(unittest.TestCase):
+    """`hpc_settings_setup.submit_script` must not tell a pip user to copy
+    source files they do not have.
+
+    It only ever emitted `python EWF-CI_Geom_Opt_HPC.py`, which requires
+    `cp Source/*.py` into the run folder.  The shipped examples now run from
+    an installed package, so a regenerated script that went back to the
+    flat-file form would silently undo them.
+    """
+
+    #: Enough of a site definition for submit_script; mirrors
+    #: Examples/HPC_Settings/CCF_HPC_settings.yaml in shape.
+    SITE = {
+        "name": "TEST",
+        "python_executable": "python",
+        "sbd": {"exe_cpu": "/x/diag", "mpi_launcher_cpu": "/x/mpirun",
+                "mpi_launcher_gpu": "/x/mpirun"},
+        "scheduler": {
+            "use_account": False, "account": "",
+            "use_time": False,
+            "time": {"main": "1:00:00", "dump": "1:00:00", "fci": "1:00:00",
+                     "parent": "1:00:00", "sbd": "1:00:00"},
+            "use_partition": True,
+            "partition": {"dump": "defq", "fci": "defq", "parent": "defq",
+                          "gpu": "gpu"},
+        },
+        "env": {"cpu": {"modules": [], "paths": []},
+                "gpu": {"modules": [], "paths": []}},
+        "gpu": {"types": {"default": {"exe": "/x/diag",
+                                      "gpus_per_node_type": "",
+                                      "cpus_per_gpu": 8}}},
+    }
+
+    def _script(self, **overrides):
+        mod = importlib.import_module(
+            "ewf_geom_opt.utilities.hpc_settings_setup")
+        site = dict(self.SITE)
+        site.update(overrides)
+        return mod.submit_script(site, overrides.pop("_mode", "gpu"))
+
+    def test_console_script_is_the_active_invocation(self):
+        for mode in ("cpu", "gpu", "gpu_hf"):
+            text = self._script(_mode=mode)
+            active = [ln for ln in text.splitlines()
+                      if ln.strip() and not ln.lstrip().startswith("#")]
+            self.assertTrue(
+                any("ewf-geom-opt --config config.yaml" in ln
+                    for ln in active),
+                "mode %s does not invoke the console script:\n%s"
+                % (mode, text))
+            self.assertFalse(
+                any("python" in ln and "EWF-CI_Geom_Opt_HPC.py" in ln
+                    for ln in active),
+                "mode %s still runs the flat-file driver as its ACTIVE "
+                "command:\n%s" % (mode, text))
+
+    def test_flat_file_form_is_kept_as_a_comment(self):
+        # Flat-file mode is still supported and every archived campaign used
+        # it, so it should remain a one-line switch rather than be deleted.
+        text = self._script()
+        self.assertTrue(
+            any(ln.lstrip().startswith("#")
+                and "EWF-CI_Geom_Opt_HPC.py" in ln
+                for ln in text.splitlines()),
+            "the flat-file alternative was dropped entirely:\n%s" % text)
+
+    def test_absolute_interpreter_is_honoured(self):
+        # A console script is installed into the same bin/ as its interpreter,
+        # so an absolute python_executable pins the driver with no activation
+        # and no PATH dependency.  Discarding it would be a regression for
+        # every site that configured one.
+        text = self._script(
+            python_executable="/opt/envs/ewf-pkg/bin/python")
+        self.assertIn("/opt/envs/ewf-pkg/bin/ewf-geom-opt --config", text)
+
+    def test_relative_interpreter_falls_back_and_says_so(self):
+        text = self._script(python_executable="python")
+        active = [ln for ln in text.splitlines()
+                  if ln.strip() and not ln.lstrip().startswith("#")]
+        self.assertTrue(any(ln.startswith("ewf-geom-opt --config")
+                            for ln in active), text)
+        self.assertIn("must already be active", text)
+
+    def test_unbuffered_output_is_requested(self):
+        # A console script takes no -u, which the old `python -u` form
+        # relied on; without this a killed job loses the tail of its log.
+        self.assertIn("export PYTHONUNBUFFERED=1", self._script())
+
+    def test_parent_cpus_per_task_is_cleared(self):
+        self.assertIn("unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK",
+                      self._script())
+
+
+class TestDriverCliIsNotHijacked(unittest.TestCase):
+    """`--help` documents THIS program, not Vayesta.
+
+    Vayesta runs its own argparse at import time, to pick up
+    `-o/--log/--log-level/-q/-v/--mpi` and configure its logging.  It uses
+    parse_known_args, so the driver's flags normally pass straight through --
+    but `--help` is handled inside argparse, which printed Vayesta's usage
+    and called sys.exit() before the driver's parser was ever built.  Anyone
+    running `ewf-geom-opt --help` was shown a different program's options,
+    with no mention of `--config`.
+
+    Run as a subprocess because the defect is in import-time behaviour and
+    `sys.exit` during an import cannot be observed after the fact in-process.
+    """
+
+    def _run_help(self, argv):
+        import subprocess
+        return subprocess.run(argv, capture_output=True, text=True,
+                              timeout=600)
+
+    def _assert_is_the_drivers_help(self, proc, how):
+        out = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0,
+                         "%s --help exited %d\n%s"
+                         % (how, proc.returncode, out[-2000:]))
+        self.assertIn("--config", out,
+                      "%s --help does not mention --config, so it is not "
+                      "the driver's own parser\n%s" % (how, out[-2000:]))
+        # Flags that belong to Vayesta's parser and not to ours.  Their
+        # presence is the signature of the hijack.
+        for foreign in ("--errlog", "--no-mpi"):
+            self.assertNotIn(
+                foreign, out,
+                "%s --help shows %s, which is Vayesta's flag -- its parser "
+                "is still intercepting the command line\n%s"
+                % (how, foreign, out[-2000:]))
+
+    def test_console_script_help(self):
+        import shutil as _shutil
+        # Look beside the running interpreter before falling back to PATH:
+        # the suite is often launched by absolute path (…/envs/ewf/bin/python)
+        # without that env's bin on PATH, and skipping then would leave the
+        # console script's own CLI untested on exactly the machines that have
+        # it installed.
+        exe = os.path.join(os.path.dirname(sys.executable), "ewf-geom-opt")
+        if not os.path.isfile(exe):
+            exe = _shutil.which("ewf-geom-opt")
+        if exe is None:
+            self.skipTest("ewf-geom-opt console script not found")
+        self._assert_is_the_drivers_help(
+            self._run_help([exe, "--help"]), "ewf-geom-opt")
+
+    def test_flat_file_help(self):
+        pkg = importlib.import_module("ewf_geom_opt")
+        driver = pkg.driver_path()
+        self._assert_is_the_drivers_help(
+            self._run_help([sys.executable, driver, "--help"]),
+            "python EWF-CI_Geom_Opt_HPC.py")
+
+    def test_importing_the_driver_leaves_argv_alone(self):
+        """The argv guard must restore what it hid.
+
+        If the import left `sys.argv` truncated, every downstream parser --
+        the driver's own included -- would silently see no arguments.
+        """
+        import subprocess
+        pkg = importlib.import_module("ewf_geom_opt")
+        code = (
+            "import sys, runpy, json\n"
+            # Import the package first, exactly as the console script does:
+            # it is what puts Source/ on sys.path so the driver's bare-name
+            # sibling imports resolve.
+            "import ewf_geom_opt\n"
+            "sys.argv = ['drv', '--config', 'x.yaml', '--mode', 'driver']\n"
+            "before = list(sys.argv)\n"
+            # Import the driver's module body without running main(): run_path
+            # with a non-__main__ name leaves the `if __name__` guard shut.
+            "runpy.run_path(%r, run_name='not_main')\n"
+            "print(json.dumps({'before': before, 'after': list(sys.argv)}))\n"
+            % pkg.driver_path()
+        )
+        proc = subprocess.run([sys.executable, "-c", code],
+                              capture_output=True, text=True, timeout=600)
+        self.assertEqual(proc.returncode, 0,
+                         "importing the driver failed\n%s"
+                         % (proc.stdout + proc.stderr)[-2000:])
+        import json as _json
+        payload = _json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertEqual(payload["after"], payload["before"],
+                         "the driver's import changed sys.argv and did not "
+                         "put it back")
+
+
 if __name__ == "__main__":
     unittest.main()

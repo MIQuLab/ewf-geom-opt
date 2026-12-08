@@ -112,8 +112,27 @@ from pyscf.ci import cisd as _ci_cisd
 from pyscf.cc import ccsd_rdm as _cc_ccsd_rdm
 from pyscf.fci import selected_ci as _selected_ci
 
-import vayesta
-import vayesta.ewf
+# Vayesta parses sys.argv with its own argparse AT IMPORT TIME (to pick up
+# -o/--log/--log-level/-q/-v/--mpi and configure its logging).  It uses
+# parse_known_args, so our own flags normally pass through untouched -- but
+# `--help` is handled by argparse itself, which prints Vayesta's usage and
+# calls sys.exit() before this module's parser is ever built.  The result was
+# that `EWF-CI_Geom_Opt_HPC.py --help` (and `ewf-geom-opt --help`) documented
+# a different program: `-o`, `--errlog`, `--mpi`, and no mention of --config.
+#
+# So hide our argv for the duration of the import.  This is behaviour-
+# preserving for every supported invocation: this module's own parse_args()
+# is strict, so a Vayesta flag passed on our command line is rejected by us
+# anyway and nobody can be relying on one reaching Vayesta.  With argv hidden
+# Vayesta sees exactly the defaults it already saw.
+_argv_during_import = sys.argv
+sys.argv = sys.argv[:1]
+try:
+    import vayesta
+    import vayesta.ewf
+finally:
+    sys.argv = _argv_during_import
+    del _argv_during_import
 
 from isolated_casci_gradient import build_ewf_grad, build_grad
 from embedding_lagrangian import assemble_global_rdms_rdm_t_lambda

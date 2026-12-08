@@ -19,8 +19,10 @@ export PATH="/home/liz7/isilon/Zhen/openblasgpu/bin:$PATH"
 # Unbuffered output: a console script takes no -u.
 export PYTHONUNBUFFERED=1
 
-# Installed package (pip install .).  Make sure the environment holding it is
-# active by this point -- add the activation to the preamble above if needed.
+# Installed package (pip install .).  This site configures no absolute
+# interpreter (python_executable: python), so the environment holding
+# ewf-geom-opt must already be active by this point -- add the activation
+# to the preamble above, or set an absolute python_executable for this site.
 ewf-geom-opt --config config.yaml \
        > EWF-CI_Geom_Opt_HPC.log 2>&1
 

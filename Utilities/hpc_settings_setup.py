@@ -258,11 +258,30 @@ def submit_script(H, mode):
     lines.append("# Unbuffered output: a console script takes no -u.")
     lines.append("export PYTHONUNBUFFERED=1")
     lines.append("")
-    lines.append("# Installed package (pip install .).  Make sure the"
-                 " environment holding it is")
-    lines.append("# active by this point -- add the activation to the"
-                 " preamble above if needed.")
-    lines.append("ewf-geom-opt --config config.yaml \\")
+    # If the site configured an ABSOLUTE interpreter, honour it: a console
+    # script is installed into the same bin/ as the interpreter that owns it,
+    # so `dirname(python)/ewf-geom-opt` is that environment's driver and needs
+    # no activation and no PATH.  Without this the switch to a console script
+    # would quietly discard the site's explicit interpreter and make the
+    # parent job depend on whatever PATH the compute node happens to give it.
+    if os.path.isabs(py):
+        console = os.path.join(os.path.dirname(py), "ewf-geom-opt")
+        lines.append("# Installed package (pip install .), taken from the same"
+                     " environment as the")
+        lines.append(f"# interpreter this site configures ({py}),")
+        lines.append("# so no activation or PATH setup is needed.")
+        lines.append(f"{console} --config config.yaml \\")
+    else:
+        console = "ewf-geom-opt"
+        lines.append("# Installed package (pip install .).  This site"
+                     " configures no absolute")
+        lines.append(f"# interpreter (python_executable: {py}), so the"
+                     " environment holding")
+        lines.append("# ewf-geom-opt must already be active by this point --"
+                     " add the activation")
+        lines.append("# to the preamble above, or set an absolute"
+                     " python_executable for this site.")
+        lines.append("ewf-geom-opt --config config.yaml \\")
     lines.append("       > EWF-CI_Geom_Opt_HPC.log 2>&1")
     lines.append("")
     lines.append("# Flat-file alternative: needs Source/*.py copied into this"
