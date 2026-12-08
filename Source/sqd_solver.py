@@ -2770,7 +2770,7 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     if not sqd_cfg_user:
         raise ValueError(
             "Cluster solver 'SQD' was requested but config.yaml has no 'sqd:' "
-            "block (sampling source, SBD eigensolver options, per-job 'sqd.slurm').")
+            "block (sampling source, SBD eigensolver options, per-job 'sqd.slurm' / 'sqd.lsf').")
 
     # Workflow-level restart flag lives under ``calculation:``.  When true the
     # SQD solver reuses on-disk artefacts wherever possible: an existing

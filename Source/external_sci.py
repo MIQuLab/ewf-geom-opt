@@ -1093,7 +1093,7 @@ def fci_sbd_solve(h1e, eri, norb, nelec, cfg, workdir, ecore=0.0,
         raise ValueError(
             "cluster solver 'FCI_SBD' was requested but no 'sbd:' config "
             "block was supplied (SBD executable paths, proc_type, and the "
-            "'sbd.slurm' resources).")
+            "'sbd.slurm' / 'sbd.lsf' resources).")
     if isinstance(nelec, (int, numpy.integer)):
         nelecb = nelec // 2
         neleca = nelec - nelecb

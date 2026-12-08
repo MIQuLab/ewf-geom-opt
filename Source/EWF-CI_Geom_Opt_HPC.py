@@ -518,7 +518,7 @@ def load_config(path):
             "a cluster solver is set to '%s' but config.yaml has no "
             % "/".join(sorted(_sbd_solvers)) +
             "'sbd:' block.  Add the SBD executable paths, proc_type, "
-            "performance options, and the per-cycle 'sbd.slurm' resources "
+            "performance options, and the per-cycle 'sbd.slurm' / 'sbd.lsf' resources "
             "(see the config.yaml template / "
             "SBD-in-PySCF-SCI-Exploration/README.md).")
     # The SBD / SQD sub-jobs are submitted from inside the solve jobs, with the
@@ -537,7 +537,7 @@ def load_config(path):
             "sqd.sample_on_the_fly + sqd.qiskit_backend), the SBD executable "
             "paths, proc_type, SQD/ext-SQD parameters (iterations, "
             "n_batches, samples_per_batch, ext_sqd_dprime_cutoff), and the "
-            "per-job 'sqd.slurm' resources (see the config.yaml template).")
+            "per-job 'sqd.slurm' / 'sqd.lsf' resources (see the config.yaml template).")
     # Job settings and resources live in the block of the chosen scheduler
     # (``slurm:`` by default, ``lsf:`` with ``job_scheduler: lsf``).
     sl = scheduler.settings(cfg)
@@ -1136,7 +1136,7 @@ def solve_cluster_sci_sbd(cluster, cfg, sbd_workdir, conv_tol=1e-9,
         raise ValueError(
             "cluster solver 'SCI_SBD' was requested but config.yaml has no "
             "'sbd:' block (SBD executable paths, proc_type, and the per-cycle "
-            "'sbd.slurm' resources).  Add one (see config.yaml template).")
+            "'sbd.slurm' / 'sbd.lsf' resources).  Add one (see config.yaml template).")
 
     nelec = (cluster.nocc, cluster.nocc)
     cisolver = ExternalEigSelectedCI()          # mol=None: effective Hamiltonian
@@ -1202,7 +1202,7 @@ def solve_cluster_fci_sbd(cluster, cfg, sbd_workdir, need_rdm=True,
         raise ValueError(
             "cluster solver 'FCI_SBD' was requested but config.yaml has no "
             "'sbd:' block (SBD executable paths, proc_type, and the "
-            "'sbd.slurm' resources).  Add one (see config.yaml template).")
+            "'sbd.slurm' / 'sbd.lsf' resources).  Add one (see config.yaml template).")
 
     nelec = (cluster.nocc, cluster.nocc)
     # ecore=0: as in solve_cluster_fci, the EWF cluster energy is the bare
@@ -1255,7 +1255,7 @@ def solve_cluster_sqd(cluster, cfg, sqd_workdir, cluster_h5_path=None,
         raise ValueError(
             "cluster solver 'SQD' was requested but config.yaml has no 'sqd:' "
             "block.  Add the sampling source, SBD executable paths, SQD/ext-SQD "
-            "parameters, and the per-job 'sqd.slurm' resources.")
+            "parameters, and the per-job 'sqd.slurm' / 'sqd.lsf' resources.")
     return sqd_solver.solve_with_sqd(
         cluster, cfg, sqd_workdir,
         cluster_h5_path=cluster_h5_path, frag_idx=frag_idx,
