@@ -22,7 +22,7 @@ The project installs as the importable package **`ewf_geom_opt`** and provides f
 | `ewf-setup` | `python Source/calculation_setup.py` | generate a focused `config.yaml` |
 | `ewf-hpc-setup` | `python Utilities/hpc_settings_setup.py` | define a cluster — **step one at a new site** |
 | `ewf-bulk-setup` | `python Utilities/bulk_calculations_setup.py` | one run folder per geometry |
-| `ewf-jobs-check` | `python Utilities/slurm_jobs_check.py` | post-mortem Slurm diagnostics |
+| `ewf-jobs-check` | `python Utilities/slurm_jobs_check.py` | post-mortem Slurm / LSF diagnostics |
 
 Run `ewf-hpc-setup` and `ewf-setup` **in the folder the calculation will live in** — both read and write the current directory, which is where the settings file, the submit scripts and `config.yaml` belong.
 
