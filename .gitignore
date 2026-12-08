@@ -93,3 +93,8 @@ AI_Checkpoint/
 
 # Spin-off project planning (discusses the private excited-state path; local only).
 Spinoff-Projects/
+
+# compare_geomopt.py's output.  Regenerated from the run folders on demand, so
+# a local test run does not dirty the tree.  Use `git add -f` to commit the
+# real passing result as provenance once the CCF runs are in.
+Examples/Geometry_Optimization_Runs/geomopt_comparison.json

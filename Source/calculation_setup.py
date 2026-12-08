@@ -1015,7 +1015,13 @@ def main():
         print("     sqd.ext_sqd_dprime_cutoff (final ext-SQD subspace)")
     print("   * the solver choice (FCI / SCI / CCSD / SCI_SBD / SQD) if the "
           "default does not fit")
-    print("\nRun it with:")
+    # Both invocations are printed because both are supported, and which one
+    # applies depends on how the user got the code.  Printing only the
+    # flat-file form -- as this did -- tells someone who ran `pip install .`
+    # to copy source files they do not have.
+    print("\nRun it with (installed package):")
+    print(f"   ewf-geom-opt --config {out}")
+    print("or, with Source/*.py copied into this folder:")
     print(f"   python EWF-CI_Geom_Opt_HPC.py --config {out}")
     return 0
 

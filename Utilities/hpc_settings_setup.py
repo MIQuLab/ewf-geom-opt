@@ -227,14 +227,48 @@ def submit_script(H, mode):
         lines.append(f"#SBATCH --gpus-per-node={gpn}   # <-- UPDATE GPU count for HF")
     lines.append("")
 
+    # Slurm exports the parent job's cpus-per-task into the environment, from
+    # where it overrides the -c each child job asks for.  Clearing it is
+    # harmless on any site (children then use their own directives) and it is
+    # a known trap on at least one, so it goes in every generated script.
+    lines.append("# Slurm would otherwise export this job's cpus-per-task into"
+                 " every child")
+    lines.append("# job's environment, overriding the -c that job asks for.")
+    lines.append("unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK")
+    lines.append("")
+
     preamble = hs.env_preamble(H, gpu=gpu_env)
     if preamble:
         lines.extend(preamble)
         lines.append("")
 
+    # Two ways to invoke the driver, and the script ships with the installed
+    # one active:
+    #
+    #   * `ewf-geom-opt` is the console script from `pip install .`.  The run
+    #     folder then holds inputs only, which is the recommended layout.
+    #   * `python EWF-CI_Geom_Opt_HPC.py` needs `cp Source/*.py` into the run
+    #     folder.  Still supported, and what every archived campaign used, so
+    #     it is kept here as a one-line switch rather than deleted.
+    #
+    # A console script takes no -u, so unbuffered output is requested through
+    # the environment instead; without it a killed job loses the tail of its
+    # log, which is the part worth reading.
     py = hs.python_executable(H)
-    lines.append(f"{py} -u EWF-CI_Geom_Opt_HPC.py --config config.yaml \\")
+    lines.append("# Unbuffered output: a console script takes no -u.")
+    lines.append("export PYTHONUNBUFFERED=1")
+    lines.append("")
+    lines.append("# Installed package (pip install .).  Make sure the"
+                 " environment holding it is")
+    lines.append("# active by this point -- add the activation to the"
+                 " preamble above if needed.")
+    lines.append("ewf-geom-opt --config config.yaml \\")
     lines.append("       > EWF-CI_Geom_Opt_HPC.log 2>&1")
+    lines.append("")
+    lines.append("# Flat-file alternative: needs Source/*.py copied into this"
+                 " folder.")
+    lines.append(f"# {py} -u EWF-CI_Geom_Opt_HPC.py --config config.yaml \\")
+    lines.append("#        > EWF-CI_Geom_Opt_HPC.log 2>&1")
     return "\n".join(lines) + "\n"
 
 

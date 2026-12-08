@@ -81,7 +81,7 @@ three solver strategies directly comparable:
 | Example | `run_mode` | Cluster solver strategy |
 |---|---|---|
 | [`EWF-FCI_SCI/`](Geometry_Optimization_Runs/EWF-FCI_SCI/) | `ewf` | **Multi-solver**: FCI for clusters with `norb < 13`, `SCI_SBD` above that |
-| [`EWF-FCI_SQD/`](Geometry_Optimization_Runs/EWF-FCI_SQD/) | `ewf` | **Multi-solver**: FCI for small clusters, **`SQD`** above that |
+| [`EWF-FCI_SQD/`](Geometry_Optimization_Runs/EWF-FCI_SQD/) | `ewf` | **Multi-solver**: FCI for small clusters, **`SQD`** above that (upstream engine) |
 | [`Unfragmented_SCI/`](Geometry_Optimization_Runs/Unfragmented_SCI/) | `true_unfragmented` | Single `SCI_SBD` solve on the **whole system** — no fragmentation |
 
 The multi-solver threshold (`multi_solver.norb_threshold`) is the key knob in
@@ -95,10 +95,22 @@ molecule without any embedding, so the fragmentation error in the EWF runs can
 be quantified rather than assumed. Its output lands in `jobs_TRUEUNFRAG/`
 instead of `jobs_EWF/`.
 
-Each directory carries the full driver source used for that run, its
-`config.yaml`, the top-level log `EWF-CI_Geom_Opt_HPC.log`, and the per-step
-`jobs_*/step_<NNN>/` trees with per-fragment job scripts, cluster dumps and
-solver output.
+Each of the three directories holds **inputs only** — `config.yaml`, the
+geometry, the HPC settings and a submit script. The driver comes from an
+installed `ewf-geom-opt` and is launched through its console script
+(`ewf-geom-opt --config config.yaml`), so there is no copy of `Source/*.py`
+next to the config.
+
+`Geometry_Optimization_Runs/Legacy_Code/` holds the same three runs as
+originally published: each with its own full copy of the driver source, its
+log, and the per-step `jobs_*/step_<NNN>/` trees with per-fragment job
+scripts, cluster dumps and solver output. It is the reference the installed
+-package runs are measured against by
+[`compare_geomopt.py`](Geometry_Optimization_Runs/compare_geomopt.py), and it
+is **temporary** — it goes away once that comparison passes. See
+[`Geometry_Optimization_Runs/README.md`](Geometry_Optimization_Runs/README.md)
+for how to install the package on a cluster, what to update before submitting,
+and the acceptance thresholds.
 
 ---
 

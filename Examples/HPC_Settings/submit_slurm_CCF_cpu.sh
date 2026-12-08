@@ -6,9 +6,22 @@
 #SBATCH --mem=100G          # <-- UPDATE to your node size
 #SBATCH --partition=defq
 
+# Slurm would otherwise export this job's cpus-per-task into every child
+# job's environment, overriding the -c that job asks for.
+unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK
+
 export PATH="/home/kaliakd/beegfs/kaliakd/Software/openmpi-4.1.5/bin:$PATH"
 export PATH="/home/liz7/isilon/Zhen/openblas/bin:$PATH"
 export LD_LIBRARY_PATH="/home/liz7/isilon/Zhen/openblas/lib/:$LD_LIBRARY_PATH"
 
-python -u EWF-CI_Geom_Opt_HPC.py --config config.yaml \
+# Unbuffered output: a console script takes no -u.
+export PYTHONUNBUFFERED=1
+
+# Installed package (pip install .).  Make sure the environment holding it is
+# active by this point -- add the activation to the preamble above if needed.
+ewf-geom-opt --config config.yaml \
        > EWF-CI_Geom_Opt_HPC.log 2>&1
+
+# Flat-file alternative: needs Source/*.py copied into this folder.
+# python -u EWF-CI_Geom_Opt_HPC.py --config config.yaml \
+#        > EWF-CI_Geom_Opt_HPC.log 2>&1
