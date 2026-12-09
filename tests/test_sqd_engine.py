@@ -1801,5 +1801,93 @@ class TestCompletedLoopRecordsThenPrunes(unittest.TestCase):
             self._run(self._cfg("none"), restart=True)
 
 
+@unittest.skipIf(sqd_solver is None, "solver missing")
+class TestStdoutLogger(unittest.TestCase):
+    """The stand-in logger that makes this module's diagnostics reachable.
+
+    Without it, every `verbose.info(...)` in `sqd_solver` was dead code: the
+    driver calls `solve_with_sqd` with no logger, so two dozen lines --
+    including every submitted batch's Slurm job id and the restart notices --
+    went nowhere.
+    """
+
+    def setUp(self):
+        self.log = sqd_solver._StdoutLogger()
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def _capture(self, fn, *a, **kw):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            fn(*a, **kw)
+        return buf.getvalue()
+
+    def test_it_formats_lazily_like_a_logger(self):
+        out = self._capture(self.log.info, "E=%.3f over %d iter", 1.5, 4)
+        self.assertEqual(out.strip(), "E=1.500 over 4 iter")
+
+    def test_a_message_without_arguments_is_passed_through(self):
+        # Matches `logging`: with no args, no %-substitution is attempted.
+        out = self._capture(self.log.info, "no args here")
+        self.assertEqual(out.strip(), "no args here")
+
+    def test_levels_are_labelled(self):
+        self.assertTrue(
+            self._capture(self.log.warning, "hm %s", "x").startswith("WARNING"))
+        self.assertTrue(
+            self._capture(self.log.error, "no %s", "y").startswith("ERROR"))
+
+    def test_a_format_mismatch_does_not_raise(self):
+        # Pruning and reporting happen after a solve has its answer; a bad
+        # format string must not turn that into a failed calculation.
+        out = self._capture(self.log.info, "two needed: %d %d", 1)
+        self.assertIn("two needed", out)
+        out = self._capture(self.log.info, "%d", "not-a-number")
+        self.assertIn("not-a-number", out)
+
+    def test_debug_is_as_loud_as_info(self):
+        # There is no level to filter on here, so a debug line that vanished
+        # would be another silent diagnostic.
+        self.assertEqual(self._capture(self.log.debug, "d %s", "x").strip(),
+                         "d x")
+
+    def test_the_module_offers_a_shared_instance(self):
+        self.assertIsInstance(sqd_solver._PRINT_LOGGER,
+                              sqd_solver._StdoutLogger)
+
+    def test_resolve_prefers_a_real_logger(self):
+        sentinel = object()
+        self.assertIs(sqd_solver._resolve_logger(sentinel), sentinel)
+        self.assertIs(sqd_solver._resolve_logger(None),
+                      sqd_solver._PRINT_LOGGER)
+
+    @unittest.skipUnless(HAVE_PYSCF, "solve_with_sqd imports pyscf")
+    def test_solve_with_sqd_substitutes_it(self):
+        # The wiring, pinned cheaply: the substitution is the first statement
+        # of `solve_with_sqd`, so it has already run by the time a config
+        # with no `sqd:` block is rejected.  Without this test, deleting that
+        # line would silence two dozen diagnostics with every test still
+        # green -- which is exactly how they came to be dead.
+        seen = []
+
+        original = sqd_solver._resolve_logger
+
+        def spy(verbose):
+            seen.append(verbose)
+            return original(verbose)
+
+        sqd_solver._resolve_logger = spy
+        try:
+            with self.assertRaises(ValueError):
+                sqd_solver.solve_with_sqd(None, {}, self.tmp)
+        finally:
+            sqd_solver._resolve_logger = original
+        self.assertEqual(seen, [None],
+                         "solve_with_sqd did not resolve a logger before "
+                         "doing anything else")
+
+
 if __name__ == "__main__":
     unittest.main()

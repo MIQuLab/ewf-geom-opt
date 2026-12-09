@@ -469,6 +469,63 @@ def _submit_slurm_job(sh_path: str) -> str:
             f"block of config.yaml (unknown flags, missing partition).")
 
 
+class _StdoutLogger:
+    """Minimal stand-in for the Vayesta logger, writing to the driver's log.
+
+    Every ``verbose.info(...)`` site in this module was dead: the driver calls
+    :func:`solve_with_sqd` without a logger (see
+    ``EWF-CI_Geom_Opt_HPC.solve_cluster_sqd``), so ``verbose`` was always
+    ``None`` and two dozen diagnostics -- the Slurm job id of every submitted
+    batch, the bad-node retries, the restart re-parse notice, the "cleared a
+    partial iteration" notice -- reached nobody.  Several of those are exactly
+    what you want when a wave hangs or a restart behaves oddly.
+
+    Rather than rewrite each site as ``print()``, :func:`solve_with_sqd`
+    substitutes this object when no logger is given.  The call sites keep the
+    ``verbose.info(fmt, *args)`` form, so lazy %-formatting still works and a
+    real logger still takes precedence if one is ever threaded through.
+
+    Only ``info``/``debug``/``warning``/``error`` are provided, which is all
+    this module uses.  ``debug`` is deliberately as loud as ``info``: there is
+    no level to filter on here, and the driver's log is the only sink.
+    """
+
+    @staticmethod
+    def _emit(fmt, args):
+        try:
+            print(fmt % args if args else fmt, flush=True)
+        except (TypeError, ValueError):
+            # A format/argument mismatch must never break a solve that has
+            # already produced its answer.
+            print("%s %r" % (fmt, args), flush=True)
+
+    def info(self, fmt, *args):
+        self._emit(fmt, args)
+
+    debug = info
+
+    def warning(self, fmt, *args):
+        self._emit("WARNING: " + str(fmt), args)
+
+    def error(self, fmt, *args):
+        self._emit("ERROR: " + str(fmt), args)
+
+
+#: Shared instance; it carries no state.
+_PRINT_LOGGER = _StdoutLogger()
+
+
+def _resolve_logger(verbose):
+    """The logger to use: the caller's, or the printing stand-in.
+
+    A named function rather than an inline ``or`` so the substitution can be
+    unit-tested -- the defect it exists for was two dozen diagnostics that
+    silently went nowhere, which is precisely the kind of thing no test
+    notices unless it is pinned.
+    """
+    return _PRINT_LOGGER if verbose is None else verbose
+
+
 def _read_status(path):
     try:
         with open(path) as fh:
@@ -1137,15 +1194,13 @@ def prune_completed_calls(sqd_workdir, verbose=None):
             # never passed through the in-loop pruning in this process.
             for fn in _PRUNE_SAFE_FILES:
                 removed += _try_remove(os.path.join(w, fn))
-    # print(), not verbose.info(): solve_with_sqd is called without a logger,
-    # and "your wavefunctions were deleted on purpose" is not a line to lose.
+    # print(), not verbose.info(): "your wavefunctions were deleted on
+    # purpose" is not a line to lose behind a logger that may be absent, and
+    # the message below says more than the logger twin it replaced.
     if removed:
         print("[SQD/upstream] prune_scratch=aggressive: removed %d scratch "
-              "file(s) now that the loop-completion record makes the replay "
-              "unnecessary" % removed)
-    if verbose:
-        verbose.info("  SQD/upstream: Tier-2 pruned %d file(s) in %s",
-                     removed, sqd_workdir)
+              "file(s) in %s now that the loop-completion record makes the "
+              "replay unnecessary" % (removed, sqd_workdir))
     return removed
 
 
@@ -1251,16 +1306,15 @@ def _apply_iteration_outputs(batch_outputs, it, sqd_workdir,
     paths produce identical on-disk state and identical loop invariants.
     """
     best_in_iter = min(batch_outputs, key=lambda o: o["energy"])
-    if verbose:
-        for out in batch_outputs:
-            # A restart-reparsed non-best batch (Tier-2 pruned) carries only its
-            # energy + dim from the summary, not the full CI strings.
-            if "ci_strs_a_unique" in out:
-                dim = out["ci_strs_a_unique"].size * out["ci_strs_b_unique"].size
-            else:
-                dim = out.get("dim")
-            verbose.info("  SQD iter %d batch %d: E=%.10f Ha, dim=%s",
-                         it, out["batch_idx"], out["energy"], dim)
+
+    # No per-batch reporting here.  `_print_iteration_batches` already prints
+    # exactly this -- each batch's energy and subspace dimension -- as a
+    # formatted block, from both the fresh and the restart-reparse paths, and
+    # it is gated on `sqd.report_batches` because a fragmented run has
+    # n_fragments x n_batches x iterations of them.  This function used to
+    # duplicate it behind `if verbose:`, which printed nothing only because
+    # no logger was ever passed; once one is, that becomes a double report
+    # with no way to turn it off.
 
     if best_energy is None or best_in_iter["energy"] < best_energy:
         best_energy = best_in_iter["energy"]
@@ -2272,8 +2326,10 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
 
     # Say when pruning happens, because on this engine it is in two stages
     # and the second one only becomes safe at the very end.  print(), not
-    # verbose.info(): solve_with_sqd is called without a logger, so a
-    # verbose-only line reaches no log at all.
+    # verbose.info(): `solve_with_sqd` substitutes a printing logger when the
+    # driver gives it none, but this loop is also entered directly (the
+    # tests, and anything driving one cluster), where `verbose` really is
+    # None -- and a line about deleting files must not depend on that.
     _prune = resolve_prune_level(sqd_cfg)
     if _prune == "aggressive":
         print("[SQD/upstream] prune_scratch: aggressive -- Tier 1 after each "
@@ -2296,11 +2352,13 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
             "dims": [int(np.prod(r.sci_state.amplitudes.shape))
                      for r in results],
         })
-        # print(), not verbose.info(): `solve_with_sqd` is called without a
-        # verbose logger, so a verbose-only report is emitted nowhere at all.
-        # The legacy engine's _print_iteration_batches uses print() for the
-        # same reason, and matching it keeps the two engines' per-iteration
-        # output in the same stream and comparable.
+        # print(), not verbose.info(): this is block output, and the legacy
+        # engine's _print_iteration_batches prints its equivalent block for
+        # the same reason -- a logger would prefix it line by line and lose
+        # its shape.  Matching it also keeps the two engines' per-iteration
+        # output in one stream and comparable.  The one-line summary below is
+        # the complement: it goes through the logger and is what you get when
+        # `report_batches` is off, which is the default for fragmented runs.
         if report:
             it = len(history)
             print("[SQD/upstream] iteration %d/%d: %d batch(es)"
@@ -2458,13 +2516,12 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
     addresses_alpha_aug = np.unique(dets_aug[:, 0]).astype(int)
     addresses_beta_aug = np.unique(dets_aug[:, 1]).astype(int)
 
-    # print(), not verbose.info(): `solve_with_sqd` is called without a verbose
-    # logger (EWF-CI_Geom_Opt_HPC.py passes none), so a verbose-only line is
-    # emitted nowhere at all -- the same defect cff1360f fixed for the engine
-    # and iteration report.  This one matters because the augmented dimension
-    # is the only record of what ext-SQD actually solved: with it missing from
-    # the log, the restart drill's ext-SQD check could only read it back out of
-    # the ext_sqd_iter scratch, which prune_scratch is meant to delete.
+    # print(), not verbose.info(): unconditional on purpose.  The augmented
+    # dimension is the only record of what ext-SQD actually solved -- with it
+    # missing from the log, the restart drill's ext-SQD check could only read
+    # it back out of the ext_sqd_iter scratch, which prune_scratch is meant to
+    # delete.  `solve_with_sqd` now substitutes a printing logger, but
+    # `_run_ext_sqd` is also callable directly, where `verbose` is None.
     print("[ext-SQD] augmented subspace dimension: %d x %d = %d"
           % (addresses_alpha_aug.size, addresses_beta_aug.size,
              addresses_alpha_aug.size * addresses_beta_aug.size))
@@ -2535,6 +2592,12 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     """
     from pyscf import ao2mo, tools
     from pyscf.fci import selected_ci as _selected_ci
+
+    # The driver passes no logger, so without this every `verbose.info(...)`
+    # in this module and everything it calls would be skipped -- including the
+    # Slurm job ids and the restart notices.  See :class:`_StdoutLogger`.
+    # Deliberately the first statement, so it holds for every exit path.
+    verbose = _resolve_logger(verbose)
 
     sqd_cfg_user = cfg.get("sqd")
     if not sqd_cfg_user:
@@ -2624,20 +2687,17 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     _engine = sqd_engine_settings(sqd_cfg)["engine"]
     _loop = (_run_sqd_iterations_upstream if _engine == "upstream"
              else _run_sqd_iterations)
-    # print(), not verbose.info(): this function is called without a logger,
-    # so a verbose-only line would never reach any log.  Which engine ran is
-    # the first thing anybody reading a run needs to know.
+    # print(), not verbose.info(): which engine ran is the first thing anybody
+    # reading a run needs to know, and this line carries the batching policy
+    # too, so it supersedes the logger twin that used to sit beside it.
     print("[SQD] engine: %s  batching: %s"
           % (_engine, sqd_engine_settings(sqd_cfg)["batching"]))
-    if verbose:
-        verbose.info("[SQD] engine: %s", _engine)
     sqd_result = _loop(
         sqd_cfg=sqd_cfg, sqd_workdir=sqd_workdir, norb=norb, nelec=nelec,
         fcidump_path=fcidump_path, count_dict_path=count_dict_path,
         verbose=verbose, restart=restart)
-    if verbose:
-        verbose.info("[SQD] best-iteration energy: %.10f Ha (over %d iter)",
-                     sqd_result["best"]["energy"], len(sqd_result["history"]))
+    verbose.info("[SQD] best-iteration energy: %.10f Ha (over %d iter)",
+                 sqd_result["best"]["energy"], len(sqd_result["history"]))
 
     # --- 3) ext-SQD single SBD job (RDM dumping only when a route needs it) --
     ext = _run_ext_sqd(sqd_cfg, sqd_workdir, norb, nelec, verbose=verbose,
