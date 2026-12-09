@@ -75,6 +75,115 @@ from pyscf.fci import direct_spin1
 from pyscf.fci import cistring
 
 import sbd_wrapper
+import scratch_pruning
+
+
+# ---------------------------------------------------------------------------
+# Scratch pruning (disk-storage optimisation)
+# ---------------------------------------------------------------------------
+# `sbd.prune_scratch`, the SCI_SBD/FCI_SBD counterpart of `sqd.prune_scratch`:
+# same three levels, same Tier-1 file list (both come from
+# `scratch_pruning`), different Tier-2 rule, because what a restart needs
+# differs between the paths.
+#
+# What this path leaves on disk, measured on one acetone-sized fragment
+# (norb 23, four SCI cycles) -- 39.2 MB for a single cluster at a single
+# geometry step:
+#
+#     iter_001..004/   4 x 7.2 MB   (7.1 MB of it matrixformwf.txt)
+#     rdm/             9.2 MB       (7.1 MB matrixformwf.txt + 2.0 MB 2pRDM.txt)
+#     fci_dump.txt     200 KB
+#     sci_converged_wf000000   1.0 MB
+#
+# So ~90% of it is wavefunction dumps and Tier 1 alone recovers ~0.25%, the
+# same ratio the SQD engines show.  Tier 2 is the whole point.
+#
+# **Why Tier 2 is unconditionally safe here, unlike on the SQD paths.**  This
+# path has no mid-solve restart to protect: `_sbd_iter` is an in-process
+# counter, `_submit_sbd_and_wait` writes SUBMITTED and resubmits
+# unconditionally rather than skipping a cycle whose status says DONE, and a
+# fragment that is restarted therefore re-runs its SCI growth loop from cycle
+# 1.  Nothing ever re-reads an earlier cycle's directory.  So each cycle's
+# wavefunction is dead the moment `_matrixform_to_dense` has turned it into
+# `C`, and the RDM texts are dead the moment `get_rdm1_and_rdm2` has parsed
+# them.
+#
+# Two things are deliberately kept even at `aggressive`:
+#
+# * the LATEST cycle's `matrixformwf.txt` -- when the loop ends that is the
+#   converged wavefunction, it costs one file, and it is self-describing (SBD
+#   writes `<coeff> # <ia>: <alpha_bits> <ib>: <beta_bits>`), so it stays
+#   interpretable after its AlphaDets/BetaDets have gone;
+# * everything in `scratch_pruning.KEEP_ALWAYS`, plus `fci_dump.txt` and
+#   `sci_converged_wf*` at the scratch root.  The FCIDUMP is re-read by every
+#   later cycle AND by the final RDM job, and the `*_wf*` binary is what that
+#   job warm-starts from.  Both live at the root and none of the pruners
+#   below ever touch the root, which is the mechanism that keeps them safe.
+
+# Files whose only consumer is an in-process parse, so they are dead weight
+# once the call that asked for them has returned (Tier 2).
+_PRUNE_RDM_FILES = ("1pRDM.txt", "2pRDM.txt")
+_PRUNE_WF_FILE = "matrixformwf.txt"
+
+
+def _prune_report(verbose, label, removed, level):
+    if not removed:
+        return
+    msg = ('  SBD: pruned %d scratch file(s) in %s (prune_scratch=%s)'
+           % (removed, label, level))
+    if verbose:
+        verbose.info(msg)
+    else:
+        print(msg, flush=True)
+
+
+def prune_sci_cycle(sbd_workdir, iteration, level, verbose=None):
+    '''Prune after one SCI cycle's SBD job (``iter_<iteration>/``).
+
+    Tier 1 on the cycle just finished, and at ``aggressive`` the
+    ``matrixformwf.txt`` of every *earlier* cycle -- so the wavefunction kept
+    on disk is always the most recent one, which is the converged one once the
+    growth loop stops.
+
+    Call this only after the cycle's wavefunction has been read back
+    (:func:`_matrixform_to_dense`); it is what makes the file disposable.
+    '''
+    if level not in ('safe', 'aggressive'):
+        return 0
+    cur = os.path.join(sbd_workdir, 'iter_%03d' % iteration)
+    removed = scratch_pruning.prune_tier1(cur)
+    if level == 'aggressive':
+        for prev in range(1, iteration):
+            removed += scratch_pruning.try_remove(
+                os.path.join(sbd_workdir, 'iter_%03d' % prev, _PRUNE_WF_FILE))
+    _prune_report(verbose, 'iter_%03d' % iteration, removed, level)
+    return removed
+
+
+def prune_sbd_rdm_dir(workdir, level, verbose=None, prune_wf=True):
+    '''Prune after an SBD ``--rdm 1`` job, once its RDMs have been parsed.
+
+    Tier 1 always; at ``aggressive`` also ``1pRDM.txt`` / ``2pRDM.txt`` (read
+    exactly once, by :func:`sbd_wrapper.get_rdm1_and_rdm2`) and, unless
+    ``prune_wf`` is false, the ``matrixformwf.txt`` that job dumped.
+
+    ``prune_wf=False`` is for :func:`fci_sbd_solve` with ``need_civec``, where
+    the same directory's wavefunction is the returned CI vector's only
+    on-disk form.  :meth:`ExternalEigSelectedCI.make_rdm12_sbd` never reads
+    its dump at all -- see the note in that method.
+    '''
+    if level not in ('safe', 'aggressive'):
+        return 0
+    removed = scratch_pruning.prune_tier1(workdir)
+    if level == 'aggressive':
+        for fn in _PRUNE_RDM_FILES:
+            removed += scratch_pruning.try_remove(os.path.join(workdir, fn))
+        if prune_wf:
+            removed += scratch_pruning.try_remove(
+                os.path.join(workdir, _PRUNE_WF_FILE))
+    _prune_report(verbose, os.path.basename(workdir.rstrip(os.sep)),
+                  removed, level)
+    return removed
 
 
 # ---------------------------------------------------------------------------
@@ -862,6 +971,12 @@ def sbd_eigensolver(op, x0, precond, nroots=1, ndim=None, myci=None,
                      'davidson=%s  wall=%.1fs',
                      myci._sbd_iter, na, nb, ndim, e_elec, ndav, wall)
 
+    # The wavefunction is now in `c`, so this cycle's scratch is disposable.
+    # Pruning here rather than after the loop means peak disk usage is bounded
+    # by one cycle's dump instead of growing with the number of cycles.
+    prune_sci_cycle(myci.sbd_workdir, myci._sbd_iter,
+                    scratch_pruning.resolve_prune_level(cfg), verbose=verbose)
+
     return [e_elec], [numpy.ascontiguousarray(c)]
 
 
@@ -983,6 +1098,15 @@ def fci_sbd_solve(h1e, eri, norb, nelec, cfg, workdir, ecore=0.0,
     else:
         print('[FCI_SBD] dim %d x %d = %d  E(elec) = %.12f  wall = %.1f s'
               % (na, nb, ndet, e_elec, wall), flush=True)
+
+    # One job, one directory, and everything wanted from it is now in memory:
+    # the energy from the log, the RDMs parsed, the CI vector densified.  The
+    # wavefunction dump is kept at `aggressive` when it was requested, since
+    # for this solver it is the returned `civec`'s only on-disk form and the
+    # full-CI space makes it the one artifact that could not be regenerated
+    # cheaply.  FCIDUMP is kept at every level (not in PRUNE_SAFE_FILES).
+    prune_sbd_rdm_dir(workdir, scratch_pruning.resolve_prune_level(cfg),
+                      verbose=verbose, prune_wf=not need_civec)
     return e_elec, dm1, dm2, civec
 
 
@@ -1126,16 +1250,32 @@ class ExternalEigSelectedCI(selected_ci.SelectedCI):
             if os.path.exists(prefix + '000000'):
                 loadname = prefix
 
+        # dump_wf=False: this job is asked for RDMs and nothing reads its CI
+        # vector -- `_matrixform_to_dense` is only ever called on a cycle
+        # directory or on `fci_sbd_solve`'s own workdir, never on `rdm/`.  The
+        # flag was being passed by default, so every fragment wrote a
+        # wavefunction dump nobody opened: 7.1 MB per cluster per geometry
+        # step on an acetone-sized cluster, and it scales with the converged
+        # space.  Not writing it is better than pruning it afterwards, and
+        # `dump_wf=False` is the same already-exercised path FCI_SBD takes
+        # whenever `need_civec` is false.
         cmd = _build_sbd_command(
             self.sbd_config, self._sbd_fcidump,
             os.path.join(workdir, 'AlphaDets.txt'),
-            os.path.join(workdir, 'BetaDets.txt'), rdm=1, loadname=loadname)
+            os.path.join(workdir, 'BetaDets.txt'), rdm=1, loadname=loadname,
+            dump_wf=False)
         _submit_sbd_and_wait(
             workdir, cmd, self.sbd_config,
             label='SBD RDM%s (dim %d x %d)'
                   % (' [warm start]' if loadname else '', len(strsa), len(strsb)))
 
         dm1, dm2 = sbd_wrapper.get_rdm1_and_rdm2(workdir)
+        # The RDMs are in memory now and this is the fragment's last SBD job,
+        # so nothing in this directory will be read again.  (`prune_wf` is
+        # left on, but the dump is no longer requested above, so it is a
+        # no-op here except on scratch left by an older run.)
+        prune_sbd_rdm_dir(
+            workdir, scratch_pruning.resolve_prune_level(self.sbd_config))
         return numpy.asarray(dm1), numpy.asarray(dm2)
 
     # ----- the diagonalization seam --------------------------------------

@@ -76,6 +76,7 @@ Pick the extras for the features you intend to run (`sqd`, `sella`, `geometric`,
 | `sqd_quantum_sampling.py` | Quantum-sampling source for `SQD`: either reuses a pre-collected `count_dict.txt` or runs an LUCJ ansatz on an IBM Quantum backend via Qiskit IBM Runtime + ffsim |
 | `zigzag_layout.py` | Heavy-hex zigzag physical-qubit layout selector used by the LUCJ ansatz when `SQD` samples on the fly |
 | `sbd_wrapper.py` | Parser for the external SBD solver's output — energies, timings, Davidson iteration counts |
+| `scratch_pruning.py` | Shared `prune_scratch` vocabulary for every SBD-backed solver: the three levels and the list of files no code path reads back, so `sqd.prune_scratch` and `sbd.prune_scratch` cannot drift apart |
 | `hpc_settings.py` | HPC site definitions: loads and normalizes a `<name>_HPC_settings.yaml`, and renders the chosen settings into the `config.yaml` Slurm blocks and `submit_slurm_*` scripts |
 | `calculation_setup.py` | Interactive generator for a focused `config.yaml` (see [Usage → Generating a config](Documentation/Usage.md#generating-a-config-calculation_setuppy)) |
 | `__init__.py` | Makes `Source/` importable as the `ewf_geom_opt` package while keeping the flat-file, copy-into-the-run-folder mode working — and documents why not to mix the two import styles in one process |

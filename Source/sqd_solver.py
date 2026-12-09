@@ -72,6 +72,7 @@ import numpy as np
 # this directory is on sys.path before importing sqd_solver, so plain imports
 # work (the same convention used by external_sci -> sbd_wrapper).
 import sbd_wrapper
+import scratch_pruning
 import sqd_quantum_sampling
 
 
@@ -803,20 +804,13 @@ _ITER_SUMMARY = "iteration_summary.json"
 # Per-batch scratch our code never reads back once a batch is DONE -- safe to
 # delete under any pruning level (Tier 1).  slurm.out / slurm.err /
 # sbd_solver_logfile.log / sbd_job.status are intentionally NEVER pruned.
-_PRUNE_SAFE_FILES = (
-    "AlphaDets.txt", "BetaDets.txt",   # our regenerated det inputs
-    "sbd_job.sh",                      # regenerated on resubmit
-    "davidson_energy.txt", "occ_a.txt", "occ_b.txt",  # SBD outputs we never read
-    "carryover.bin",                   # SBD carryover (unused; we carry over in Python)
-)
-
-
-def _try_remove(path):
-    try:
-        os.remove(path)
-        return 1
-    except OSError:
-        return 0
+#
+# Defined in `scratch_pruning` and aliased here, because `external_sci` needs
+# the identical list for the SCI_SBD path and cannot import this module (that
+# would pull qiskit's dependency chain into runs with no quantum sampling).
+# The aliases keep the existing private names working unchanged.
+_PRUNE_SAFE_FILES = scratch_pruning.PRUNE_SAFE_FILES
+_try_remove = scratch_pruning.try_remove
 
 
 def _iteration_summary_path(iter_dir):
@@ -1047,13 +1041,12 @@ def resolve_prune_level(sqd_cfg):
     """Validated ``sqd.prune_scratch``: one of ``none`` / ``safe`` /
     ``aggressive``.
 
-    Separated out so both engines read the knob the same way, and so the
-    normalisation can be unit-tested without touching Slurm or SBD.  An
-    unrecognised value degrades to ``none`` -- pruning is a disk optimisation,
-    so a typo should never be able to delete more than the user asked for.
+    Thin alias for :func:`scratch_pruning.resolve_prune_level`, kept so both
+    SQD engines and the SCI_SBD path normalise the knob identically -- an
+    unrecognised value degrades to ``none`` everywhere, because pruning is a
+    disk optimisation and a typo must never delete more than was asked for.
     """
-    level = str(sqd_cfg.get("prune_scratch", "none")).strip().lower()
-    return level if level in ("none", "safe", "aggressive") else "none"
+    return scratch_pruning.resolve_prune_level(sqd_cfg)
 
 
 def _prune_upstream_call_scratch(call_dir, n_batches, level, verbose=None):
