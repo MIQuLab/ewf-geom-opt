@@ -1,0 +1,6 @@
+ Elapsed time for helper construction 2.551525 (sec) 
+ Elapsed time for init 0.109761 (sec) 
+ Davidson iteration 0.0 (tol=0.8723668702568471): -200.7314570959997
+ Elapsed time for davidson 14367.709405 (sec) 
+ Elapsed time for diagonalization 14367.7095 (sec) 
+
