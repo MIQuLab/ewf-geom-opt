@@ -903,6 +903,12 @@ def report_batch_history(sqd_workdir, tag="fcidump"):
         if rec:
             rows.append(rec)
     if not rows:
+        # The upstream engine keeps no iter_*/ directories -- its per-iteration
+        # history lives in the loop-completion record instead.  Without this
+        # fallback an `engine: upstream` run reported "no iteration summaries
+        # found" and printed nothing, although the history was on disk.
+        rows = _history_rows_from_loop_record(sqd_workdir)
+    if not rows:
         print(f"[{tag}] no SQD iteration summaries found under {sqd_workdir}")
         return rows
 
@@ -931,6 +937,46 @@ def report_batch_history(sqd_workdir, tag="fcidump"):
     else:
         print("  the loop did NOT report convergence -- it stopped at the "
               "iteration cap (sqd.iterations)")
+    return rows
+
+
+def _history_rows_from_loop_record(sqd_workdir):
+    """Per-iteration rows for :func:`report_batch_history`, from the upstream
+    engine's loop-completion record.
+
+    Shaped to match ``iteration_summary.json`` so the report needs no second
+    code path.  ``best_batch`` is recovered as the index of the lowest energy
+    in that iteration, which is the same thing the legacy record stores
+    explicitly.  ``converged`` is not per-iteration information here, so only
+    the last row can carry it, and it is reported as true only if the loop
+    stopped before its iteration cap.
+    """
+    rec = _read_fingerprint(os.path.join(sqd_workdir, _LOOP_RECORD))
+    if not isinstance(rec, dict):
+        return []
+    history = rec.get("history") or []
+    rows = []
+    for h in history:
+        energies = [float(e) for e in (h.get("energies") or [])]
+        if not energies:
+            continue
+        best = min(range(len(energies)), key=lambda i: energies[i])
+        rows.append({
+            "iteration": int(h.get("iteration", len(rows) + 1)),
+            "n_batches": len(energies),
+            "best_batch": best,
+            "best_energy": float(h.get("best_energy", energies[best])),
+            "energies": energies,
+            "dims": list(h.get("dims") or []),
+            "best_occupancies": None,
+            "converged": False,
+        })
+    if rows:
+        # Upstream stops either on convergence or at max_iterations, and
+        # exposes no explicit flag.  A run that used fewer iterations than its
+        # cap stopped early, so it converged; one that used all of them is
+        # reported as having reached the cap, which is true either way.
+        rows[-1]["converged"] = bool(rec.get("converged"))
     return rows
 
 
@@ -1013,8 +1059,9 @@ def resolve_prune_level(sqd_cfg):
 def _prune_upstream_call_scratch(call_dir, n_batches, level, verbose=None):
     """Tier-1 pruning for one ``upstream_call_<NNNN>/`` directory.
 
-    **Tier 1 only, deliberately, and ``aggressive`` is treated as ``safe``
-    here.**  Tier 2 deletes the non-best batches' ``matrixformwf.txt``, which
+    **Tier 1 only, deliberately: while the loop is still running
+    ``aggressive`` can do no more than ``safe``.**  Tier 2 deletes the
+    non-best batches' ``matrixformwf.txt``, which
     is sound for the legacy engine because once an iteration's
     ``iteration_summary.json`` is written nothing ever needs those
     wavefunctions again.  Under the upstream engine it is NOT sound:
@@ -1026,14 +1073,12 @@ def _prune_upstream_call_scratch(call_dir, n_batches, level, verbose=None):
     calls it is required to reproduce, and it would fail part-way through the
     replay rather than up front.
 
-    Be aware that Tier 1 is nearly worthless on disk: measured on the CCF
-    upstream run, a batch directory is 7.4 MB of ``matrixformwf.txt`` and
-    ~18 KB of everything Tier 1 removes, so this recovers about **0.25%**.
-    It is implemented because the knob should do what it says rather than
-    nothing at all, not because it saves meaningful space.  Making
-    ``aggressive`` genuinely effective here needs a durable loop-completion
-    record so a restart can skip the replay entirely; that is a change to
-    restart semantics and is not done here.
+    Tier 1 alone is nearly worthless on disk: measured on the CCF upstream
+    run, a batch directory is 7.4 MB of ``matrixformwf.txt`` and ~18 KB of
+    everything Tier 1 removes, so this recovers about **0.25%**.  The rest is
+    reclaimed by :func:`prune_completed_calls` once the loop-completion
+    record makes the replay unnecessary -- which is after the loop ends, not
+    here.
     """
     if level not in ("safe", "aggressive"):
         return 0
@@ -1052,6 +1097,62 @@ def _prune_upstream_call_scratch(call_dir, n_batches, level, verbose=None):
         verbose.info("  SQD/upstream: pruned %d scratch file(s) in %s "
                      "(prune_scratch=%s, Tier 1 only)",
                      removed, os.path.basename(call_dir), level)
+    return removed
+
+
+def prune_completed_calls(sqd_workdir, verbose=None):
+    """Tier 2 for the upstream engine: drop every per-batch wavefunction.
+
+    **Only safe to call once the loop-completion record is on disk**, which is
+    what this function's whole correctness argument rests on.  Before that
+    record exists, a restart replays qiskit-addon-sqd's loop and has to
+    re-serve every batch from these directories.  After it exists, a restart
+    returns the stored result and never asks for a batch again -- so the
+    per-batch ``matrixformwf.txt`` files are dead weight.
+
+    This goes further than the legacy engine's Tier 2, which keeps the
+    lowest-energy batch of each iteration.  Here nothing needs keeping: the
+    converged best state lives in the record's ``.npz`` and in the three
+    ``*_for_lowest_energy_batch.txt`` files that ext-SQD reads, and every
+    batch's energy and subspace dimension survives in the record's
+    ``history``.  So this reclaims essentially all of the SQD scratch rather
+    than the ~67% three batches would give.
+
+    The SBD logs, the status files and the subspace fingerprints are kept, so
+    a finished run can still be audited -- just not replayed.
+
+    The precondition is **checked here, not assumed**.  Calling this before
+    the record is written would leave a cluster that can neither be replayed
+    (its batches are gone) nor resumed (no record) -- recoverable only by
+    rerunning it from scratch.  Relying on call order to prevent that is the
+    kind of invariant that survives review and then dies in a refactor, so
+    this refuses instead.
+    """
+    if not loop_record_present(sqd_workdir):
+        print("[SQD/upstream] prune_scratch=aggressive: NOT pruning %s -- "
+              "there is no loop-completion record, so a restart would still "
+              "need to replay these batches.  (This is a safety refusal: the "
+              "record is written first, then the scratch is pruned.)"
+              % sqd_workdir)
+        return 0
+    removed = 0
+    for call_dir in sorted(glob.glob(
+            os.path.join(sqd_workdir, _UPSTREAM_CALL_PREFIX + "*"))):
+        for w in sorted(glob.glob(os.path.join(call_dir, "batch_*"))):
+            removed += _try_remove(os.path.join(w, "matrixformwf.txt"))
+            # Tier 1 again, for batches served from disk on a replay: those
+            # never passed through the in-loop pruning in this process.
+            for fn in _PRUNE_SAFE_FILES:
+                removed += _try_remove(os.path.join(w, fn))
+    # print(), not verbose.info(): solve_with_sqd is called without a logger,
+    # and "your wavefunctions were deleted on purpose" is not a line to lose.
+    if removed:
+        print("[SQD/upstream] prune_scratch=aggressive: removed %d scratch "
+              "file(s) now that the loop-completion record makes the replay "
+              "unnecessary" % removed)
+    if verbose:
+        verbose.info("  SQD/upstream: Tier-2 pruned %d file(s) in %s",
+                     removed, sqd_workdir)
     return removed
 
 
@@ -1514,6 +1615,20 @@ _UPSTREAM_CALL_PREFIX = "upstream_call_"
 #: subspaces it is about to reuse are the ones it is now asking for.
 _SUBSPACE_FINGERPRINT = "subspace_fingerprint.json"
 
+#: Durable proof that the upstream loop ran to completion for this cluster,
+#: written once ``diagonalize_fermionic_hamiltonian`` has returned.
+#:
+#: Two files.  The ``.npz`` holds the best state's arrays; the JSON holds the
+#: energy, the per-iteration history and the fingerprint, and is written
+#: **second** so that it acts as the commit marker: a job killed between the
+#: two leaves no JSON, the record reads as absent, and the next restart
+#: replays the loop exactly as before.  Arrays go to ``.npz`` rather than text
+#: because determinant addresses are int64 bitmasks and ``np.savetxt`` would
+#: round them through float64, silently corrupting any above 2**53.
+_LOOP_RECORD = "upstream_loop_complete.json"
+_LOOP_ARRAYS = "upstream_loop_best.npz"
+_LOOP_RECORD_VERSION = 1
+
 
 def _subspace_fingerprint(ci_strings) -> str:
     """A stable digest of one call's requested subspaces.
@@ -1541,6 +1656,220 @@ def _read_fingerprint(path):
             return json.load(fh)
     except (OSError, ValueError):
         return None
+
+
+def _fold_file(path, h):
+    """Fold a file's bytes into digest ``h``, or record that it is absent.
+
+    Streamed, because a FCIDUMP for a large cluster is tens of megabytes and
+    there is no reason to hold it in memory to hash it.
+    """
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        h.update(b"<absent>")
+
+
+def loop_fingerprint(resolved, settings, norb, nelec,
+                     fcidump_path, count_dict_path):
+    """Digest of everything that decides what the upstream loop computes.
+
+    This is the guard on the loop-completion record, and it is a different
+    question from :func:`_subspace_fingerprint`.  That one asks "are these the
+    determinants the finished batches hold?"; this one asks "would the loop,
+    run again now, compute the same thing at all?".
+
+    So it covers the resolved loop parameters (not the raw config keys -- a
+    user who later writes out a value that was previously defaulted has not
+    changed the computation, and must not be told they have), the engine and
+    batching choice including the trim policy's arguments, the cluster's size
+    and electron count, **and the two input files**: the FCIDUMP is the
+    Hamiltonian, and ``count_dict.txt`` is the quantum sample. Either one
+    changing makes a stored result meaningless, and at geometry step N+1 both
+    differ while every config value is identical -- which is exactly the case
+    a careless fingerprint would wave through.
+
+    What it deliberately cannot see is a change to this code or to the SBD
+    binary.  That is why a non-restart run deletes the record instead of
+    leaving it to be matched later: re-running from scratch is the signal
+    that something outside the fingerprint moved.
+    """
+    h = hashlib.sha256()
+    h.update(b"loop-record-v%d;" % _LOOP_RECORD_VERSION)
+    for key in sorted(resolved):
+        h.update(("%s=%r;" % (key, resolved[key])).encode())
+    h.update(("engine=%s;batching=%s;trim=%r;"
+              % (settings["engine"], settings["batching"],
+                 sorted(settings["trim"].items()))).encode())
+    h.update(("norb=%d;nelec=%d,%d;"
+              % (int(norb), int(nelec[0]), int(nelec[1]))).encode())
+    h.update(b"fcidump:")
+    _fold_file(fcidump_path, h)
+    h.update(b"counts:")
+    _fold_file(count_dict_path, h)
+    return h.hexdigest()
+
+
+def resolve_loop_params(sqd_cfg):
+    """The upstream loop's parameters, with every default applied.
+
+    The single place these defaults live, so the loop and
+    :func:`loop_fingerprint` cannot drift apart -- and so the fingerprint's
+    central promise is testable: a config that spells out a value which was
+    previously defaulted resolves to the same dict, and therefore to the same
+    digest, because nothing about the computation changed.
+    """
+    return {
+        "iterations": int(sqd_cfg.get("iterations", 5)),
+        "n_batches": int(sqd_cfg.get("n_batches", 2)),
+        "samples_per_batch": int(sqd_cfg.get("samples_per_batch", 200)),
+        "energy_tol": float(sqd_cfg.get("energy_tol", 1.0e-8)),
+        "occupancies_tol": float(sqd_cfg.get("occupancies_tol", 1.0e-5)),
+        "symmetrize_spin": bool(sqd_cfg.get("symmetrize_spin", True)),
+        "seed": sqd_cfg.get("seed", None),
+        "max_dim": sqd_cfg.get("max_dim", None),
+        "add_hf_string": bool(sqd_cfg.get("add_hf_string", True)),
+        "carryover_threshold": float(
+            sqd_cfg.get("carryover_threshold", 1.0e-4)),
+    }
+
+
+def _loop_record_paths(sqd_workdir):
+    return (os.path.join(sqd_workdir, _LOOP_RECORD),
+            os.path.join(sqd_workdir, _LOOP_ARRAYS))
+
+
+def discard_loop_completion_record(sqd_workdir):
+    """Remove any loop-completion record, and say whether there was one.
+
+    Called at the start of every *non-restart* run.  Without this, a fresh run
+    that died mid-loop would leave the PREVIOUS run's record in place, and the
+    next restart would match its fingerprint -- the inputs not having changed
+    -- and hand back the old answer as though the new run had finished.  That
+    is the worst possible failure for this feature, because the number looks
+    entirely plausible.
+    """
+    found = False
+    for p in _loop_record_paths(sqd_workdir):
+        if os.path.isfile(p):
+            found = True
+            _try_remove(p)
+    return found
+
+
+def write_loop_completion_record(sqd_workdir, fingerprint, history, best,
+                                 iteration_cap=None):
+    """Persist the finished loop: arrays first, then the JSON commit marker."""
+    json_path, npz_path = _loop_record_paths(sqd_workdir)
+    occ = best.get("occupancies")
+    arrays = {
+        "sci_coeff_flat": np.asarray(best["sci_coeff_flat"]),
+        "ci_strs_a_unique": np.asarray(best["ci_strs_a_unique"],
+                                       dtype=np.int64),
+        "ci_strs_b_unique": np.asarray(best["ci_strs_b_unique"],
+                                       dtype=np.int64),
+    }
+    if occ is not None:
+        arrays["occ_a"] = np.asarray(occ[0])
+        arrays["occ_b"] = np.asarray(occ[1])
+    with open(npz_path, "wb") as fh:
+        np.savez(fh, **arrays)
+    # Only now, with the arrays durably on disk, declare the loop complete.
+    tmp = json_path + ".partial"
+    with open(tmp, "w") as fh:
+        json.dump({
+            "version": _LOOP_RECORD_VERSION,
+            "sha256": fingerprint,
+            "energy": float(best["energy"]),
+            "n_iterations": len(history),
+            # The cap is recorded so a later reader can tell "stopped early,
+            # therefore converged" from "ran every iteration it was allowed".
+            # Upstream exposes no explicit converged flag, so this inference
+            # is the honest limit of what can be said.
+            "iteration_cap": (int(iteration_cap)
+                              if iteration_cap is not None else None),
+            "converged": (None if iteration_cap is None
+                          else len(history) < int(iteration_cap)),
+            "history": history,
+            "has_occupancies": occ is not None,
+            "arrays": _LOOP_ARRAYS,
+        }, fh, indent=1)
+        fh.write("\n")
+    # Rename, so a reader never sees a half-written marker.
+    os.replace(tmp, json_path)
+
+
+def loop_record_present(sqd_workdir):
+    """True when a readable, current-version completion record is on disk.
+
+    Deliberately says nothing about *which* inputs it is for: it answers the
+    narrower question "has some loop here finished and been recorded", which
+    is the precondition :func:`prune_completed_calls` needs.
+    """
+    json_path, npz_path = _loop_record_paths(sqd_workdir)
+    if not (os.path.isfile(json_path) and os.path.isfile(npz_path)):
+        return False
+    rec = _read_fingerprint(json_path)
+    return (isinstance(rec, dict) and "sha256" in rec
+            and int(rec.get("version", -1)) == _LOOP_RECORD_VERSION)
+
+
+def read_loop_completion_record(sqd_workdir, fingerprint):
+    """``(record, status)`` for the stored loop result.
+
+    ``status`` is one of:
+      * ``'absent'``  -- no record; replay the loop as usual.
+      * ``'ok'``      -- complete and for these inputs; reuse it.
+      * ``'stale'``   -- complete but for DIFFERENT inputs; the caller must
+                         refuse rather than guess, because the call
+                         directories on disk belong to those other inputs too.
+      * ``'corrupt'`` -- a marker we cannot read or whose arrays are gone;
+                         treated as absent, but worth saying out loud.
+    """
+    json_path, npz_path = _loop_record_paths(sqd_workdir)
+    if not os.path.isfile(json_path):
+        return None, "absent"
+    rec = _read_fingerprint(json_path)
+    if not isinstance(rec, dict) or "sha256" not in rec:
+        return None, "corrupt"
+    if int(rec.get("version", -1)) != _LOOP_RECORD_VERSION:
+        # A record from another version of this format: not stale inputs, so
+        # do not refuse the run -- just do not trust the file.
+        return None, "corrupt"
+    if not os.path.isfile(npz_path):
+        return None, "corrupt"
+    if rec["sha256"] != fingerprint:
+        return rec, "stale"
+    return rec, "ok"
+
+
+def loop_result_from_record(sqd_workdir, rec):
+    """Rebuild the loop's return value from a completion record.
+
+    Returns the SAME structure the straight-through path returns, arrays
+    included, so nothing downstream can behave differently on a restart.  The
+    two ``*_nonunique`` entries are derived here exactly as they are built
+    after a live run.
+    """
+    _, npz_path = _loop_record_paths(sqd_workdir)
+    with np.load(npz_path) as z:
+        strs_a = np.asarray(z["ci_strs_a_unique"], dtype=np.int64)
+        strs_b = np.asarray(z["ci_strs_b_unique"], dtype=np.int64)
+        coeff = np.asarray(z["sci_coeff_flat"])
+        occ = ((np.asarray(z["occ_a"]), np.asarray(z["occ_b"]))
+               if rec.get("has_occupancies") else None)
+    best = {
+        "energy": float(rec["energy"]),
+        "sci_coeff_flat": coeff,
+        "ci_strs_a_unique": strs_a,
+        "ci_strs_b_unique": strs_b,
+        "ci_strs_a_nonunique": np.repeat(strs_a, strs_b.size),
+        "ci_strs_b_nonunique": np.tile(strs_b, strs_a.size),
+        "occupancies": occ,
+    }
+    return {"best": best, "history": list(rec.get("history") or [])}
 
 
 def sqd_engine_settings(sqd_cfg: dict) -> dict:
@@ -1727,14 +2056,27 @@ def _write_best_batch_files(sqd_workdir, sci_state):
     equivalent flat lists come from the Cartesian product of the state's two
     string arrays, kept parallel to the flattened amplitudes.
     """
-    amps = np.asarray(sci_state.amplitudes)
-    strs_a = np.asarray(sci_state.ci_strs_a, dtype=np.int64)
-    strs_b = np.asarray(sci_state.ci_strs_b, dtype=np.int64)
+    _write_best_batch_arrays(
+        sqd_workdir,
+        np.asarray(sci_state.amplitudes).reshape(-1),
+        np.asarray(sci_state.ci_strs_a, dtype=np.int64),
+        np.asarray(sci_state.ci_strs_b, dtype=np.int64))
+
+
+def _write_best_batch_arrays(sqd_workdir, amps_flat, strs_a, strs_b):
+    """The array-level half of :func:`_write_best_batch_files`.
+
+    Split out so a restart that satisfies the loop from its completion record
+    -- and therefore has arrays rather than an upstream ``SCIState`` -- can
+    rewrite the same three files without inventing a fake state object.
+    """
+    strs_a = np.asarray(strs_a, dtype=np.int64)
+    strs_b = np.asarray(strs_b, dtype=np.int64)
     # C-order flatten, so index k = i * len(strs_b) + j pairs with
     # (strs_a[i], strs_b[j]) -- the same pairing amplitudes[i][j] declares.
     addr_a = np.repeat(strs_a, strs_b.size)
     addr_b = np.tile(strs_b, strs_a.size)
-    vec = amps.reshape(-1)
+    vec = np.asarray(amps_flat).reshape(-1)
     if not (addr_a.size == addr_b.size == vec.size):
         raise AssertionError(
             "best-batch arrays disagree: %d / %d / %d"
@@ -1767,14 +2109,19 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
 
     settings = sqd_engine_settings(sqd_cfg)
 
-    iterations = int(sqd_cfg.get("iterations", 5))
-    n_batches = int(sqd_cfg.get("n_batches", 2))
-    samples_per_batch = int(sqd_cfg.get("samples_per_batch", 200))
-    energy_tol = float(sqd_cfg.get("energy_tol", 1.0e-8))
-    occupancies_tol = float(sqd_cfg.get("occupancies_tol", 1.0e-5))
-    symmetrize_spin = bool(sqd_cfg.get("symmetrize_spin", True))
-    seed = sqd_cfg.get("seed", None)
-    max_dim = sqd_cfg.get("max_dim", None)
+    # One resolution, shared with the fingerprint, so the digest can never
+    # describe different parameters than the loop actually runs with.
+    _resolved = resolve_loop_params(sqd_cfg)
+    iterations = _resolved["iterations"]
+    n_batches = _resolved["n_batches"]
+    samples_per_batch = _resolved["samples_per_batch"]
+    energy_tol = _resolved["energy_tol"]
+    occupancies_tol = _resolved["occupancies_tol"]
+    symmetrize_spin = _resolved["symmetrize_spin"]
+    seed = _resolved["seed"]
+    max_dim = _resolved["max_dim"]
+    add_hf_string = _resolved["add_hf_string"]
+    carryover_threshold = _resolved["carryover_threshold"]
 
     # Restart here is *replay*, not resume: the iteration loop belongs to
     # qiskit-addon-sqd and has no resume hook, so the only way back to where
@@ -1794,6 +2141,57 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
             "sqd.engine='legacy' (which owns its loop and persists its own "
             "per-iteration state).")
 
+    # ---- loop-completion record ------------------------------------------
+    # The replay above is what restart used to mean here, always.  It is
+    # correct but it is not free: it re-walks every call, and it forces every
+    # batch's wavefunction to stay on disk, which is why `prune_scratch:
+    # aggressive` could not do its job.  So once the loop finishes we record
+    # the result, and a later restart returns that instead of replaying.
+    #
+    # The resolved parameters -- not the raw config -- are what the
+    # fingerprint covers; see `loop_fingerprint`.
+    _fp = loop_fingerprint(_resolved, settings, norb, nelec,
+                           fcidump_path, count_dict_path)
+
+    if restart:
+        _rec, _status = read_loop_completion_record(sqd_workdir, _fp)
+        if _status == "ok":
+            print("[SQD/upstream] restart: this cluster's loop already "
+                  "completed (%d iteration(s), E = %.10f Ha).  Returning the "
+                  "recorded result instead of replaying it."
+                  % (int(_rec.get("n_iterations", 0)), float(_rec["energy"])))
+            out = loop_result_from_record(sqd_workdir, _rec)
+            # ext-SQD reads the best batch off disk, and `prune_scratch:
+            # aggressive` may since have removed the per-batch wavefunctions
+            # those files were written from.  Rewrite them from the record so
+            # the handover is intact however the loop was satisfied.
+            _write_best_batch_arrays(
+                sqd_workdir, out["best"]["sci_coeff_flat"],
+                out["best"]["ci_strs_a_unique"],
+                out["best"]["ci_strs_b_unique"])
+            return out
+        if _status == "stale":
+            raise RuntimeError(
+                "restart: %s records a COMPLETED loop for different inputs "
+                "than this run has (stored %s, now %s).  The FCIDUMP, the "
+                "sampled counts or a loop parameter has changed, so neither "
+                "the recorded result nor the finished batches beside it apply "
+                "here.  Rerun this cluster with --no-restart."
+                % (os.path.join(sqd_workdir, _LOOP_RECORD),
+                   str(_rec.get("sha256", "?"))[:16], _fp[:16]))
+        if _status == "corrupt":
+            print("[SQD/upstream] restart: %s is unreadable or its arrays are "
+                  "missing -- ignoring it and replaying the loop."
+                  % os.path.join(sqd_workdir, _LOOP_RECORD))
+    else:
+        # A from-scratch run must not leave a previous run's completion record
+        # lying around: if this run then died mid-loop, the next restart would
+        # match that record's fingerprint (the inputs not having changed) and
+        # hand back the OLD answer as though this run had finished.
+        if discard_loop_completion_record(sqd_workdir):
+            print("[SQD/upstream] discarded a previous loop-completion record "
+                  "(this is a from-scratch run)")
+
     # The HF determinant is pinned into every subspace when `add_hf_string` is
     # set, exactly as the legacy engine does through its include_a/include_b.
     # Upstream's `include_configurations` has the same semantics -- its own
@@ -1802,7 +2200,8 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
     # Leaving it out would make the two engines build different subspaces from
     # iteration 1, which is not a difference anyone wants to debug.
     include_configurations = None
-    if bool(sqd_cfg.get("add_hf_string", True)):
+    if add_hf_string:                      # resolved once, above, so the
+                                           # fingerprint and the loop agree
         hf_a = _hf_address(norb, int(nelec[0]))
         hf_b = _hf_address(norb, int(nelec[1]))
         if hf_a is None or hf_b is None:
@@ -1869,9 +2268,7 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
         # function-level threshold is passed alongside one.  Forward the
         # cluster's configured threshold into the policy unless the trim block
         # overrides it.
-        trim_kwargs.setdefault(
-            "carryover_threshold",
-            float(sqd_cfg.get("carryover_threshold", 1.0e-4)))
+        trim_kwargs.setdefault("carryover_threshold", carryover_threshold)
         policy = TrimPolicy(**trim_kwargs)
         if verbose:
             verbose.info("[SQD/upstream] batching: TrimPolicy(%s)",
@@ -1880,18 +2277,19 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
     elif verbose:
         verbose.info("[SQD/upstream] batching: upstream StandardPolicy")
 
-    # Say what pruning will and will not do, rather than letting the knob
-    # quietly mean something different here than it does for the legacy
-    # engine.  print(), not verbose.info(): solve_with_sqd is called without a
-    # logger, so a verbose-only line reaches no log at all.
+    # Say when pruning happens, because on this engine it is in two stages
+    # and the second one only becomes safe at the very end.  print(), not
+    # verbose.info(): solve_with_sqd is called without a logger, so a
+    # verbose-only line reaches no log at all.
     _prune = resolve_prune_level(sqd_cfg)
     if _prune == "aggressive":
-        print("[SQD/upstream] prune_scratch: 'aggressive' is applied as "
-              "'safe' by this engine -- Tier 2 would delete the non-best "
-              "batches' matrixformwf.txt, which a restart must replay from. "
-              "Expect ~0.25% of the scratch to be removed, not ~67%.")
+        print("[SQD/upstream] prune_scratch: aggressive -- Tier 1 after each "
+              "call, then every per-batch wavefunction once the "
+              "loop-completion record is written (after which a restart "
+              "returns the recorded result instead of replaying).")
     elif _prune == "safe":
-        print("[SQD/upstream] prune_scratch: safe (Tier 1)")
+        print("[SQD/upstream] prune_scratch: safe (Tier 1 after each call; "
+              "the per-batch wavefunctions are kept)")
 
     history = []
     report = bool(sqd_cfg.get("report_batches", False))
@@ -1942,8 +2340,7 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
         seed=seed,
     )
     if policy is None:
-        kwargs["carryover_threshold"] = float(
-            sqd_cfg.get("carryover_threshold", 1.0e-4))
+        kwargs["carryover_threshold"] = carryover_threshold
     else:
         kwargs["policy"] = policy
 
@@ -1966,6 +2363,16 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
         "ci_strs_b_nonunique": np.tile(strs_b, strs_a.size),
         "occupancies": result.orbital_occupancies,
     }
+
+    # The loop is done, so record it.  This is what lets a later restart skip
+    # the replay -- and, because the replay is then unnecessary, it is also
+    # what makes Tier-2 pruning safe.  Order matters: record first, prune
+    # second.  Pruning before the record were it to crash in between would
+    # leave a cluster that can neither be replayed nor resumed.
+    write_loop_completion_record(sqd_workdir, _fp, history, best,
+                                 iteration_cap=iterations)
+    if resolve_prune_level(sqd_cfg) == "aggressive":
+        prune_completed_calls(sqd_workdir, verbose=verbose)
     return {"best": best, "history": history}
 
 

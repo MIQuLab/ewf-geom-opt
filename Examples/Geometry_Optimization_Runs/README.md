@@ -161,13 +161,23 @@ trajectory is missing.
 
 ## One thing to expect in the SQD log
 
-`prune_scratch: aggressive` is applied as `safe` by the upstream engine, and
-the run prints a line saying so. That is deliberate: restart on that engine
-replays qiskit-addon-sqd's loop and has to re-serve every batch's wavefunction
-from the `upstream_call_<NNNN>/` directories, so the non-best wavefunctions
-cannot be deleted. Expect ~0.25% of the SQD scratch to be pruned rather than
-the ~67% the legacy engine manages with three batches — it is a disk
-trade-off, not a correctness one.
+`prune_scratch: aggressive` prunes in two stages under the upstream engine,
+and the run prints a line saying so. Restart on that engine *replays*
+qiskit-addon-sqd's loop, so while the loop is still running every batch's
+wavefunction has to stay on disk. Tier 1 (the regenerated determinant inputs
+and the SBD outputs nothing reads back) is therefore removed after each call,
+while Tier 2 (the per-batch `matrixformwf.txt`) waits until the loop finishes
+and its result has been written to `upstream_loop_complete.json`. From that
+point a restart returns the recorded result instead of replaying, so the
+wavefunctions are no longer needed and go.
+
+What that means when reading the log: scratch usage grows through a cluster's
+SQD loop and then drops sharply at the end of it, rather than shrinking
+steadily. A job that dies mid-loop keeps its scratch and is still replayable;
+only a completed loop is pruned hard. The pruning step refuses to run if the
+record is missing or half-written, and says so, so an unexpected
+`NOT pruning ...` line means the record did not land — not that the result is
+suspect.
 
 ## What gets committed back
 

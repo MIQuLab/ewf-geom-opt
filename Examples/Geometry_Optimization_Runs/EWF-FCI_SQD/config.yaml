@@ -179,13 +179,15 @@ sqd:
   # back; aggressive = safe + keep only the lowest-energy batch's
   # matrixformwf.txt per iteration.  slurm.out/err and
   # sbd_solver_logfile.log are always kept.
-  # Under `engine: upstream` this is applied as 'safe', not 'aggressive', and
-  # the run says so in its log.  Tier 2 would delete the non-best batches'
-  # matrixformwf.txt, but restart on this engine REPLAYS upstream's loop and
-  # must re-serve every batch from the upstream_call_<NNNN>/ directories.
-  # Expect ~0.25% of the scratch to be removed here rather than the ~67% the
-  # legacy engine manages.  Set to 'aggressive' anyway so the value is right
-  # for a legacy run and for whenever Tier 2 becomes safe here.
+  # Under `engine: upstream` 'aggressive' runs in two stages, because restart
+  # on this engine REPLAYS upstream's loop and the replay needs every batch's
+  # wavefunction.  So Tier 1 runs after each call, and Tier 2 waits until the
+  # loop finishes and its result has been recorded in
+  # upstream_loop_complete.json -- once that record exists a restart returns
+  # it instead of replaying, and the per-batch wavefunctions are free to go.
+  # A crash mid-loop therefore leaves the scratch intact and replayable; only
+  # a completed loop is pruned hard.  Expect the bulk of the SQD scratch to be
+  # reclaimed at the end of each cluster rather than progressively.
   prune_scratch: aggressive   # none | safe | aggressive
   # NOTE: restart across SQD iterations is driven by the workflow-level
   # calculation.restart flag (or --restart on the CLI); per-solver

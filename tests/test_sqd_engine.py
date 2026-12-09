@@ -1037,5 +1037,769 @@ class TestPruningIsWiredIntoTheAdapter(unittest.TestCase):
                 set(sqd_solver._PRUNE_SAFE_FILES) | set(self.KEEP))
 
 
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestLoopParamResolution(unittest.TestCase):
+    """`resolve_loop_params` is the single home of the loop's defaults."""
+
+    DEFAULTS = {
+        "iterations": 5, "n_batches": 2, "samples_per_batch": 200,
+        "energy_tol": 1.0e-8, "occupancies_tol": 1.0e-5,
+        "symmetrize_spin": True, "seed": None, "max_dim": None,
+        "add_hf_string": True, "carryover_threshold": 1.0e-4,
+    }
+
+    def test_empty_config_gives_the_documented_defaults(self):
+        self.assertEqual(sqd_solver.resolve_loop_params({}), self.DEFAULTS)
+
+    def test_writing_out_a_default_changes_nothing(self):
+        # The fingerprint's central promise: a user who spells out a value
+        # that was previously defaulted has not changed the computation and
+        # must not be told on their next restart that they have.
+        self.assertEqual(sqd_solver.resolve_loop_params(dict(self.DEFAULTS)),
+                         sqd_solver.resolve_loop_params({}))
+
+    def test_every_key_is_actually_read(self):
+        for key, alt in (("iterations", 9), ("n_batches", 7),
+                         ("samples_per_batch", 123), ("energy_tol", 1e-6),
+                         ("occupancies_tol", 1e-3),
+                         ("symmetrize_spin", False), ("seed", 42),
+                         ("max_dim", 1000), ("add_hf_string", False),
+                         ("carryover_threshold", 1e-3)):
+            got = sqd_solver.resolve_loop_params({key: alt})
+            self.assertEqual(got[key], alt, key)
+
+
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestLoopFingerprint(unittest.TestCase):
+    """What must and must not change the loop-completion fingerprint."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.fcidump = os.path.join(self.tmp, "fci_dump.txt")
+        self.counts = os.path.join(self.tmp, "count_dict.txt")
+        with open(self.fcidump, "w") as fh:
+            fh.write("&FCI NORB=4 /\n 1.0 1 1 1 1\n")
+        with open(self.counts, "w") as fh:
+            fh.write("00110011 0.5\n")
+        self.resolved = sqd_solver.resolve_loop_params({"seed": 7})
+        self.settings = sqd_solver.sqd_engine_settings(
+            {"engine": "upstream", "batching": "standard"})
+
+    def fp(self, **over):
+        kw = dict(resolved=self.resolved, settings=self.settings,
+                  norb=4, nelec=(2, 2), fcidump_path=self.fcidump,
+                  count_dict_path=self.counts)
+        kw.update(over)
+        return sqd_solver.loop_fingerprint(**kw)
+
+    def test_stable_for_identical_inputs(self):
+        self.assertEqual(self.fp(), self.fp())
+
+    def test_each_resolved_parameter_matters(self):
+        base = self.fp()
+        for key, alt in (("iterations", 6), ("n_batches", 3),
+                         ("samples_per_batch", 201), ("energy_tol", 1e-7),
+                         ("occupancies_tol", 1e-4),
+                         ("symmetrize_spin", False), ("seed", 8),
+                         ("max_dim", 10), ("add_hf_string", False),
+                         ("carryover_threshold", 2e-4)):
+            changed = dict(self.resolved)
+            changed[key] = alt
+            self.assertNotEqual(base, self.fp(resolved=changed),
+                                "%s does not affect the fingerprint" % key)
+
+    def test_engine_batching_and_trim_matter(self):
+        base = self.fp()
+        self.assertNotEqual(base, self.fp(settings=sqd_solver.
+                                          sqd_engine_settings(
+                                              {"engine": "legacy"})))
+        trim = sqd_solver.sqd_engine_settings(
+            {"engine": "upstream", "batching": "trim"})
+        self.assertNotEqual(base, self.fp(settings=trim))
+        trim2 = sqd_solver.sqd_engine_settings(
+            {"engine": "upstream", "batching": "trim",
+             "trim": {"trim_ratio": 0.5}})
+        self.assertNotEqual(self.fp(settings=trim), self.fp(settings=trim2))
+
+    def test_cluster_size_and_electron_count_matter(self):
+        base = self.fp()
+        self.assertNotEqual(base, self.fp(norb=5))
+        self.assertNotEqual(base, self.fp(nelec=(2, 1)))
+
+    def test_the_hamiltonian_matters(self):
+        # The case a config-only fingerprint would wave through: at geometry
+        # step N+1 every setting is identical and the FCIDUMP is not.
+        base = self.fp()
+        with open(self.fcidump, "a") as fh:
+            fh.write(" 2.0 2 2 2 2\n")
+        self.assertNotEqual(base, self.fp())
+
+    def test_the_quantum_sample_matters(self):
+        base = self.fp()
+        with open(self.counts, "a") as fh:
+            fh.write("00111100 0.5\n")
+        self.assertNotEqual(base, self.fp())
+
+    def test_a_missing_input_file_is_distinguished(self):
+        base = self.fp()
+        os.remove(self.counts)
+        self.assertNotEqual(base, self.fp())
+
+
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestLoopCompletionRecord(unittest.TestCase):
+    """Write / read / restore, and the statuses that drive restart."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.strs_a = np.array([3, 5, 9], dtype=np.int64)
+        self.strs_b = np.array([3, 6], dtype=np.int64)
+        self.coeff = np.arange(6, dtype=float) / 7.0
+        self.occ = (np.array([1.0, 0.9, 0.1, 0.0]),
+                    np.array([1.0, 0.8, 0.2, 0.0]))
+        self.best = {
+            "energy": -1.2345678901,
+            "sci_coeff_flat": self.coeff,
+            "ci_strs_a_unique": self.strs_a,
+            "ci_strs_b_unique": self.strs_b,
+            "ci_strs_a_nonunique": np.repeat(self.strs_a, self.strs_b.size),
+            "ci_strs_b_nonunique": np.tile(self.strs_b, self.strs_a.size),
+            "occupancies": self.occ,
+        }
+        self.history = [
+            {"iteration": 1, "energies": [-1.1, -1.2], "best_energy": -1.2,
+             "dims": [4, 6]},
+            {"iteration": 2, "energies": [-1.23, -1.2345678901],
+             "best_energy": -1.2345678901, "dims": [6, 6]},
+        ]
+
+    def _write(self, fp="abc", cap=5):
+        sqd_solver.write_loop_completion_record(
+            self.tmp, fp, self.history, self.best, iteration_cap=cap)
+
+    def test_absent_before_anything_is_written(self):
+        rec, status = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertEqual(status, "absent")
+        self.assertIsNone(rec)
+
+    def test_round_trip_is_ok_and_exact(self):
+        self._write()
+        rec, status = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertEqual(status, "ok")
+        out = sqd_solver.loop_result_from_record(self.tmp, rec)
+        self.assertAlmostEqual(out["best"]["energy"], self.best["energy"], 12)
+        for key in ("sci_coeff_flat", "ci_strs_a_unique", "ci_strs_b_unique",
+                    "ci_strs_a_nonunique", "ci_strs_b_nonunique"):
+            np.testing.assert_array_equal(out["best"][key], self.best[key],
+                                          err_msg=key)
+        np.testing.assert_allclose(out["best"]["occupancies"][0], self.occ[0])
+        np.testing.assert_allclose(out["best"]["occupancies"][1], self.occ[1])
+        self.assertEqual(out["history"], self.history)
+
+    def test_restored_contract_matches_the_live_one_key_for_key(self):
+        # A restart must not hand downstream code a differently shaped result
+        # than a straight-through run does.
+        self._write()
+        rec, _ = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        out = sqd_solver.loop_result_from_record(self.tmp, rec)
+        self.assertEqual(set(out), {"best", "history"})
+        self.assertEqual(set(out["best"]), set(self.best))
+
+    def test_large_determinant_addresses_survive(self):
+        # Addresses are int64 bitmasks.  Text would round them through
+        # float64 and silently corrupt anything above 2**53, which is why the
+        # arrays go to .npz.
+        big = np.array([2 ** 53 + 1, 2 ** 60 + 12345], dtype=np.int64)
+        self.best["ci_strs_a_unique"] = big
+        self.best["sci_coeff_flat"] = np.arange(
+            big.size * self.strs_b.size, dtype=float)
+        self._write()
+        rec, _ = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        out = sqd_solver.loop_result_from_record(self.tmp, rec)
+        np.testing.assert_array_equal(out["best"]["ci_strs_a_unique"], big)
+
+    def test_a_different_fingerprint_is_stale_not_ok(self):
+        self._write(fp="abc")
+        rec, status = sqd_solver.read_loop_completion_record(self.tmp, "xyz")
+        self.assertEqual(status, "stale")
+        self.assertEqual(rec["sha256"], "abc")
+
+    def test_missing_arrays_read_as_corrupt_not_ok(self):
+        self._write()
+        os.remove(os.path.join(self.tmp, sqd_solver._LOOP_ARRAYS))
+        _, status = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertEqual(status, "corrupt")
+
+    def test_unreadable_marker_is_corrupt(self):
+        self._write()
+        with open(os.path.join(self.tmp, sqd_solver._LOOP_RECORD), "w") as fh:
+            fh.write("{not json")
+        _, status = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertEqual(status, "corrupt")
+
+    def test_a_future_format_version_is_corrupt_not_stale(self):
+        # Not an input change, so it must not refuse the run -- just not be
+        # trusted.
+        self._write()
+        p = os.path.join(self.tmp, sqd_solver._LOOP_RECORD)
+        with open(p) as fh:
+            rec = json.load(fh)
+        rec["version"] = sqd_solver._LOOP_RECORD_VERSION + 1
+        with open(p, "w") as fh:
+            json.dump(rec, fh)
+        _, status = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertEqual(status, "corrupt")
+
+    def test_arrays_without_a_marker_read_as_absent(self):
+        # Crash safety: the JSON is written second and acts as the commit
+        # marker.  A job killed between the two must replay, not reuse.
+        self._write()
+        os.remove(os.path.join(self.tmp, sqd_solver._LOOP_RECORD))
+        rec, status = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertEqual(status, "absent")
+        self.assertIsNone(rec)
+
+    def test_no_partial_marker_is_left_behind(self):
+        self._write()
+        self.assertEqual(
+            [f for f in os.listdir(self.tmp) if f.endswith(".partial")], [])
+
+    def test_convergence_is_inferred_from_the_iteration_cap(self):
+        self._write(cap=5)                      # 2 iterations of 5 -> early
+        rec, _ = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertTrue(rec["converged"])
+        self._write(cap=2)                      # 2 of 2 -> hit the cap
+        rec, _ = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertFalse(rec["converged"])
+
+    def test_occupancies_may_be_absent(self):
+        self.best["occupancies"] = None
+        self._write()
+        rec, status = sqd_solver.read_loop_completion_record(self.tmp, "abc")
+        self.assertEqual(status, "ok")
+        out = sqd_solver.loop_result_from_record(self.tmp, rec)
+        self.assertIsNone(out["best"]["occupancies"])
+
+    def test_discard_removes_both_files_and_reports(self):
+        self._write()
+        self.assertTrue(sqd_solver.discard_loop_completion_record(self.tmp))
+        for p in (sqd_solver._LOOP_RECORD, sqd_solver._LOOP_ARRAYS):
+            self.assertFalse(os.path.exists(os.path.join(self.tmp, p)), p)
+        self.assertFalse(sqd_solver.discard_loop_completion_record(self.tmp))
+
+    def test_history_feeds_the_batch_history_report(self):
+        # The upstream engine keeps no iter_*/ directories, so before the
+        # record existed `report_batch_history` printed nothing for it.
+        self._write(cap=5)
+        rows = sqd_solver._history_rows_from_loop_record(self.tmp)
+        self.assertEqual([r["iteration"] for r in rows], [1, 2])
+        self.assertEqual(rows[0]["n_batches"], 2)
+        self.assertEqual(rows[0]["best_batch"], 1)       # -1.2 < -1.1
+        self.assertEqual(rows[1]["dims"], [6, 6])
+        self.assertTrue(rows[-1]["converged"])
+        self.assertEqual(sqd_solver.report_batch_history(self.tmp), rows)
+
+
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestTierTwoAfterCompletion(unittest.TestCase):
+    """`prune_completed_calls` reclaims the wavefunctions, and only then."""
+
+    AUDIT = ("sbd_solver_logfile.log", "sbd_job.status", "slurm.out",
+             "slurm.err", "slurm_job_id.txt")
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        for call in ("upstream_call_0001", "upstream_call_0002"):
+            for j in range(3):
+                w = os.path.join(self.tmp, call, "batch_%d" % j)
+                os.makedirs(w)
+                for fn in (sqd_solver._PRUNE_SAFE_FILES
+                           + self.AUDIT + ("matrixformwf.txt",)):
+                    with open(os.path.join(w, fn), "w") as fh:
+                        fh.write("x")
+            with open(os.path.join(self.tmp, call,
+                                   sqd_solver._SUBSPACE_FINGERPRINT),
+                      "w") as fh:
+                fh.write("{}")
+        # Tier 2 is only ever legitimate once the loop has been recorded, and
+        # `prune_completed_calls` enforces that, so the fixture has to reflect
+        # the real precondition.
+        self._record()
+
+    def _record(self):
+        strs_a = np.array([3, 5], dtype=np.int64)
+        strs_b = np.array([3, 6], dtype=np.int64)
+        sqd_solver.write_loop_completion_record(
+            self.tmp, "fp", [], {
+                "energy": -1.0,
+                "sci_coeff_flat": np.zeros(4),
+                "ci_strs_a_unique": strs_a,
+                "ci_strs_b_unique": strs_b,
+                "occupancies": None,
+            }, iteration_cap=5)
+
+    def _files(self, call, j):
+        return set(os.listdir(os.path.join(self.tmp, call, "batch_%d" % j)))
+
+    def test_every_wavefunction_goes_across_every_call(self):
+        sqd_solver.prune_completed_calls(self.tmp)
+        for call in ("upstream_call_0001", "upstream_call_0002"):
+            for j in range(3):
+                self.assertNotIn("matrixformwf.txt", self._files(call, j),
+                                 "%s/batch_%d" % (call, j))
+
+    def test_audit_trail_survives(self):
+        sqd_solver.prune_completed_calls(self.tmp)
+        for call in ("upstream_call_0001", "upstream_call_0002"):
+            for j in range(3):
+                self.assertEqual(self._files(call, j), set(self.AUDIT))
+            self.assertTrue(os.path.isfile(os.path.join(
+                self.tmp, call, sqd_solver._SUBSPACE_FINGERPRINT)))
+
+    def test_it_also_finishes_tier_one_for_replayed_batches(self):
+        # Batches served from disk on a replay never passed through the
+        # in-loop Tier-1 pruning in this process.
+        sqd_solver.prune_completed_calls(self.tmp)
+        for fn in sqd_solver._PRUNE_SAFE_FILES:
+            self.assertNotIn(fn, self._files("upstream_call_0001", 0))
+
+    def test_reclaims_far_more_than_the_legacy_tier_two(self):
+        # Legacy Tier 2 keeps the best batch of each iteration; here nothing
+        # needs keeping, because the converged state is in the record.
+        removed = sqd_solver.prune_completed_calls(self.tmp)
+        expected = 2 * 3 * (len(sqd_solver._PRUNE_SAFE_FILES) + 1)
+        self.assertEqual(removed, expected)
+
+    def test_nothing_to_do_is_not_an_error(self):
+        empty = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, empty)
+        self.assertEqual(sqd_solver.prune_completed_calls(empty), 0)
+
+    def test_it_REFUSES_without_a_completion_record(self):
+        # The ordering invariant, enforced rather than assumed.  Pruning
+        # before the record exists would leave a cluster that can neither be
+        # replayed (batches gone) nor resumed (no record).
+        sqd_solver.discard_loop_completion_record(self.tmp)
+        self.assertEqual(sqd_solver.prune_completed_calls(self.tmp), 0)
+        for call in ("upstream_call_0001", "upstream_call_0002"):
+            for j in range(3):
+                self.assertIn("matrixformwf.txt", self._files(call, j),
+                              "%s/batch_%d was pruned with no record on disk"
+                              % (call, j))
+
+    def test_it_refuses_when_the_record_is_only_half_written(self):
+        # The arrays land first and the JSON is the commit marker, so this is
+        # exactly the state a job killed mid-write leaves behind.
+        os.remove(os.path.join(self.tmp, sqd_solver._LOOP_RECORD))
+        self.assertEqual(sqd_solver.prune_completed_calls(self.tmp), 0)
+        self.assertIn("matrixformwf.txt", self._files("upstream_call_0001", 0))
+
+
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+class TestRestartSkipsTheReplay(unittest.TestCase):
+    """End to end: a restart with a valid record never re-enters the loop.
+
+    `diagonalize_fermionic_hamiltonian` is stubbed to RAISE.  If the record
+    path works, it is never called -- which is the whole claim, and the only
+    way to show it is to make the replay impossible.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.fcidump = os.path.join(self.tmp, "fci_dump.txt")
+        self.counts = os.path.join(self.tmp, "count_dict.txt")
+        # The real count_dict.txt format: a Python-dict repr the loop reads
+        # with json.loads after swapping quotes.  A placeholder that does not
+        # parse would make the "it really did replay" tests pass for the
+        # wrong reason -- they would fail at the fixture, not at the stub.
+        with open(self.fcidump, "w") as fh:
+            fh.write("&FCI NORB=4 /\n")
+        with open(self.counts, "w") as fh:
+            fh.write("{'00110011': 1000, '01100110': 24}\n")
+        self.cfg = {"engine": "upstream", "seed": 11, "iterations": 5,
+                    "__fcidump_path": self.fcidump}
+        self._stub_upstream()
+
+    def _stub_upstream(self):
+        import sys
+        import types
+
+        def must_not_run(*a, **kw):
+            raise AssertionError(
+                "diagonalize_fermionic_hamiltonian was called: the restart "
+                "replayed the loop instead of using the completion record")
+
+        pkg = sys.modules.get("qiskit_addon_sqd")
+        created = pkg is None
+        if created:
+            pkg = types.ModuleType("qiskit_addon_sqd")
+            sys.modules["qiskit_addon_sqd"] = pkg
+        previous = sys.modules.get("qiskit_addon_sqd.fermion")
+        fermion = types.ModuleType("qiskit_addon_sqd.fermion")
+        fermion.diagonalize_fermionic_hamiltonian = must_not_run
+        fermion.SCIResult = object
+        fermion.SCIState = object
+        sys.modules["qiskit_addon_sqd.fermion"] = fermion
+
+        def restore():
+            if previous is None:
+                sys.modules.pop("qiskit_addon_sqd.fermion", None)
+            else:
+                sys.modules["qiskit_addon_sqd.fermion"] = previous
+            if created:
+                sys.modules.pop("qiskit_addon_sqd", None)
+        self.addCleanup(restore)
+
+    def _write_record(self, cfg=None):
+        resolved = sqd_solver.resolve_loop_params(cfg or self.cfg)
+        settings = sqd_solver.sqd_engine_settings(cfg or self.cfg)
+        fp = sqd_solver.loop_fingerprint(resolved, settings, 4, (2, 2),
+                                         self.fcidump, self.counts)
+        strs_a = np.array([3, 5], dtype=np.int64)
+        strs_b = np.array([3, 6], dtype=np.int64)
+        best = {
+            "energy": -7.5,
+            "sci_coeff_flat": np.array([0.1, 0.2, 0.3, 0.4]),
+            "ci_strs_a_unique": strs_a,
+            "ci_strs_b_unique": strs_b,
+            "ci_strs_a_nonunique": np.repeat(strs_a, 2),
+            "ci_strs_b_nonunique": np.tile(strs_b, 2),
+            "occupancies": (np.zeros(4), np.zeros(4)),
+        }
+        sqd_solver.write_loop_completion_record(
+            self.tmp, fp, [{"iteration": 1, "energies": [-7.5],
+                            "best_energy": -7.5, "dims": [4]}],
+            best, iteration_cap=5)
+        return fp
+
+    def _run(self, restart=True, cfg=None):
+        return sqd_solver._run_sqd_iterations_upstream(
+            sqd_cfg=cfg or self.cfg, sqd_workdir=self.tmp, norb=4,
+            nelec=(2, 2), fcidump_path=self.fcidump,
+            count_dict_path=self.counts, restart=restart)
+
+    def test_a_valid_record_is_returned_without_replaying(self):
+        self._write_record()
+        out = self._run(restart=True)
+        self.assertAlmostEqual(out["best"]["energy"], -7.5, 12)
+        self.assertEqual(len(out["history"]), 1)
+
+    def test_the_best_batch_handover_files_are_rebuilt(self):
+        # ext-SQD reads these three off disk, and Tier-2 pruning may have
+        # removed the batch they were originally written from.
+        self._write_record()
+        for fn in ("address_alpha_for_lowest_energy_batch.txt",
+                   "address_beta_for_lowest_energy_batch.txt",
+                   "sci_vector_for_lowest_energy_batch.txt"):
+            p = os.path.join(self.tmp, fn)
+            if os.path.exists(p):
+                os.remove(p)
+        self._run(restart=True)
+        for fn in ("address_alpha_for_lowest_energy_batch.txt",
+                   "address_beta_for_lowest_energy_batch.txt",
+                   "sci_vector_for_lowest_energy_batch.txt"):
+            self.assertTrue(os.path.isfile(os.path.join(self.tmp, fn)), fn)
+
+    def test_works_with_the_batches_deleted(self):
+        # The point of the exercise: aggressive pruning has removed every
+        # wavefunction, and the restart still succeeds.
+        self._write_record()
+        call = os.path.join(self.tmp, "upstream_call_0001", "batch_0")
+        os.makedirs(call)
+        with open(os.path.join(call, "sbd_job.status"), "w") as fh:
+            fh.write("DONE")
+        out = self._run(restart=True)
+        self.assertAlmostEqual(out["best"]["energy"], -7.5, 12)
+
+    def test_a_stale_record_refuses_rather_than_guessing(self):
+        self._write_record()
+        with open(self.fcidump, "a") as fh:
+            fh.write(" 1.0 1 1 1 1\n")     # the Hamiltonian moved
+        with self.assertRaises(RuntimeError) as cm:
+            self._run(restart=True)
+        self.assertIn("--no-restart", str(cm.exception))
+
+    def test_a_changed_loop_parameter_is_also_stale(self):
+        self._write_record()
+        cfg = dict(self.cfg, samples_per_batch=4321)
+        with self.assertRaises(RuntimeError):
+            self._run(restart=True, cfg=cfg)
+
+    def _run_expecting_to_get_past_the_record_check(self, **kw):
+        """Run, and return the exception it died of.
+
+        Completing a real replay needs qiskit (`BitArray`) and SBD, which are
+        not available here, so these two tests cannot watch the loop finish.
+        What they CAN establish is that execution got past the record check --
+        the failure must come from the loop machinery, not from the record --
+        and that is the behaviour under test.
+        """
+        try:
+            self._run(**kw)
+        except Exception as err:                       # noqa: BLE001
+            self.assertNotIsInstance(
+                err, RuntimeError,
+                "died on the record check rather than proceeding: %s" % err)
+            self.assertNotIn("loop_complete", str(err))
+            return err
+        self.fail("returned a result although there was no usable record")
+
+    def test_a_fresh_run_discards_the_record_before_replaying(self):
+        self._write_record()
+        self._run_expecting_to_get_past_the_record_check(restart=False)
+        # The claim: the old record is gone.  Had it survived, a later restart
+        # would match its fingerprint -- the inputs being unchanged -- and
+        # hand back the OLD answer as though this run had finished.
+        _, status = sqd_solver.read_loop_completion_record(self.tmp, "any")
+        self.assertEqual(status, "absent",
+                         "a from-scratch run left the previous record in "
+                         "place, so a later restart could return a stale "
+                         "answer as if this run had finished")
+
+    def test_without_a_record_a_restart_still_replays(self):
+        self._run_expecting_to_get_past_the_record_check(restart=True)
+
+
+try:
+    from pyscf import ao2mo as _ao2mo          # noqa: F401
+    from pyscf.tools import fcidump as _fcidump_tool
+    HAVE_PYSCF = True
+except Exception:  # pragma: no cover
+    # Deliberately broad.  A pyscf whose scipy/numpy pairing is mismatched
+    # raises AttributeError from deep inside scipy.sparse rather than
+    # ImportError, and catching only ImportError lets that take down the
+    # whole module -- every test in this file, not just the ones needing
+    # pyscf.
+    HAVE_PYSCF = False
+
+
+@unittest.skipIf(sqd_solver is None or np is None, "numpy / solver missing")
+@unittest.skipUnless(HAVE_PYSCF, "pyscf not installed")
+class TestCompletedLoopRecordsThenPrunes(unittest.TestCase):
+    """The end of the loop, exercised for real: record, then prune, in order.
+
+    This is the one test that runs `_run_sqd_iterations_upstream` all the way
+    through a (stubbed) diagonalization, so it pins the part the lower-level
+    tests cannot reach: that the loop actually writes the record, that
+    `prune_scratch: aggressive` actually reclaims the wavefunctions
+    afterwards, and that a following restart then needs neither.
+
+    Stubbed: upstream's `diagonalize_fermionic_hamiltonian` and qiskit's
+    `BitArray`.  Real: the FCIDUMP, written by pyscf and read back by the
+    function under test.
+    """
+
+    NORB, NELEC = 4, (2, 2)
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.fcidump = os.path.join(self.tmp, "fci_dump.txt")
+        self.counts = os.path.join(self.tmp, "count_dict.txt")
+
+        rng = np.random.default_rng(0)
+        h1 = rng.standard_normal((self.NORB, self.NORB))
+        h1 = h1 + h1.T
+        eri = np.zeros((self.NORB,) * 4)
+        _fcidump_tool.from_integrals(self.fcidump, h1, eri, self.NORB,
+                                     self.NELEC, nuc=0, ms=0,
+                                     orbsym=[1] * self.NORB)
+        # Two configurations, 1024 shots in total.
+        with open(self.counts, "w") as fh:
+            fh.write("{'00110011': 1000, '01100110': 24}\n")
+
+        self.strs_a = np.array([3, 5], dtype=np.int64)
+        self.strs_b = np.array([3, 6], dtype=np.int64)
+        self.calls = []
+        self.boom = []          # non-empty => the diagonalization dies
+        self._stub()
+
+        # Three call directories with wavefunctions, as a finished loop
+        # leaves behind before pruning.
+        for call in ("upstream_call_0001", "upstream_call_0002"):
+            for j in range(2):
+                w = os.path.join(self.tmp, call, "batch_%d" % j)
+                os.makedirs(w)
+                for fn in ("matrixformwf.txt", "sbd_solver_logfile.log",
+                           "sbd_job.status"):
+                    with open(os.path.join(w, fn), "w") as fh:
+                        fh.write("x")
+
+    def _stub(self):
+        import sys
+        import types
+
+        norb, nelec = self.NORB, self.NELEC
+        strs_a, strs_b = self.strs_a, self.strs_b
+        calls = self.calls
+
+        class _SCIState:
+            amplitudes = np.array([[0.9, 0.1], [0.2, 0.3]])
+            ci_strs_a = strs_a
+            ci_strs_b = strs_b
+
+        class _Result:
+            energy = -3.25
+            sci_state = _SCIState()
+            orbital_occupancies = (np.zeros(norb), np.zeros(norb))
+
+        boom = self.boom
+
+        def diagonalize(hcore, eri, bit_array, **kw):
+            calls.append(kw)
+            if boom:
+                raise RuntimeError("SBD died mid-loop (simulated)")
+            # Upstream drives the callback once per iteration; do the same so
+            # the recorded history is populated the way a real run's is.
+            cb = kw.get("callback")
+            if cb is not None:
+                class _R:
+                    energy = -3.25
+
+                    class sci_state:
+                        amplitudes = np.zeros((2, 2))
+                cb([_R(), _R()])
+            return _Result()
+
+        class _BitArray:
+            def __init__(self, shots):
+                self.num_shots = shots
+
+            @classmethod
+            def from_counts(cls, counts, num_bits=None):
+                return cls(int(sum(counts.values())))
+
+        installed = []
+
+        def install(name, **attrs):
+            previous = sys.modules.get(name)
+            mod = types.ModuleType(name)
+            for k, v in attrs.items():
+                setattr(mod, k, v)
+            sys.modules[name] = mod
+            installed.append((name, previous))
+
+        # Only install a qiskit stub if the real one is absent, so this test
+        # exercises the genuine BitArray wherever it is available.
+        if "qiskit" not in sys.modules:
+            try:
+                import qiskit  # noqa: F401
+            except ImportError:
+                install("qiskit")
+                install("qiskit.primitives")
+                install("qiskit.primitives.containers", BitArray=_BitArray)
+                install("qiskit.primitives.containers.bit_array",
+                        BitArray=_BitArray)
+        install("qiskit_addon_sqd")
+        install("qiskit_addon_sqd.fermion",
+                diagonalize_fermionic_hamiltonian=diagonalize,
+                SCIResult=object, SCIState=object)
+
+        def restore():
+            for name, previous in reversed(installed):
+                if previous is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = previous
+        self.addCleanup(restore)
+
+    def _run(self, cfg, restart=False):
+        return sqd_solver._run_sqd_iterations_upstream(
+            sqd_cfg=cfg, sqd_workdir=self.tmp, norb=self.NORB,
+            nelec=self.NELEC, fcidump_path=self.fcidump,
+            count_dict_path=self.counts, restart=restart)
+
+    def _cfg(self, prune):
+        return {"engine": "upstream", "seed": 11, "iterations": 5,
+                "n_batches": 2, "prune_scratch": prune,
+                "__fcidump_path": self.fcidump}
+
+    def _wavefunctions(self):
+        return sorted(glob.glob(os.path.join(
+            self.tmp, "upstream_call_*", "batch_*", "matrixformwf.txt")))
+
+    def test_a_completed_loop_writes_the_record(self):
+        out = self._run(self._cfg("none"))
+        self.assertAlmostEqual(out["best"]["energy"], -3.25, 12)
+        self.assertTrue(sqd_solver.loop_record_present(self.tmp),
+                        "the loop finished but wrote no completion record, so "
+                        "a restart would replay it and aggressive pruning "
+                        "would stay unsafe")
+
+    def test_safe_level_keeps_the_wavefunctions(self):
+        self._run(self._cfg("safe"))
+        self.assertEqual(len(self._wavefunctions()), 4)
+
+    def test_aggressive_reclaims_them_after_recording(self):
+        self.assertEqual(len(self._wavefunctions()), 4)
+        self._run(self._cfg("aggressive"))
+        self.assertTrue(sqd_solver.loop_record_present(self.tmp))
+        self.assertEqual(self._wavefunctions(), [],
+                         "aggressive pruning did not reclaim the per-batch "
+                         "wavefunctions even though the loop completed")
+
+    def test_the_restart_after_aggressive_pruning_succeeds(self):
+        # The whole point, start to finish: run, prune everything away, then
+        # restart and get the same answer back without replaying.
+        first = self._run(self._cfg("aggressive"))
+        self.assertEqual(self._wavefunctions(), [])
+        n_before = len(self.calls)
+        second = self._run(self._cfg("aggressive"), restart=True)
+        self.assertEqual(len(self.calls), n_before,
+                         "the restart re-entered the diagonalization instead "
+                         "of using the record")
+        self.assertEqual(second["best"]["energy"], first["best"]["energy"])
+        np.testing.assert_array_equal(second["best"]["ci_strs_a_unique"],
+                                      first["best"]["ci_strs_a_unique"])
+        np.testing.assert_array_equal(second["best"]["sci_coeff_flat"],
+                                      first["best"]["sci_coeff_flat"])
+        self.assertEqual(second["history"], first["history"])
+
+    def test_the_recorded_history_is_what_the_callback_saw(self):
+        out = self._run(self._cfg("none"))
+        rec, status = sqd_solver.read_loop_completion_record(
+            self.tmp,
+            sqd_solver.loop_fingerprint(
+                sqd_solver.resolve_loop_params(self._cfg("none")),
+                sqd_solver.sqd_engine_settings(self._cfg("none")),
+                self.NORB, self.NELEC, self.fcidump, self.counts))
+        self.assertEqual(status, "ok")
+        self.assertEqual(rec["history"], out["history"])
+        self.assertEqual(rec["n_iterations"], len(out["history"]))
+
+    def test_a_fresh_rerun_replaces_rather_than_reuses(self):
+        self._run(self._cfg("none"))
+        n = len(self.calls)
+        self._run(self._cfg("none"), restart=False)
+        self.assertEqual(len(self.calls), n + 1,
+                         "a from-scratch run reused the previous record")
+
+    def test_a_fresh_run_that_dies_cannot_leave_the_old_answer_behind(self):
+        # The hazard the discard exists for, end to end.  Run 1 completes and
+        # records E.  Run 2 is from-scratch -- same inputs, so the same
+        # fingerprint -- and dies mid-loop.  Run 3 restarts.  If run 2 did not
+        # discard run 1's record, run 3 matches that fingerprint and returns
+        # run 1's energy as though run 2 had finished, which is a confident
+        # wrong answer with nothing in the log to question.
+        self._run(self._cfg("none"))
+        self.assertTrue(sqd_solver.loop_record_present(self.tmp))
+
+        self.boom.append(True)
+        with self.assertRaises(RuntimeError):
+            self._run(self._cfg("none"), restart=False)
+        self.assertFalse(
+            sqd_solver.loop_record_present(self.tmp),
+            "the from-scratch run left the previous run's completion record "
+            "in place, so the next restart will hand back a stale energy")
+
+        # And the restart must now go back to the loop, not to the record.
+        with self.assertRaises(RuntimeError):
+            self._run(self._cfg("none"), restart=True)
+
+
 if __name__ == "__main__":
     unittest.main()
