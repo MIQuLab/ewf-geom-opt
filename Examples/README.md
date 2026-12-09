@@ -179,6 +179,7 @@ quantum-sampled solvers on the larger fragments.
 | [`Latest_Implementation/`](Trp-cage_Single_Point/Latest_Implementation/) | Current code: `Folded_Conformer/` and `Unfolded_Conformer/`, 154 SQD fragments each |
 | [`JCTC_2026/EWF-SQD_FCI_Data/`](Trp-cage_Single_Point/JCTC_2026/EWF-SQD_FCI_Data/) | EWF-(FCI,SQD) data as published |
 | [`JCTC_2026/Reference_EWF-CCSD_Data/`](Trp-cage_Single_Point/JCTC_2026/Reference_EWF-CCSD_Data/) | EWF-CCSD reference from the same paper — per-cluster `fci_dump.txt`, `solver.py`, `solver_frag_*.out` |
+| [`JCTC_2026_Reproduction/`](Trp-cage_Single_Point/JCTC_2026_Reproduction/) | The JCTC 2026 data reproduced from the stored files: scripts, per-cluster and per-fragment results, published and converged ΔE |
 
 The physical target is the **relative energy of the folded and unfolded
 conformers**, which is why both are provided: the quantity of interest is a
