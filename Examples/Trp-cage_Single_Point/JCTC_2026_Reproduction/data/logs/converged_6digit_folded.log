@@ -1,0 +1,319 @@
+          |                                    ___       ___
+          |  _______________________________  /   \ . . /   \
+          |                                   \___/     \___/
+          |              VAYESTA                  .  V  .   .
+          |     Quantum Embedding Package          .___.  A  .___
+          |  _______________________________       /   \ . . /   \
+          |                    version 1.0.1       \___/     \___/ 
+          |
+No module named 'dyson'
+Dyson required for self-energy calculations
+[HF] worker: reused converged RHF from jobs_EWF/hf.chk + cached AO .npy integrals (E_HF=-7344.0400151700 Ha)
+000  N SQD-pub norb 16  e1 +0.07197854 e2_CE -0.13778923 e2_PC -0.13772614  E_RDM - E_SBD +1.5e-10  E_SBD - E_published -2.7e-12  match h1 1.2e-08 eri 2.3e-09  (rounded integrals)
+001  H     FCI norb  8  e1 +0.00985883 e2_CE -0.01401016 e2_PC -0.01408011  E_FCI -22.9191265245
+002  H     FCI norb  8  e1 +0.01047331 e2_CE -0.01469178 e2_PC -0.01476287  E_FCI -22.7727643179
+003  H     FCI norb  8  e1 +0.01034953 e2_CE -0.01440100 e2_PC -0.01447320  E_FCI -22.9653270303
+004  C SQD-pub norb 28  e1 +0.06098433 e2_CE -0.12007236 e2_PC -0.12043614  E_RDM - E_SBD +7.1e-09  E_SBD - E_published -3.3e-10  match h1 1.2e-08 eri 2.7e-09  (rounded integrals)
+005  H     FCI norb  8  e1 +0.01382899 e2_CE -0.01930224 e2_PC -0.01935209  E_FCI -18.6699498251
+006  C SQD-pub norb 24  e1 +0.06566159 e2_CE -0.12784231 e2_PC -0.12821379  E_RDM - E_SBD +4.0e-09  E_SBD - E_published -7.9e-11  match h1 2.9e-08 eri 5.8e-09  (rounded integrals)
+007  H     FCI norb  8  e1 +0.01382896 e2_CE -0.01849265 e2_PC -0.01854248  E_FCI -18.2604737848
+008  H     FCI norb  8  e1 +0.01389480 e2_CE -0.01898802 e2_PC -0.01903549  E_FCI -18.2164964506
+009  C SQD-pub norb 22  e1 +0.07352748 e2_CE -0.12909580 e2_PC -0.13066163  E_RDM - E_SBD +6.1e-09  E_SBD - E_published -2.7e-10  match h1 1.2e-08 eri 2.2e-09  (rounded integrals)
+010  O SQD-pub norb 17  e1 +0.06510717 e2_CE -0.13402795 e2_PC -0.13460461  E_RDM - E_SBD +6.7e-10  E_SBD - E_published -2.6e-11  match h1 1.3e-08 eri 1.7e-09  (rounded integrals)
+011  N SQD-pub norb 15  e1 +0.06557269 e2_CE -0.12485707 e2_PC -0.12525301  E_RDM - E_SBD +1.1e-10  E_SBD - E_published -2.9e-12  match h1 4.2e-09 eri 8.0e-10  (rounded integrals)
+012  H     FCI norb  7  e1 +0.01200352 e2_CE -0.01580262 e2_PC -0.01585159  E_FCI -21.0852023662
+013  H     FCI norb  7  e1 +0.01197357 e2_CE -0.01551937 e2_PC -0.01557455  E_FCI -21.0298349541
+014  C SQD-pub norb 25  e1 +0.07504568 e2_CE -0.13044704 e2_PC -0.13227301  E_RDM - E_SBD +5.4e-09  E_SBD - E_published -4.3e-10  match h1 4.9e-08 eri 6.7e-09  (rounded integrals)
+015  O SQD-pub norb 18  e1 +0.07008298 e2_CE -0.14534582 e2_PC -0.14632158  E_RDM - E_SBD +1.7e-09  E_SBD - E_published -6.3e-11  match h1 1.3e-08 eri 1.4e-09  (rounded integrals)
+016  N SQD-pub norb 24  e1 +0.07125008 e2_CE -0.13652543 e2_PC -0.13702324  E_RDM - E_SBD +8.1e-09  E_SBD - E_published -3.0e-10  match h1 1.8e-08 eri 3.7e-09  (rounded integrals)
+017  H     FCI norb  9  e1 +0.01218812 e2_CE -0.01388763 e2_PC -0.01397627  E_FCI -25.9384222360
+018  C SQD-pub norb 30  e1 +0.05622424 e2_CE -0.10991886 e2_PC -0.11018851  E_RDM - E_SBD +3.8e-09  E_SBD - E_published -1.6e-10  match h1 3.0e-08 eri 2.7e-09  (rounded integrals)
+019  H     FCI norb  9  e1 +0.01398823 e2_CE -0.01900002 e2_PC -0.01904550  E_FCI -23.2247300539
+020  C SQD-pub norb 25  e1 +0.06177431 e2_CE -0.12327153 e2_PC -0.12353899  E_RDM - E_SBD +8.0e-10  E_SBD - E_published -6.6e-11  match h1 2.3e-08 eri 3.9e-09  (rounded integrals)
+021  H     FCI norb  8  e1 +0.01430642 e2_CE -0.01923970 e2_PC -0.01929265  E_FCI -17.8020626026
+022  H     FCI norb  8  e1 +0.01432895 e2_CE -0.01926381 e2_PC -0.01931731  E_FCI -17.8144049670
+023  C SQD-pub norb 28  e1 +0.06166009 e2_CE -0.12241995 e2_PC -0.12267951  E_RDM - E_SBD +1.5e-09  E_SBD - E_published -1.2e-10  match h1 2.1e-08 eri 4.1e-09  (rounded integrals)
+024  H     FCI norb  8  e1 +0.01438127 e2_CE -0.01909496 e2_PC -0.01914933  E_FCI -17.6396180910
+025  C SQD-pub norb 17  e1 +0.06006890 e2_CE -0.12125589 e2_PC -0.12150047  E_RDM - E_SBD +4.5e-11  E_SBD - E_published +1.6e-12  match h1 7.3e-09 eri 2.1e-09  (rounded integrals)
+026  H     FCI norb  8  e1 +0.01445786 e2_CE -0.01932053 e2_PC -0.01937670  E_FCI -17.8076591932
+027  H     FCI norb  8  e1 +0.01415537 e2_CE -0.01875367 e2_PC -0.01880714  E_FCI -17.8604337055
+028  H     FCI norb  8  e1 +0.01419928 e2_CE -0.01901342 e2_PC -0.01906688  E_FCI -17.8153637584
+029  C SQD-pub norb 17  e1 +0.05973574 e2_CE -0.12053937 e2_PC -0.12077941  E_RDM - E_SBD +9.1e-11  E_SBD - E_published +1.4e-14  match h1 3.4e-08 eri 9.6e-09  (rounded integrals)
+030  H     FCI norb  8  e1 +0.01414533 e2_CE -0.01880910 e2_PC -0.01886184  E_FCI -17.9466213044
+031  H     FCI norb  8  e1 +0.01429940 e2_CE -0.01907862 e2_PC -0.01913349  E_FCI -17.8773427095
+032  H     FCI norb  8  e1 +0.01424357 e2_CE -0.01934347 e2_PC -0.01939641  E_FCI -17.7887344025
+033  C SQD-pub norb 25  e1 +0.07549479 e2_CE -0.12970592 e2_PC -0.13147387  E_RDM - E_SBD +5.6e-09  E_SBD - E_published -4.9e-10  match h1 2.0e-08 eri 3.1e-09  (rounded integrals)
+034  O SQD-pub norb 20  e1 +0.06619239 e2_CE -0.13892222 e2_PC -0.13969746  E_RDM - E_SBD +3.6e-09  E_SBD - E_published -1.5e-10  match h1 4.7e-08 eri 5.2e-09  (rounded integrals)
+035  N SQD-pub norb 23  e1 +0.06953831 e2_CE -0.13394217 e2_PC -0.13438653  E_RDM - E_SBD +6.3e-09  E_SBD - E_published -2.2e-10  match h1 3.1e-07 eri 4.8e-08  (rounded integrals)
+036  H     FCI norb  8  e1 +0.01275287 e2_CE -0.01646446 e2_PC -0.01651646  E_FCI -25.7947728515
+037  C SQD-pub norb 30  e1 +0.05645463 e2_CE -0.11244440 e2_PC -0.11272688  E_RDM - E_SBD +3.5e-09  E_SBD - E_published -1.4e-10  match h1 4.1e-08 eri 7.2e-09  (rounded integrals)
+038  H     FCI norb  8  e1 +0.01399523 e2_CE -0.01863768 e2_PC -0.01868556  E_FCI -17.6248193112
+039  C SQD-pub norb 24  e1 +0.06169178 e2_CE -0.12169606 e2_PC -0.12195700  E_RDM - E_SBD +1.9e-09  E_SBD - E_published -6.1e-11  match h1 3.3e-08 eri 6.4e-09  (rounded integrals)
+040  H     FCI norb  8  e1 +0.01424391 e2_CE -0.01894917 e2_PC -0.01900154  E_FCI -17.8643811351
+041  H     FCI norb  8  e1 +0.01457341 e2_CE -0.01973761 e2_PC -0.01979251  E_FCI -17.8359028083
+042  C SQD-pub norb 33  e1 +0.06009216 e2_CE -0.11816940 e2_PC -0.11869053  E_RDM - E_SBD +6.1e-09  E_SBD - E_published -2.5e-10  match h1 7.2e-08 eri 1.1e-08  (rounded integrals)
+043  C SQD-pub norb 27  e1 +0.07752939 e2_CE -0.14860420 e2_PC -0.14957085  E_RDM - E_SBD +9.2e-09  E_SBD - E_published -2.4e-08  match h1 9.4e-09 eri 1.1e-09  (rounded integrals)
+044  H     FCI norb  8  e1 +0.01383589 e2_CE -0.01768869 e2_PC -0.01773586  E_FCI -17.3707159611
+045  C SQD-pub norb 28  e1 +0.07702661 e2_CE -0.14460995 e2_PC -0.14553776  E_RDM - E_SBD +1.0e-08  E_SBD - E_published -2.0e-07  match h1 5.1e-09 eri 1.1e-09  (rounded integrals)
+046  H     FCI norb  8  e1 +0.01400765 e2_CE -0.01777289 e2_PC -0.01782500  E_FCI -17.4955646270
+047  C SQD-pub norb 28  e1 +0.07106743 e2_CE -0.13075243 e2_PC -0.13173367  E_RDM - E_SBD +1.6e-08  E_SBD - E_published -5.2e-06  match h1 7.5e-09 eri 1.1e-09  (rounded integrals)
+048  O SQD-pub norb 15  e1 +0.04581475 e2_CE -0.10050766 e2_PC -0.10063463  E_RDM - E_SBD +1.0e-10  E_SBD - E_published -5.1e-12  match h1 6.0e-09 eri 1.1e-09  (rounded integrals)
+049  H     FCI norb  7  e1 +0.01612443 e2_CE -0.01858748 e2_PC -0.01867877  E_FCI -23.9885951088
+050  C SQD-pub norb 27  e1 +0.07551538 e2_CE -0.14258671 e2_PC -0.14344760  E_RDM - E_SBD +1.2e-08  E_SBD - E_published -1.5e-07  match h1 6.2e-09 eri 1.5e-09  (rounded integrals)
+051  H     FCI norb  8  e1 +0.01386563 e2_CE -0.01748328 e2_PC -0.01753258  E_FCI -17.5639491446
+052  C SQD-pub norb 25  e1 +0.07579541 e2_CE -0.14393142 e2_PC -0.14481518  E_RDM - E_SBD +1.2e-08  E_SBD - E_published -7.4e-09  match h1 8.8e-09 eri 2.0e-09  (rounded integrals)
+053  H     FCI norb  8  e1 +0.01392382 e2_CE -0.01777160 e2_PC -0.01781973  E_FCI -17.6137173078
+054  C SQD-pub norb 27  e1 +0.07283468 e2_CE -0.12622601 e2_PC -0.12767274  E_RDM - E_SBD +7.2e-09  E_SBD - E_published -8.0e-08  match h1 8.2e-08 eri 1.5e-08  (rounded integrals)
+055  O SQD-pub norb 19  e1 +0.06401724 e2_CE -0.13706834 e2_PC -0.13758867  E_RDM - E_SBD +2.7e-09  E_SBD - E_published -9.4e-11  match h1 5.7e-08 eri 1.3e-08  (rounded integrals)
+056  N SQD-pub norb 22  e1 +0.06524392 e2_CE -0.12989810 e2_PC -0.13031466  E_RDM - E_SBD +4.0e-09  E_SBD - E_published -1.2e-10  match h1 6.7e-08 eri 7.0e-09  (rounded integrals)
+057  H     FCI norb  8  e1 +0.01272319 e2_CE -0.01628631 e2_PC -0.01633715  E_FCI -25.6330425169
+058  C SQD-pub norb 30  e1 +0.05797491 e2_CE -0.11245024 e2_PC -0.11272613  E_RDM - E_SBD +4.6e-09  E_SBD - E_published -8.8e-11  match h1 3.1e-08 eri 4.2e-09  (rounded integrals)
+059  H     FCI norb  9  e1 +0.01454961 e2_CE -0.01961566 e2_PC -0.01966726  E_FCI -23.4962837248
+060  C SQD-pub norb 29  e1 +0.06032608 e2_CE -0.12046391 e2_PC -0.12071452  E_RDM - E_SBD +7.8e-10  E_SBD - E_published -6.1e-11  match h1 3.7e-08 eri 6.4e-09  (rounded integrals)
+061  H     FCI norb  8  e1 +0.01433819 e2_CE -0.01899015 e2_PC -0.01904454  E_FCI -17.5510409949
+062  C SQD-pub norb 17  e1 +0.05967307 e2_CE -0.12054064 e2_PC -0.12078199  E_RDM - E_SBD +3.8e-11  E_SBD - E_published +2.0e-12  match h1 2.7e-08 eri 4.2e-09  (rounded integrals)
+063  H     FCI norb  8  e1 +0.01416114 e2_CE -0.01884183 e2_PC -0.01889438  E_FCI -17.7015745505
+064  H     FCI norb  8  e1 +0.01413693 e2_CE -0.01874280 e2_PC -0.01879451  E_FCI -17.7819311816
+065  H     FCI norb  8  e1 +0.01447451 e2_CE -0.01944082 e2_PC -0.01949618  E_FCI -17.7317035108
+066  C SQD-pub norb 24  e1 +0.06212541 e2_CE -0.12373070 e2_PC -0.12400115  E_RDM - E_SBD +3.6e-10  E_SBD - E_published -1.3e-11  match h1 2.9e-08 eri 5.2e-09  (rounded integrals)
+067  H     FCI norb  8  e1 +0.01424088 e2_CE -0.01894144 e2_PC -0.01899414  E_FCI -17.5928263149
+068  H     FCI norb  8  e1 +0.01444983 e2_CE -0.01976329 e2_PC -0.01981664  E_FCI -17.5272685992
+069  C SQD-pub norb 17  e1 +0.06053484 e2_CE -0.12180756 e2_PC -0.12206192  E_RDM - E_SBD +4.1e-11  E_SBD - E_published -4.8e-12  match h1 7.1e-08 eri 1.9e-08  (rounded integrals)
+070  H     FCI norb  8  e1 +0.01466753 e2_CE -0.01963603 e2_PC -0.01969397  E_FCI -17.6536787082
+071  H     FCI norb  8  e1 +0.01409820 e2_CE -0.01854198 e2_PC -0.01859382  E_FCI -17.7321722967
+072  H     FCI norb  8  e1 +0.01427811 e2_CE -0.01900891 e2_PC -0.01906309  E_FCI -17.7011146483
+073  C SQD-pub norb 26  e1 +0.07349350 e2_CE -0.12044460 e2_PC -0.12171656  E_RDM - E_SBD +4.6e-09  E_SBD - E_published -3.4e-10  match h1 8.8e-08 eri 8.9e-09  (rounded integrals)
+074  O SQD-pub norb 19  e1 +0.05885468 e2_CE -0.13344182 e2_PC -0.13391449  E_RDM - E_SBD +2.7e-09  E_SBD - E_published -1.1e-10  match h1 3.6e-08 eri 5.0e-09  (rounded integrals)
+075  N SQD-pub norb 22  e1 +0.06132060 e2_CE -0.12587173 e2_PC -0.12621515  E_RDM - E_SBD +4.7e-09  E_SBD - E_published -1.5e-10  match h1 2.4e-08 eri 3.3e-09  (rounded integrals)
+076  H     FCI norb  8  e1 +0.01281959 e2_CE -0.01654084 e2_PC -0.01658864  E_FCI -25.4233422044
+077  C SQD-pub norb 30  e1 +0.06030428 e2_CE -0.11518502 e2_PC -0.11548130  E_RDM - E_SBD +3.4e-09  E_SBD - E_published -9.2e-11  match h1 9.5e-08 eri 1.0e-08  (rounded integrals)
+078  H     FCI norb  8  e1 +0.01416083 e2_CE -0.01897368 e2_PC -0.01902310  E_FCI -17.5609689646
+079  C SQD-pub norb 24  e1 +0.06306423 e2_CE -0.12573281 e2_PC -0.12601892  E_RDM - E_SBD +5.1e-10  E_SBD - E_published -2.8e-11  match h1 1.3e-07 eri 3.1e-08  (rounded integrals)
+080  H     FCI norb  8  e1 +0.01395139 e2_CE -0.01839040 e2_PC -0.01843948  E_FCI -17.4393219694
+081  H     FCI norb  8  e1 +0.01441265 e2_CE -0.01885064 e2_PC -0.01890399  E_FCI -17.6102959278
+082  C SQD-pub norb 23  e1 +0.06353948 e2_CE -0.12440495 e2_PC -0.12473161  E_RDM - E_SBD +1.6e-09  E_SBD - E_published -2.5e-11  match h1 2.0e-08 eri 3.9e-09  (rounded integrals)
+083  H     FCI norb  8  e1 +0.01409517 e2_CE -0.01864542 e2_PC -0.01869604  E_FCI -17.7583591961
+084  H     FCI norb  8  e1 +0.01428164 e2_CE -0.01926320 e2_PC -0.01931439  E_FCI -17.6890733412
+085  C SQD-pub norb 23  e1 +0.07084643 e2_CE -0.12507229 e2_PC -0.12684376  E_RDM - E_SBD +5.6e-09  E_SBD - E_published -2.4e-10  match h1 3.0e-08 eri 5.4e-09  (rounded integrals)
+086  O SQD-pub norb 18  e1 +0.06397800 e2_CE -0.13304619 e2_PC -0.13357184  E_RDM - E_SBD +1.6e-09  E_SBD - E_published -6.1e-11  match h1 3.9e-08 eri 2.9e-09  (rounded integrals)
+087  N SQD-pub norb 15  e1 +0.06532279 e2_CE -0.12549720 e2_PC -0.12581880  E_RDM - E_SBD +1.2e-10  E_SBD - E_published -5.4e-12  match h1 1.6e-08 eri 2.6e-09  (rounded integrals)
+088  H     FCI norb  7  e1 +0.01248243 e2_CE -0.01573974 e2_PC -0.01579656  E_FCI -21.1725721361
+089  H     FCI norb  7  e1 +0.01235494 e2_CE -0.01540873 e2_PC -0.01547019  E_FCI -21.1002247180
+090  C SQD-pub norb 26  e1 +0.08432945 e2_CE -0.13406017 e2_PC -0.13577024  E_RDM - E_SBD +6.5e-09  E_SBD - E_published -4.1e-08  match h1 3.5e-07 eri 4.3e-08  (rounded integrals)
+091  O SQD-pub norb 18  e1 +0.06262484 e2_CE -0.14422208 e2_PC -0.14513162  E_RDM - E_SBD +1.4e-09  E_SBD - E_published -5.5e-11  match h1 1.1e-07 eri 1.1e-08  (rounded integrals)
+092  N SQD-pub norb 23  e1 +0.06247366 e2_CE -0.12762384 e2_PC -0.12803283  E_RDM - E_SBD +4.6e-09  E_SBD - E_published -1.4e-10  match h1 6.8e-08 eri 1.2e-08  (rounded integrals)
+093  H     FCI norb  8  e1 +0.01273261 e2_CE -0.01614729 e2_PC -0.01619104  E_FCI -24.9633318403
+094  C SQD-pub norb 30  e1 +0.05991332 e2_CE -0.11364795 e2_PC -0.11393001  E_RDM - E_SBD +3.0e-09  E_SBD - E_published -2.2e-05  match h1 1.1e-07 eri 2.0e-08  (rounded integrals)
+095  H     FCI norb  9  e1 +0.01461192 e2_CE -0.01929829 e2_PC -0.01934794  E_FCI -23.0037870001
+096  C SQD-pub norb 24  e1 +0.06052634 e2_CE -0.11995693 e2_PC -0.12020126  E_RDM - E_SBD +2.8e-09  E_SBD - E_published -1.1e-10  match h1 9.3e-08 eri 1.5e-08  (rounded integrals)
+097  H     FCI norb  8  e1 +0.01413523 e2_CE -0.01946002 e2_PC -0.01951136  E_FCI -17.5504528409
+098  H     FCI norb  8  e1 +0.01443446 e2_CE -0.01966203 e2_PC -0.01971593  E_FCI -17.5579424878
+099  C SQD-pub norb 32  e1 +0.05556590 e2_CE -0.11206378 e2_PC -0.11248787  E_RDM - E_SBD +4.7e-10  E_SBD - E_published -2.0e-11  match h1 2.4e-07 eri 3.8e-08  (rounded integrals)
+100  C SQD-pub norb 26  e1 +0.07294285 e2_CE -0.14242157 e2_PC -0.14354612  E_RDM - E_SBD +6.3e-09  E_SBD - E_published -4.8e-09  match h1 1.8e-07 eri 2.1e-08  (rounded integrals)
+101  H     FCI norb  8  e1 +0.01420449 e2_CE -0.01793031 e2_PC -0.01797974  E_FCI -17.4808820769
+102  N SQD-pub norb 24  e1 +0.06535224 e2_CE -0.13878227 e2_PC -0.13901731  E_RDM - E_SBD +1.3e-08  E_SBD - E_published -4.9e-10  match h1 7.0e-08 eri 1.1e-08  (rounded integrals)
+103  H     FCI norb  9  e1 +0.01332195 e2_CE -0.01395016 e2_PC -0.01404535  E_FCI -25.2297215542
+104  C SQD-pub norb 33  e1 +0.06582164 e2_CE -0.12456446 e2_PC -0.12528458  E_RDM - E_SBD +2.5e-09  E_SBD - E_published -2.2e-03  match h1 2.5e-07 eri 2.4e-08
+105  C SQD-pub norb 26  e1 +0.07624690 e2_CE -0.14326552 e2_PC -0.14412370  E_RDM - E_SBD +1.4e-08  E_SBD - E_published -3.1e-07  match h1 5.7e-08 eri 9.4e-09  (rounded integrals)
+106  H     FCI norb  8  e1 +0.01382532 e2_CE -0.01742158 e2_PC -0.01747040  E_FCI -17.3477811582
+107  C SQD-pub norb 28  e1 +0.07230092 e2_CE -0.14052265 e2_PC -0.14130303  E_RDM - E_SBD +9.1e-09  E_SBD - E_published -6.0e-08  match h1 1.7e-06 eri 1.4e-07  (rounded integrals)
+108  H     FCI norb  8  e1 +0.01393156 e2_CE -0.01750559 e2_PC -0.01755454  E_FCI -17.1353399233
+109  C SQD-pub norb 26  e1 +0.07737651 e2_CE -0.14757338 e2_PC -0.14845107  E_RDM - E_SBD +1.4e-08  E_SBD - E_published -2.2e-07  match h1 6.6e-08 eri 1.6e-08  (rounded integrals)
+110  H     FCI norb  8  e1 +0.01383248 e2_CE -0.01737027 e2_PC -0.01741958  E_FCI -17.1197314261
+111  C SQD-pub norb 27  e1 +0.07543758 e2_CE -0.14519584 e2_PC -0.14610912  E_RDM - E_SBD +1.2e-08  E_SBD - E_published -1.8e-07  match h1 1.3e-07 eri 4.0e-08  (rounded integrals)
+112  H     FCI norb  8  e1 +0.01396796 e2_CE -0.01762276 e2_PC -0.01767232  E_FCI -17.0965710734
+113  C SQD-pub norb 33  e1 +0.05623160 e2_CE -0.11023173 e2_PC -0.11065407  E_RDM - E_SBD +3.8e-09  E_SBD - E_published -1.3e-10  match h1 6.1e-08 eri 8.8e-09  (rounded integrals)
+114  C SQD-pub norb 26  e1 +0.07868097 e2_CE -0.12806990 e2_PC -0.12966901  E_RDM - E_SBD +4.9e-09  E_SBD - E_published -3.9e-10  match h1 7.6e-08 eri 1.2e-08  (rounded integrals)
+115  O SQD-pub norb 20  e1 +0.06093801 e2_CE -0.13915315 e2_PC -0.13987240  E_RDM - E_SBD +3.4e-09  E_SBD - E_published -1.3e-10  match h1 3.3e-07 eri 9.3e-08  (rounded integrals)
+116  N SQD-pub norb 22  e1 +0.06276783 e2_CE -0.12985859 e2_PC -0.13030836  E_RDM - E_SBD +3.4e-09  E_SBD - E_published -1.1e-10  match h1 5.0e-08 eri 8.4e-09  (rounded integrals)
+117  H     FCI norb  9  e1 +0.01318259 e2_CE -0.01448294 e2_PC -0.01456046  E_FCI -25.3406976322
+118  C SQD-pub norb 30  e1 +0.05978379 e2_CE -0.11227490 e2_PC -0.11258478  E_RDM - E_SBD +4.3e-09  E_SBD - E_published -1.6e-10  match h1 8.7e-08 eri 1.3e-08  (rounded integrals)
+119  H     FCI norb  9  e1 +0.01453039 e2_CE -0.01934654 e2_PC -0.01939792  E_FCI -22.3273914078
+120  C SQD-pub norb 24  e1 +0.06233204 e2_CE -0.12441444 e2_PC -0.12468851  E_RDM - E_SBD +3.9e-10  E_SBD - E_published -1.5e-11  match h1 8.9e-08 eri 1.4e-08  (rounded integrals)
+121  H     FCI norb  8  e1 +0.01426866 e2_CE -0.01895239 e2_PC -0.01900515  E_FCI -17.1423070437
+122  H     FCI norb  8  e1 +0.01448265 e2_CE -0.01924599 e2_PC -0.01929972  E_FCI -17.2038638691
+123  C SQD-pub norb 28  e1 +0.06251663 e2_CE -0.12378573 e2_PC -0.12405544  E_RDM - E_SBD +7.3e-10  E_SBD - E_published -6.1e-11  match h1 1.2e-07 eri 2.5e-08  (rounded integrals)
+124  H     FCI norb  8  e1 +0.01428904 e2_CE -0.01895252 e2_PC -0.01900561  E_FCI -17.0861924674
+125  C SQD-pub norb 17  e1 +0.06091943 e2_CE -0.12286366 e2_PC -0.12312295  E_RDM - E_SBD +4.5e-11  E_SBD - E_published -1.3e-12  match h1 5.4e-07 eri 9.1e-08  (rounded integrals)
+126  H     FCI norb  8  e1 +0.01478674 e2_CE -0.01996778 e2_PC -0.02002666  E_FCI -17.4341261430
+127  H     FCI norb  8  e1 +0.01415866 e2_CE -0.01873230 e2_PC -0.01878568  E_FCI -17.4829149271
+128  H     FCI norb  8  e1 +0.01414881 e2_CE -0.01878606 e2_PC -0.01883989  E_FCI -17.4682959947
+129  C SQD-pub norb 18  e1 +0.06001180 e2_CE -0.12123522 e2_PC -0.12148210  E_RDM - E_SBD +3.0e-11  E_SBD - E_published -1.6e-12  match h1 1.0e-07 eri 2.2e-08  (rounded integrals)
+130  H     FCI norb  8  e1 +0.01445385 e2_CE -0.01931655 e2_PC -0.01937257  E_FCI -17.4723565799
+131  H     FCI norb  8  e1 +0.01421319 e2_CE -0.01884353 e2_PC -0.01889642  E_FCI -17.4788039008
+132  H     FCI norb  8  e1 +0.01423649 e2_CE -0.01923844 e2_PC -0.01928943  E_FCI -17.3151826881
+133  C SQD-pub norb 26  e1 +0.08316530 e2_CE -0.12987026 e2_PC -0.13157923  E_RDM - E_SBD +5.0e-09  E_SBD - E_published -4.7e-10  match h1 8.0e-08 eri 1.0e-08  (rounded integrals)
+134  O SQD-pub norb 17  e1 +0.05824214 e2_CE -0.13900523 e2_PC -0.13970615  E_RDM - E_SBD +7.1e-10  E_SBD - E_published -2.8e-11  match h1 3.9e-08 eri 4.3e-09  (rounded integrals)
+135  N SQD-pub norb 24  e1 +0.06490971 e2_CE -0.13495894 e2_PC -0.13535415  E_RDM - E_SBD +4.2e-09  E_SBD - E_published -1.1e-10  match h1 2.6e-08 eri 4.5e-09  (rounded integrals)
+136  H     FCI norb  9  e1 +0.01390628 e2_CE -0.01497413 e2_PC -0.01505177  E_FCI -24.7743077320
+137  C SQD-pub norb 29  e1 +0.06559888 e2_CE -0.12192542 e2_PC -0.12230151  E_RDM - E_SBD +6.1e-09  E_SBD - E_published -4.1e-08  match h1 3.9e-08 eri 7.8e-09  (rounded integrals)
+138  H     FCI norb  8  e1 +0.01419384 e2_CE -0.01851671 e2_PC -0.01856542  E_FCI -17.0077440098
+139  C SQD-pub norb 23  e1 +0.05982191 e2_CE -0.12017384 e2_PC -0.12041941  E_RDM - E_SBD +3.8e-10  E_SBD - E_published -2.4e-11  match h1 1.5e-07 eri 2.6e-08  (rounded integrals)
+140  H     FCI norb  8  e1 +0.01420080 e2_CE -0.01910597 e2_PC -0.01915909  E_FCI -17.2279998644
+141  H     FCI norb  8  e1 +0.01466538 e2_CE -0.01966821 e2_PC -0.01972288  E_FCI -17.2421135248
+142  C SQD-pub norb 23  e1 +0.06041674 e2_CE -0.12054014 e2_PC -0.12078587  E_RDM - E_SBD +9.8e-11  E_SBD - E_published -5.3e-12  match h1 4.1e-08 eri 1.3e-08  (rounded integrals)
+143  H     FCI norb  8  e1 +0.01431172 e2_CE -0.01908976 e2_PC -0.01914347  E_FCI -17.1336806725
+144  H     FCI norb  8  e1 +0.01442201 e2_CE -0.01893361 e2_PC -0.01898544  E_FCI -17.0881946841
+145  C SQD-pub norb 23  e1 +0.06210294 e2_CE -0.12346288 e2_PC -0.12373608  E_RDM - E_SBD +3.6e-10  E_SBD - E_published -1.7e-12  match h1 3.7e-08 eri 8.2e-09  (rounded integrals)
+146  H     FCI norb  8  e1 +0.01413640 e2_CE -0.01838260 e2_PC -0.01843335  E_FCI -17.0347996945
+147  H     FCI norb  8  e1 +0.01438906 e2_CE -0.01933239 e2_PC -0.01938866  E_FCI -17.0208507543
+148  C SQD-pub norb 21  e1 +0.06352860 e2_CE -0.12155645 e2_PC -0.12186984  E_RDM - E_SBD +3.2e-10  E_SBD - E_published -2.0e-11  match h1 5.7e-08 eri 1.0e-08  (rounded integrals)
+149  H     FCI norb  8  e1 +0.01449011 e2_CE -0.01945100 e2_PC -0.01950677  E_FCI -17.2512447005
+150  H     FCI norb  8  e1 +0.01427425 e2_CE -0.01882683 e2_PC -0.01887909  E_FCI -17.2194848601
+151  N     FCI norb 14  e1 +0.04777159 e2_CE -0.10891077 e2_PC -0.10912278  E_FCI -94.7860290267
+152  H     FCI norb  7  e1 +0.01534581 e2_CE -0.01755557 e2_PC -0.01762213  E_FCI -19.9464995350
+153  H     FCI norb  7  e1 +0.01502503 e2_CE -0.01723951 e2_PC -0.01730498  E_FCI -19.9153325027
+154  C SQD-pub norb 26  e1 +0.08357220 e2_CE -0.12647582 e2_PC -0.12790019  E_RDM - E_SBD +4.8e-09  E_SBD - E_published -3.8e-10  match h1 1.3e-07 eri 1.2e-08  (rounded integrals)
+155  O SQD-pub norb 17  e1 +0.05440866 e2_CE -0.13549213 e2_PC -0.13609331  E_RDM - E_SBD +6.4e-10  E_SBD - E_published -2.5e-11  match h1 2.4e-08 eri 4.5e-09  (rounded integrals)
+156  N SQD-pub norb 23  e1 +0.05959398 e2_CE -0.13128464 e2_PC -0.13168763  E_RDM - E_SBD +7.4e-09  E_SBD - E_published -2.3e-10  match h1 9.3e-08 eri 1.0e-08  (rounded integrals)
+157  H     FCI norb  9  e1 +0.01429433 e2_CE -0.01514879 e2_PC -0.01522795  E_FCI -24.2262404844
+158  C SQD-pub norb 28  e1 +0.06494777 e2_CE -0.12152889 e2_PC -0.12191450  E_RDM - E_SBD +6.8e-09  E_SBD - E_published -2.5e-08  match h1 1.9e-07 eri 2.9e-08  (rounded integrals)
+159  H     FCI norb  9  e1 +0.01479296 e2_CE -0.01861593 e2_PC -0.01866270  E_FCI -21.5854463316
+160  C SQD-pub norb 26  e1 +0.07127718 e2_CE -0.13061494 e2_PC -0.13104283  E_RDM - E_SBD +3.4e-09  E_SBD - E_published -2.6e-10  match h1 2.4e-07 eri 4.2e-08  (rounded integrals)
+161  H     FCI norb  9  e1 +0.01440668 e2_CE -0.01905346 e2_PC -0.01910954  E_FCI -20.7180232617
+162  H     FCI norb  8  e1 +0.01442790 e2_CE -0.01893696 e2_PC -0.01899369  E_FCI -15.7224932642
+163  C SQD-pub norb 21  e1 +0.11993869 e2_CE -0.13004956 e2_PC -0.13284221  E_RDM - E_SBD +7.9e-09  E_SBD - E_published -3.1e-10  match h1 9.7e-08 eri 8.4e-09  (rounded integrals)
+164  O SQD-pub norb 15  e1 +0.04321198 e2_CE -0.12656769 e2_PC -0.12764348  E_RDM - E_SBD +1.7e-10  E_SBD - E_published -1.3e-11  match h1 1.4e-08 eri 7.7e-09  (rounded integrals)
+165  O SQD-pub norb 15  e1 +0.04459796 e2_CE -0.13201654 e2_PC -0.13335715  E_RDM - E_SBD +1.8e-10  E_SBD - E_published -2.5e-12  match h1 1.2e-08 eri 6.4e-09  (rounded integrals)
+166  C SQD-pub norb 26  e1 +0.08801992 e2_CE -0.13320312 e2_PC -0.13494290  E_RDM - E_SBD +7.3e-09  E_SBD - E_published -5.9e-10  match h1 1.7e-07 eri 5.9e-08  (rounded integrals)
+167  O SQD-pub norb 16  e1 +0.05535419 e2_CE -0.13919004 e2_PC -0.13989487  E_RDM - E_SBD +3.9e-10  E_SBD - E_published -1.2e-11  match h1 3.9e-08 eri 8.3e-09  (rounded integrals)
+168  N SQD-pub norb 23  e1 +0.05962148 e2_CE -0.12864189 e2_PC -0.12905850  E_RDM - E_SBD +7.2e-09  E_SBD - E_published -2.5e-10  match h1 2.3e-07 eri 3.6e-08  (rounded integrals)
+169  H     FCI norb  8  e1 +0.01405546 e2_CE -0.01637116 e2_PC -0.01642176  E_FCI -24.1310901622
+170  C SQD-pub norb 24  e1 +0.06609792 e2_CE -0.12280427 e2_PC -0.12318449  E_RDM - E_SBD +4.9e-09  E_SBD - E_published -1.6e-10  match h1 2.5e-08 eri 4.8e-09  (rounded integrals)
+171  H     FCI norb  8  e1 +0.01447893 e2_CE -0.01917904 e2_PC -0.01923007  E_FCI -17.0622485009
+172  H     FCI norb  8  e1 +0.01428979 e2_CE -0.01854907 e2_PC -0.01859614  E_FCI -16.9911449946
+173  C SQD-pub norb 24  e1 +0.08595552 e2_CE -0.13561579 e2_PC -0.13758061  E_RDM - E_SBD +6.9e-09  E_SBD - E_published -2.9e-10  match h1 1.8e-07 eri 1.7e-08  (rounded integrals)
+174  O SQD-pub norb 17  e1 +0.05989251 e2_CE -0.14072732 e2_PC -0.14156364  E_RDM - E_SBD +7.1e-10  E_SBD - E_published -3.6e-11  match h1 3.1e-07 eri 4.9e-08  (rounded integrals)
+175  N SQD-pub norb 23  e1 +0.06350636 e2_CE -0.13056662 e2_PC -0.13096557  E_RDM - E_SBD +8.4e-09  E_SBD - E_published -2.8e-10  match h1 3.2e-07 eri 8.7e-08  (rounded integrals)
+176  H     FCI norb  9  e1 +0.01373386 e2_CE -0.01479042 e2_PC -0.01486913  E_FCI -24.6855495818
+177  C SQD-pub norb 24  e1 +0.06334506 e2_CE -0.11853956 e2_PC -0.11886440  E_RDM - E_SBD +4.9e-09  E_SBD - E_published -1.6e-10  match h1 2.0e-07 eri 3.9e-08  (rounded integrals)
+178  H     FCI norb  8  e1 +0.01469292 e2_CE -0.02005118 e2_PC -0.02010277  E_FCI -17.5537735207
+179  H     FCI norb  9  e1 +0.01419565 e2_CE -0.01914629 e2_PC -0.01919386  E_FCI -22.8987865386
+180  C SQD-pub norb 26  e1 +0.07484556 e2_CE -0.12481610 e2_PC -0.12644756  E_RDM - E_SBD +6.7e-09  E_SBD - E_published -5.2e-10  match h1 2.9e-07 eri 3.9e-08  (rounded integrals)
+181  O SQD-pub norb 19  e1 +0.06126051 e2_CE -0.13771885 e2_PC -0.13832798  E_RDM - E_SBD +2.3e-09  E_SBD - E_published -9.0e-11  match h1 2.8e-07 eri 5.1e-08  (rounded integrals)
+182  N SQD-pub norb 28  e1 +0.06484157 e2_CE -0.13420288 e2_PC -0.13469457  E_RDM - E_SBD +6.2e-09  E_SBD - E_published -4.7e-10  match h1 9.5e-08 eri 2.2e-08  (rounded integrals)
+183  C SQD-pub norb 25  e1 +0.06236648 e2_CE -0.11972954 e2_PC -0.12004979  E_RDM - E_SBD +2.9e-09  E_SBD - E_published -1.4e-10  match h1 1.8e-07 eri 2.9e-08  (rounded integrals)
+184  H     FCI norb  8  e1 +0.01426250 e2_CE -0.01902514 e2_PC -0.01907706  E_FCI -17.5351452884
+185  H     FCI norb  8  e1 +0.01408177 e2_CE -0.01901266 e2_PC -0.01906028  E_FCI -17.3718390689
+186  C SQD-pub norb 23  e1 +0.06068902 e2_CE -0.12083825 e2_PC -0.12109486  E_RDM - E_SBD +1.1e-09  E_SBD - E_published -3.1e-11  match h1 1.3e-07 eri 3.2e-08  (rounded integrals)
+187  H     FCI norb  8  e1 +0.01405462 e2_CE -0.01828054 e2_PC -0.01833031  E_FCI -17.5811704993
+188  H     FCI norb  8  e1 +0.01435634 e2_CE -0.01903311 e2_PC -0.01908683  E_FCI -17.5225304406
+189  C SQD-pub norb 24  e1 +0.06233934 e2_CE -0.12402630 e2_PC -0.12430106  E_RDM - E_SBD +7.8e-10  E_SBD - E_published -2.8e-11  match h1 4.8e-08 eri 1.3e-08  (rounded integrals)
+190  H     FCI norb  8  e1 +0.01446211 e2_CE -0.01897450 e2_PC -0.01902918  E_FCI -17.3126745532
+191  H     FCI norb  8  e1 +0.01445616 e2_CE -0.01889392 e2_PC -0.01894917  E_FCI -17.3465874148
+192  C SQD-pub norb 30  e1 +0.05917826 e2_CE -0.11223001 e2_PC -0.11253143  E_RDM - E_SBD +4.0e-09  E_SBD - E_published -7.9e-11  match h1 1.4e-07 eri 2.4e-08  (rounded integrals)
+193  H     FCI norb  9  e1 +0.01450025 e2_CE -0.01884458 e2_PC -0.01889709  E_FCI -23.8805288636
+194  C SQD-pub norb 25  e1 +0.07575376 e2_CE -0.11796426 e2_PC -0.11919623  E_RDM - E_SBD +6.7e-09  E_SBD - E_published -5.3e-10  match h1 3.6e-08 eri 5.2e-09  (rounded integrals)
+195  O SQD-pub norb 17  e1 +0.05294328 e2_CE -0.12783240 e2_PC -0.12822740  E_RDM - E_SBD +7.0e-10  E_SBD - E_published -3.7e-11  match h1 3.0e-08 eri 3.9e-09  (rounded integrals)
+196  N SQD-pub norb 24  e1 +0.06374811 e2_CE -0.13299492 e2_PC -0.13334959  E_RDM - E_SBD +8.8e-09  E_SBD - E_published -3.0e-10  match h1 4.8e-08 eri 6.3e-09  (rounded integrals)
+197  H     FCI norb  9  e1 +0.01402218 e2_CE -0.01483178 e2_PC -0.01491460  E_FCI -24.7594050522
+198  C SQD-pub norb 30  e1 +0.06229358 e2_CE -0.11808657 e2_PC -0.11838330  E_RDM - E_SBD +4.5e-09  E_SBD - E_published -4.5e-09  match h1 2.2e-07 eri 2.6e-08  (rounded integrals)
+199  H     FCI norb  8  e1 +0.01442671 e2_CE -0.01903918 e2_PC -0.01908968  E_FCI -17.1661119104
+200  C SQD-pub norb 21  e1 +0.06505957 e2_CE -0.11884038 e2_PC -0.11917271  E_RDM - E_SBD +6.3e-10  E_SBD - E_published -3.4e-11  match h1 1.5e-07 eri 3.5e-08  (rounded integrals)
+201  H     FCI norb  8  e1 +0.01424863 e2_CE -0.01921622 e2_PC -0.01926817  E_FCI -17.6352763943
+202  H     FCI norb  8  e1 +0.01423695 e2_CE -0.01914538 e2_PC -0.01919696  E_FCI -17.4726049584
+203  O     FCI norb 14  e1 +0.03702809 e2_CE -0.08932390 e2_PC -0.08950227  E_FCI -112.5941474947
+204  H     FCI norb  6  e1 +0.01799787 e2_CE -0.01921762 e2_PC -0.01931598  E_FCI -23.2111632029
+205  C SQD-pub norb 25  e1 +0.08190528 e2_CE -0.12796621 e2_PC -0.12953893  E_RDM - E_SBD +4.5e-09  E_SBD - E_published -3.4e-10  match h1 4.6e-08 eri 5.6e-09  (rounded integrals)
+206  O SQD-pub norb 17  e1 +0.05908577 e2_CE -0.13907071 e2_PC -0.13981359  E_RDM - E_SBD +6.8e-10  E_SBD - E_published -3.7e-11  match h1 5.3e-08 eri 5.8e-09  (rounded integrals)
+207  N SQD-pub norb 24  e1 +0.06363884 e2_CE -0.13314599 e2_PC -0.13362748  E_RDM - E_SBD +7.6e-09  E_SBD - E_published -2.5e-10  match h1 5.4e-08 eri 6.9e-09  (rounded integrals)
+208  H     FCI norb  8  e1 +0.01346112 e2_CE -0.01637377 e2_PC -0.01641754  E_FCI -24.3781965054
+209  C SQD-pub norb 29  e1 +0.06372228 e2_CE -0.11888109 e2_PC -0.11919829  E_RDM - E_SBD +6.2e-09  E_SBD - E_published -7.3e-08  match h1 4.0e-08 eri 1.1e-08  (rounded integrals)
+210  H     FCI norb  8  e1 +0.01458084 e2_CE -0.01936576 e2_PC -0.01941705  E_FCI -17.0918065745
+211  C SQD-pub norb 21  e1 +0.06680426 e2_CE -0.12133536 e2_PC -0.12169083  E_RDM - E_SBD +9.8e-10  E_SBD - E_published -2.7e-11  match h1 1.9e-07 eri 3.3e-08  (rounded integrals)
+212  H     FCI norb  8  e1 +0.01422414 e2_CE -0.01875965 e2_PC -0.01880798  E_FCI -17.2147543035
+213  H     FCI norb  8  e1 +0.01423108 e2_CE -0.01921192 e2_PC -0.01926077  E_FCI -16.9078948349
+214  O SQD-pub norb 16  e1 +0.03521544 e2_CE -0.08959727 e2_PC -0.08974726  E_RDM - E_SBD +1.7e-10  E_SBD - E_published -8.0e-13  match h1 8.3e-08 eri 1.7e-08  (rounded integrals)
+215  H     FCI norb  8  e1 +0.01648792 e2_CE -0.01668855 e2_PC -0.01677320  E_FCI -28.6477099936
+216  C SQD-pub norb 26  e1 +0.08292697 e2_CE -0.12766419 e2_PC -0.12937540  E_RDM - E_SBD +7.0e-09  E_SBD - E_published -5.2e-10  match h1 6.6e-08 eri 7.8e-09  (rounded integrals)
+217  O SQD-pub norb 18  e1 +0.05750782 e2_CE -0.13838136 e2_PC -0.13914404  E_RDM - E_SBD +1.3e-09  E_SBD - E_published -5.0e-11  match h1 1.5e-08 eri 3.3e-09  (rounded integrals)
+218  N SQD-pub norb 23  e1 +0.06227010 e2_CE -0.12990517 e2_PC -0.13026115  E_RDM - E_SBD +5.5e-09  E_SBD - E_published -1.8e-10  match h1 3.2e-08 eri 3.8e-09  (rounded integrals)
+219  H     FCI norb  8  e1 +0.01373782 e2_CE -0.01571778 e2_PC -0.01577932  E_FCI -25.0626445136
+220  C SQD-pub norb 24  e1 +0.06507505 e2_CE -0.12125000 e2_PC -0.12160232  E_RDM - E_SBD +5.4e-09  E_SBD - E_published -1.4e-10  match h1 4.8e-08 eri 7.8e-09  (rounded integrals)
+221  H     FCI norb  8  e1 +0.01465895 e2_CE -0.01947399 e2_PC -0.01952773  E_FCI -17.3830498879
+222  H     FCI norb  8  e1 +0.01419751 e2_CE -0.01864238 e2_PC -0.01869022  E_FCI -17.3456379045
+223  C SQD-pub norb 24  e1 +0.08079679 e2_CE -0.12636028 e2_PC -0.12780423  E_RDM - E_SBD +5.5e-09  E_SBD - E_published -2.1e-10  match h1 1.3e-08 eri 3.0e-09  (rounded integrals)
+224  O SQD-pub norb 17  e1 +0.05670041 e2_CE -0.13406483 e2_PC -0.13466053  E_RDM - E_SBD +7.5e-10  E_SBD - E_published -2.6e-11  match h1 2.1e-08 eri 3.7e-09  (rounded integrals)
+225  N SQD-pub norb 23  e1 +0.06286358 e2_CE -0.12953217 e2_PC -0.12993571  E_RDM - E_SBD +7.4e-09  E_SBD - E_published -2.5e-10  match h1 3.9e-08 eri 6.3e-09  (rounded integrals)
+226  H     FCI norb  8  e1 +0.01320737 e2_CE -0.01644185 e2_PC -0.01648493  E_FCI -25.1279099496
+227  C SQD-pub norb 30  e1 +0.06208457 e2_CE -0.11763353 e2_PC -0.11793798  E_RDM - E_SBD +6.6e-09  E_SBD - E_published -1.8e-07  match h1 6.4e-08 eri 9.8e-09  (rounded integrals)
+228  H     FCI norb  9  e1 +0.01437691 e2_CE -0.01892010 e2_PC -0.01896912  E_FCI -22.5157690906
+229  C SQD-pub norb 24  e1 +0.06187151 e2_CE -0.12332995 e2_PC -0.12360449  E_RDM - E_SBD +1.2e-09  E_SBD - E_published -5.5e-11  match h1 8.3e-08 eri 1.6e-08  (rounded integrals)
+230  H     FCI norb  8  e1 +0.01436197 e2_CE -0.01891051 e2_PC -0.01896230  E_FCI -17.4741703587
+231  H     FCI norb  9  e1 +0.01445504 e2_CE -0.01881925 e2_PC -0.01887031  E_FCI -22.2903055776
+232  C SQD-pub norb 23  e1 +0.06079819 e2_CE -0.12188634 e2_PC -0.12215110  E_RDM - E_SBD +1.3e-09  E_SBD - E_published -2.7e-11  match h1 7.0e-08 eri 1.4e-08  (rounded integrals)
+233  H     FCI norb  8  e1 +0.01417773 e2_CE -0.01886470 e2_PC -0.01891617  E_FCI -17.6303223479
+234  H     FCI norb  8  e1 +0.01427300 e2_CE -0.01895292 e2_PC -0.01900625  E_FCI -17.7576112581
+235  C SQD-pub norb 23  e1 +0.05870287 e2_CE -0.11819211 e2_PC -0.11854077  E_RDM - E_SBD +2.9e-09  E_SBD - E_published -9.0e-11  match h1 5.3e-08 eri 1.4e-08  (rounded integrals)
+236  H     FCI norb  8  e1 +0.01402424 e2_CE -0.01885427 e2_PC -0.01890198  E_FCI -18.2450306694
+237  H     FCI norb  8  e1 +0.01381328 e2_CE -0.01881917 e2_PC -0.01886396  E_FCI -18.1544961683
+238  N SQD-pub norb 23  e1 +0.07655360 e2_CE -0.14131941 e2_PC -0.14178275  E_RDM - E_SBD +1.4e-08  E_SBD - E_published -5.5e-10  match h1 2.4e-08 eri 4.2e-09  (rounded integrals)
+239  H     FCI norb  8  e1 +0.01333938 e2_CE -0.01465811 e2_PC -0.01473113  E_FCI -21.4269435224
+240  C SQD-pub norb 24  e1 +0.04127878 e2_CE -0.10638927 e2_PC -0.10788473  E_RDM - E_SBD +8.5e-09  E_SBD - E_published -3.8e-10  match h1 2.7e-08 eri 2.9e-09  (rounded integrals)
+241  N SQD-pub norb 17  e1 +0.06925168 e2_CE -0.12753975 e2_PC -0.12782860  E_RDM - E_SBD +6.6e-10  E_SBD - E_published -2.2e-11  match h1 1.5e-08 eri 4.9e-09  (rounded integrals)
+242  H     FCI norb  8  e1 +0.01231098 e2_CE -0.01397222 e2_PC -0.01405163  E_FCI -21.9134996872
+243  H     FCI norb  8  e1 +0.01269213 e2_CE -0.01427730 e2_PC -0.01435525  E_FCI -22.0946079051
+244  N SQD-pub norb 17  e1 +0.06825359 e2_CE -0.12543425 e2_PC -0.12570742  E_RDM - E_SBD +6.4e-10  E_SBD - E_published -1.8e-11  match h1 1.8e-08 eri 3.9e-09  (rounded integrals)
+245  H     FCI norb  8  e1 +0.01275741 e2_CE -0.01441484 e2_PC -0.01449084  E_FCI -22.1577687646
+246  H     FCI norb  8  e1 +0.01239283 e2_CE -0.01389867 e2_PC -0.01397766  E_FCI -22.1758985154
+247  C SQD-pub norb 27  e1 +0.07632666 e2_CE -0.12820253 e2_PC -0.12977176  E_RDM - E_SBD +5.3e-09  E_SBD - E_published -4.2e-10  match h1 2.1e-07 eri 2.2e-08  (rounded integrals)
+248  O SQD-pub norb 18  e1 +0.06237654 e2_CE -0.13827804 e2_PC -0.13893605  E_RDM - E_SBD +1.2e-09  E_SBD - E_published -5.5e-11  match h1 9.2e-08 eri 2.1e-08  (rounded integrals)
+249  N SQD-pub norb 28  e1 +0.06519002 e2_CE -0.13399917 e2_PC -0.13454005  E_RDM - E_SBD +1.0e-08  E_SBD - E_published -1.6e-07  match h1 1.3e-07 eri 2.4e-08  (rounded integrals)
+250  C SQD-pub norb 23  e1 +0.05962895 e2_CE -0.11526603 e2_PC -0.11555616  E_RDM - E_SBD +2.8e-09  E_SBD - E_published -8.3e-11  match h1 4.5e-08 eri 9.1e-09  (rounded integrals)
+251  H     FCI norb  8  e1 +0.01394118 e2_CE -0.01897056 e2_PC -0.01901972  E_FCI -17.8473484354
+252  H     FCI norb  9  e1 +0.01464012 e2_CE -0.01945352 e2_PC -0.01950808  E_FCI -24.5994272202
+253  C SQD-pub norb 24  e1 +0.05910370 e2_CE -0.11834963 e2_PC -0.11858704  E_RDM - E_SBD +4.1e-10  E_SBD - E_published -3.6e-12  match h1 6.8e-08 eri 1.7e-08  (rounded integrals)
+254  H     FCI norb  8  e1 +0.01439749 e2_CE -0.01923971 e2_PC -0.01929355  E_FCI -17.7325340291
+255  H     FCI norb  8  e1 +0.01423918 e2_CE -0.01876413 e2_PC -0.01881642  E_FCI -17.7686048669
+256  C SQD-pub norb 24  e1 +0.06024574 e2_CE -0.12028181 e2_PC -0.12053289  E_RDM - E_SBD +2.7e-10  E_SBD - E_published -2.9e-11  match h1 1.5e-07 eri 2.7e-08  (rounded integrals)
+257  H     FCI norb  8  e1 +0.01432492 e2_CE -0.01886602 e2_PC -0.01891828  E_FCI -17.6541772773
+258  H     FCI norb  8  e1 +0.01419868 e2_CE -0.01870009 e2_PC -0.01875219  E_FCI -17.6548252388
+259  C SQD-pub norb 30  e1 +0.06410183 e2_CE -0.12032392 e2_PC -0.12066115  E_RDM - E_SBD +1.1e-08  E_SBD - E_published -5.0e-06  match h1 6.4e-08 eri 1.3e-08  (rounded integrals)
+260  H     FCI norb  9  e1 +0.01457729 e2_CE -0.01945743 e2_PC -0.01950859  E_FCI -22.8574449225
+261  C SQD-pub norb 25  e1 +0.07948844 e2_CE -0.12888651 e2_PC -0.13044134  E_RDM - E_SBD +6.1e-09  E_SBD - E_published -4.8e-10  match h1 9.4e-08 eri 1.6e-08  (rounded integrals)
+262  O SQD-pub norb 18  e1 +0.06069029 e2_CE -0.13611024 e2_PC -0.13676180  E_RDM - E_SBD +1.4e-09  E_SBD - E_published -6.7e-11  match h1 3.5e-08 eri 5.6e-09  (rounded integrals)
+263  N SQD-pub norb 28  e1 +0.06060512 e2_CE -0.12795844 e2_PC -0.12843003  E_RDM - E_SBD +6.0e-09  E_SBD - E_published -4.0e-10  match h1 1.1e-07 eri 1.9e-08  (rounded integrals)
+264  C SQD-pub norb 23  e1 +0.06220158 e2_CE -0.11964754 e2_PC -0.11996407  E_RDM - E_SBD +2.7e-09  E_SBD - E_published -1.2e-10  match h1 1.5e-07 eri 2.6e-08  (rounded integrals)
+265  H     FCI norb  9  e1 +0.01446961 e2_CE -0.01873314 e2_PC -0.01878410  E_FCI -24.3654416002
+266  H     FCI norb  8  e1 +0.01411833 e2_CE -0.01903561 e2_PC -0.01908537  E_FCI -17.5291241856
+267  C SQD-pub norb 24  e1 +0.06157652 e2_CE -0.12249504 e2_PC -0.12276180  E_RDM - E_SBD +1.2e-09  E_SBD - E_published -3.4e-11  match h1 9.5e-07 eri 1.2e-07  (rounded integrals)
+268  H     FCI norb  8  e1 +0.01453728 e2_CE -0.01906642 e2_PC -0.01912191  E_FCI -17.4677400175
+269  H     FCI norb  8  e1 +0.01406738 e2_CE -0.01848532 e2_PC -0.01853502  E_FCI -17.2905826912
+270  C SQD-pub norb 24  e1 +0.06159498 e2_CE -0.12233202 e2_PC -0.12259714  E_RDM - E_SBD +6.7e-10  E_SBD - E_published -1.4e-11  match h1 1.2e-07 eri 2.6e-08  (rounded integrals)
+271  H     FCI norb  8  e1 +0.01416338 e2_CE -0.01847269 e2_PC -0.01852373  E_FCI -17.4809842774
+272  H     FCI norb  8  e1 +0.01449158 e2_CE -0.01918070 e2_PC -0.01923544  E_FCI -17.4721008725
+273  C SQD-pub norb 30  e1 +0.05649099 e2_CE -0.10736767 e2_PC -0.10762866  E_RDM - E_SBD +2.6e-09  E_SBD - E_published -7.8e-11  match h1 9.0e-08 eri 1.7e-08  (rounded integrals)
+274  H     FCI norb  9  e1 +0.01457001 e2_CE -0.01943944 e2_PC -0.01949166  E_FCI -22.7043813356
+275  C SQD-pub norb 26  e1 +0.08201857 e2_CE -0.12997425 e2_PC -0.13160587  E_RDM - E_SBD +7.0e-09  E_SBD - E_published -5.4e-10  match h1 3.6e-07 eri 4.6e-08  (rounded integrals)
+276  O SQD-pub norb 17  e1 +0.06121176 e2_CE -0.14152037 e2_PC -0.14226452  E_RDM - E_SBD +7.4e-10  E_SBD - E_published -3.1e-11  match h1 5.8e-08 eri 7.3e-09  (rounded integrals)
+277  N SQD-pub norb 28  e1 +0.06043086 e2_CE -0.12751110 e2_PC -0.12789165  E_RDM - E_SBD +1.4e-08  E_SBD - E_published -3.3e-07  match h1 1.9e-07 eri 2.3e-08  (rounded integrals)
+278  C SQD-pub norb 24  e1 +0.06422229 e2_CE -0.12275884 e2_PC -0.12309449  E_RDM - E_SBD +3.0e-09  E_SBD - E_published -9.4e-11  match h1 1.8e-07 eri 3.2e-08  (rounded integrals)
+279  H     FCI norb  8  e1 +0.01431673 e2_CE -0.01919085 e2_PC -0.01924446  E_FCI -17.5366818846
+280  H     FCI norb  9  e1 +0.01408806 e2_CE -0.01869370 e2_PC -0.01874179  E_FCI -23.0537380102
+281  C SQD-pub norb 23  e1 +0.06383885 e2_CE -0.12668023 e2_PC -0.12698195  E_RDM - E_SBD +1.6e-09  E_SBD - E_published -1.5e-11  match h1 1.2e-07 eri 2.5e-08  (rounded integrals)
+282  H     FCI norb  8  e1 +0.01420857 e2_CE -0.01839288 e2_PC -0.01844516  E_FCI -17.4754601679
+283  H     FCI norb  8  e1 +0.01412580 e2_CE -0.01840857 e2_PC -0.01846005  E_FCI -17.4070794221
+284  C SQD-pub norb 24  e1 +0.06153664 e2_CE -0.12197436 e2_PC -0.12223712  E_RDM - E_SBD +8.1e-10  E_SBD - E_published -4.0e-11  match h1 1.2e-07 eri 2.7e-08  (rounded integrals)
+285  H     FCI norb  8  e1 +0.01409771 e2_CE -0.01847985 e2_PC -0.01853137  E_FCI -17.6772933332
+286  H     FCI norb  8  e1 +0.01452524 e2_CE -0.01938350 e2_PC -0.01944042  E_FCI -17.6789332216
+287  C SQD-pub norb 29  e1 +0.06239602 e2_CE -0.11539105 e2_PC -0.11568414  E_RDM - E_SBD +5.5e-09  E_SBD - E_published -1.2e-10  match h1 6.1e-08 eri 1.7e-08  (rounded integrals)
+288  H     FCI norb  9  e1 +0.01475071 e2_CE -0.01979281 e2_PC -0.01984973  E_FCI -23.6745864947
+289  C SQD-pub norb 25  e1 +0.08318445 e2_CE -0.12690579 e2_PC -0.12847423  E_RDM - E_SBD +7.2e-09  E_SBD - E_published -5.6e-10  match h1 8.8e-08 eri 7.3e-09  (rounded integrals)
+290  O SQD-pub norb 17  e1 +0.05793018 e2_CE -0.13962835 e2_PC -0.14039868  E_RDM - E_SBD +8.6e-10  E_SBD - E_published -2.2e-11  match h1 3.0e-07 eri 3.0e-08  (rounded integrals)
+291  N SQD-pub norb 22  e1 +0.06324753 e2_CE -0.13301124 e2_PC -0.13350676  E_RDM - E_SBD +5.3e-09  E_SBD - E_published -1.9e-10  match h1 2.9e-08 eri 7.2e-09  (rounded integrals)
+292  H     FCI norb  8  e1 +0.01414220 e2_CE -0.01713817 e2_PC -0.01719196  E_FCI -25.4576360602
+293  C SQD-pub norb 31  e1 +0.05448229 e2_CE -0.10190108 e2_PC -0.10212916  E_RDM - E_SBD +1.2e-09  E_SBD - E_published -5.3e-11  match h1 1.2e-07 eri 1.5e-08  (rounded integrals)
+294  H     FCI norb  9  e1 +0.01463557 e2_CE -0.01931289 e2_PC -0.01936629  E_FCI -22.3278747824
+295  C SQD-pub norb 21  e1 +0.06788484 e2_CE -0.12345103 e2_PC -0.12383125  E_RDM - E_SBD +3.1e-10  E_SBD - E_published -1.1e-12  match h1 1.1e-07 eri 1.4e-08  (rounded integrals)
+296  H     FCI norb  8  e1 +0.01397530 e2_CE -0.01869931 e2_PC -0.01875135  E_FCI -17.0385804677
+297  H     FCI norb  9  e1 +0.01509948 e2_CE -0.01900838 e2_PC -0.01906302  E_FCI -24.5066350966
+298  O     FCI norb 14  e1 +0.03771468 e2_CE -0.09182985 e2_PC -0.09202312  E_FCI -120.1187517857
+299  H     FCI norb  8  e1 +0.01857776 e2_CE -0.01918422 e2_PC -0.01928453  E_FCI -28.5250413212
+300  C SQD-pub norb 22  e1 +0.11110263 e2_CE -0.12266427 e2_PC -0.12500631  E_RDM - E_SBD +5.8e-09  E_SBD - E_published -2.3e-10  match h1 1.2e-07 eri 1.1e-08  (rounded integrals)
+301  O SQD-pub norb 16  e1 +0.04547260 e2_CE -0.13096919 e2_PC -0.13215148  E_RDM - E_SBD +6.3e-10  E_SBD - E_published -2.5e-11  match h1 1.1e-08 eri 2.2e-09  (rounded integrals)
+302  O SQD-pub norb 15  e1 +0.04403965 e2_CE -0.12260598 e2_PC -0.12349913  E_RDM - E_SBD +2.0e-10  E_SBD - E_published -1.5e-11  match h1 9.3e-08 eri 7.8e-09  (rounded integrals)
+fragments 303 (SQD 151, FCI 152); checks failed for none
+E_CE from contributions = -7354.1185751801
+E_PC from contributions = -7354.2258159335   published = -7354.2255853900   difference -2.3e-04
+E_DP from contributions = -7337.8202174971   published = -7337.6450191300   difference -1.8e-01
+-> <work>
