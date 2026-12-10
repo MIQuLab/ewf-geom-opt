@@ -170,7 +170,15 @@ sqd:
   carryover_threshold: 1.0e-4  # |c| above which a determinant survives to the next iteration
   symmetrize_spin: true    # symmetrise alpha/beta when n_alpha == n_beta
   add_hf_string: true      # always include the Hartree-Fock determinant in each batch
-  ext_sqd_dprime_cutoff: 1.0e-5  # |c| cutoff for the ext-SQD PyCI determinant set
+  # The ext-SQD finalisation: select the dominant configurations of the
+  # loop's best batch, expand them by PyCI single excitations, and solve
+  # that augmented subspace once.  true is the published route and what
+  # this example reproduces.  false = plain SQD, which solves the loop's
+  # own subspace instead -- and with a CI-coefficient assembly route it
+  # needs no final SBD job at all, so it is the cheap way to measure what
+  # the augmentation is worth on a given system.
+  ext_sqd: true
+  ext_sqd_dprime_cutoff: 1.0e-5  # |c| cutoff for the ext-SQD PyCI determinant set (ignored when ext_sqd: false)
   # Disk-storage optimisation for the per-iteration SBD scratch.  Each
   # iteration always writes a durable iter_<NNN>/iteration_summary.json
   # (per-batch energies, lowest-energy batch, its occupancies) that

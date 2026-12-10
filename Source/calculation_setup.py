@@ -698,7 +698,15 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  carryover_threshold: 1.0e-4  # |c| above which a determinant survives to the next iteration")
         a("  symmetrize_spin: true    # symmetrise alpha/beta when n_alpha == n_beta")
         a("  add_hf_string: true      # always include the Hartree-Fock determinant in each batch")
-        a("  ext_sqd_dprime_cutoff: 1.0e-5  # |c| cutoff for the ext-SQD PyCI determinant set")
+        a("  # The ext-SQD finalisation: select the dominant configurations of")
+        a("  # the loop's best batch, expand them by PyCI single excitations,")
+        a("  # and solve that augmented subspace once.  true = the published")
+        a("  # route.  false = plain SQD, which solves the loop's own best")
+        a("  # subspace instead: it needs no PyCI, and with an assembly route")
+        a("  # that reads only CI coefficients it needs no final SBD job at")
+        a("  # all.  Turn it off to measure what the augmentation is worth.")
+        a("  ext_sqd: true")
+        a("  ext_sqd_dprime_cutoff: 1.0e-5  # |c| cutoff for the ext-SQD PyCI determinant set (ignored when ext_sqd: false)")
         # Per-batch detail.  Defaulted ON by the driver for run_mode: fcidump
         # (one Hamiltonian, examined closely) and OFF for the fragmented modes,
         # where n_fragments * iterations * n_batches blocks would bury the log.

@@ -37,6 +37,12 @@ try:
 except ImportError:
     HAVE_UPSTREAM = False
 
+try:
+    import pyci  # noqa: F401
+    _HAVE_PYCI = True
+except Exception:  # pragma: no cover
+    _HAVE_PYCI = False
+
 
 @unittest.skipIf(sqd_solver is None, "ewf_geom_opt.sqd_solver not importable")
 class TestEngineSettings(unittest.TestCase):
@@ -1771,6 +1777,25 @@ class TestCompletedLoopRecordsThenPrunes(unittest.TestCase):
         self.assertEqual(rec["history"], out["history"])
         self.assertEqual(rec["n_iterations"], len(out["history"]))
 
+    def test_best_carries_what_the_no_final_job_path_returns(self):
+        # `sqd.ext_sqd: false` with a CI-coefficient assembly route submits no
+        # final SBD job at all -- `solve_with_sqd` returns straight from the
+        # loop's `best`.  That only works if `best` is shape-compatible with
+        # what `_run_ext_sqd` would have returned, so pin the keys that path
+        # reads on REAL loop output rather than on a hand-built dict.
+        out = self._run(self._cfg("none"))
+        best = out["best"]
+        for key in ("energy", "sci_coeff_flat",
+                    "ci_strs_a_unique", "ci_strs_b_unique"):
+            self.assertIn(key, best,
+                          "solve_with_sqd reads best[%r] when ext_sqd is off"
+                          % key)
+        # And the reshape that path performs must be valid.
+        n_a = best["ci_strs_a_unique"].size
+        n_b = best["ci_strs_b_unique"].size
+        self.assertEqual(np.asarray(best["sci_coeff_flat"]).size, n_a * n_b)
+        best["sci_coeff_flat"].reshape(n_a, n_b)
+
     def test_a_fresh_rerun_replaces_rather_than_reuses(self):
         self._run(self._cfg("none"))
         n = len(self.calls)
@@ -1799,6 +1824,203 @@ class TestCompletedLoopRecordsThenPrunes(unittest.TestCase):
         # And the restart must now go back to the loop, not to the record.
         with self.assertRaises(RuntimeError):
             self._run(self._cfg("none"), restart=True)
+
+
+@unittest.skipIf(sqd_solver is None, "solver missing")
+class TestExtSqdKnob(unittest.TestCase):
+    """`sqd.ext_sqd`: the published augmented route, or plain SQD."""
+
+    def test_it_defaults_to_the_published_route(self):
+        self.assertIs(sqd_solver.resolve_ext_sqd({}), True)
+        self.assertIs(sqd_solver.resolve_ext_sqd(None), True)
+
+    def test_booleans_pass_through(self):
+        self.assertIs(sqd_solver.resolve_ext_sqd({"ext_sqd": True}), True)
+        self.assertIs(sqd_solver.resolve_ext_sqd({"ext_sqd": False}), False)
+
+    def test_yaml_style_strings_are_accepted(self):
+        for raw in ("false", "False", " no ", "off", "0"):
+            self.assertIs(sqd_solver.resolve_ext_sqd({"ext_sqd": raw}), False,
+                          repr(raw))
+        for raw in ("true", "TRUE", "yes", "on", "1"):
+            self.assertIs(sqd_solver.resolve_ext_sqd({"ext_sqd": raw}), True,
+                          repr(raw))
+
+    def test_a_bad_value_raises_rather_than_defaulting(self):
+        # Deliberately NOT the `prune_scratch` policy of degrading to the
+        # safe level: quietly running the augmented route for someone who
+        # asked for plain SQD would publish ext-SQD numbers under a plain-SQD
+        # label.  Same reasoning as `batching: trim` + `engine: legacy`.
+        for bad in ("maybe", "", "none", 2, [], "truthy"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                sqd_solver.resolve_ext_sqd({"ext_sqd": bad})
+
+    def test_the_error_names_both_options(self):
+        with self.assertRaises(ValueError) as ctx:
+            sqd_solver.resolve_ext_sqd({"ext_sqd": "maybe"})
+        msg = str(ctx.exception)
+        self.assertIn("true", msg)
+        self.assertIn("false", msg)
+
+    def test_the_final_job_truth_table(self):
+        # Exactly one of the four combinations skips the final SBD job.
+        # Inverted, this either wastes the most expensive job in the workflow
+        # or hands `dm1 = dm2 = None` to a route that needs RDMs.
+        f = sqd_solver.needs_final_sbd_job
+        self.assertIs(f(True, True), True)    # ext-SQD + RDM routes
+        self.assertIs(f(True, False), True)   # ext-SQD + CI routes
+        self.assertIs(f(False, True), True)   # plain SQD, RDMs still needed
+        self.assertIs(f(False, False), False)  # plain SQD, CI routes only
+
+    def test_the_skip_is_only_ever_the_plain_ci_combination(self):
+        # Stated the other way round, so a mutation that widens the skip is
+        # caught even if it happens to keep the table above consistent.
+        f = sqd_solver.needs_final_sbd_job
+        skipped = [(e, r) for e in (True, False) for r in (True, False)
+                   if not f(e, r)]
+        self.assertEqual(skipped, [(False, False)])
+
+
+@unittest.skipIf(sqd_solver is None or np is None, "solver / numpy missing")
+class TestPlainSqdFinalJob(unittest.TestCase):
+    """`_run_ext_sqd(augment=False)` -- the final job without the expansion."""
+
+    NORB, NELEC = 4, (2, 2)
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        # The best-batch artefacts the loop leaves at the workdir root.  The
+        # address files are NON-unique -- one entry per determinant pair --
+        # which is why the plain route has to unique them per spin.
+        self.addr_a = np.array([3, 3, 5, 5], dtype=np.int64)
+        self.addr_b = np.array([3, 5, 3, 5], dtype=np.int64)
+        np.savetxt(os.path.join(
+            self.tmp, "address_alpha_for_lowest_energy_batch.txt"), self.addr_a)
+        np.savetxt(os.path.join(
+            self.tmp, "address_beta_for_lowest_energy_batch.txt"), self.addr_b)
+        np.savetxt(os.path.join(
+            self.tmp, "sci_vector_for_lowest_energy_batch.txt"),
+            np.array([0.9, 0.2, 0.2, 0.1]))
+
+        self.jobs = []
+
+        def stub_submit(cfg, workdir, strsa, strsb, norb, with_rdm,
+                        verbose=None, job_label="batch"):
+            os.makedirs(workdir, exist_ok=True)
+            self.jobs.append({"workdir": workdir, "strsa": np.asarray(strsa),
+                              "strsb": np.asarray(strsb),
+                              "label": job_label, "with_rdm": with_rdm})
+
+        def stub_parse(workdir, norb, nelec, with_rdm):
+            out = {
+                "energy": -2.5,
+                "sci_coeff_flat": np.array([0.9, 0.1, 0.1, 0.05]),
+                "ci_strs_a_unique": np.array([3, 5], dtype=np.int64),
+                "ci_strs_b_unique": np.array([3, 5], dtype=np.int64),
+                "ci_strs_a_nonunique": self.addr_a,
+                "ci_strs_b_nonunique": self.addr_b,
+                "occupancies": (np.zeros(norb), np.zeros(norb)),
+            }
+            if with_rdm:
+                out["rdm1"] = np.zeros((norb, norb))
+                out["rdm2"] = np.zeros((norb,) * 4)
+            return out
+
+        for name, repl in (("_submit_one_sbd_job", stub_submit),
+                           ("_parse_sbd_batch_outputs", stub_parse)):
+            original = getattr(sqd_solver, name)
+            setattr(sqd_solver, name, repl)
+            self.addCleanup(setattr, sqd_solver, name, original)
+
+    def _run(self, augment, restart=False, with_rdm=True):
+        return sqd_solver._run_ext_sqd(
+            {"ext_sqd_dprime_cutoff": 1.0e-5}, self.tmp, self.NORB,
+            self.NELEC, restart=restart, with_rdm=with_rdm, augment=augment)
+
+    def test_it_solves_the_loops_own_subspace(self):
+        self._run(augment=False)
+        self.assertEqual(len(self.jobs), 1)
+        np.testing.assert_array_equal(self.jobs[0]["strsa"], [3, 5])
+        np.testing.assert_array_equal(self.jobs[0]["strsb"], [3, 5])
+
+    def test_it_needs_no_pyci(self):
+        # pyci is absent in this environment, so a plain run completing at all
+        # is the assertion.  Where pyci IS installed this still holds: the
+        # import sits inside the `augment` branch.
+        self._run(augment=False)
+        self.assertEqual(len(self.jobs), 1)
+
+    def test_the_augmented_route_still_demands_pyci(self):
+        if _HAVE_PYCI:
+            self.skipTest("pyci installed; the ImportError path cannot fire")
+        with self.assertRaises(ImportError) as ctx:
+            self._run(augment=True)
+        self.assertIn("ext_sqd: false", str(ctx.exception),
+                      "the error should point at the knob that avoids PyCI")
+
+    def test_the_two_routes_use_different_directories(self):
+        self._run(augment=False)
+        self.assertEqual(os.path.basename(self.jobs[0]["workdir"]),
+                         "plain_sqd_final")
+
+    def test_a_completed_augmented_job_is_not_reused_for_plain_sqd(self):
+        # The load-bearing property.  The restart check looks only at the
+        # status and output files in its directory, so if the two routes
+        # shared one, a restart with `ext_sqd` flipped would hand back a
+        # result for a subspace it was never asked to solve -- silently, and
+        # with a different energy.
+        ext_dir = os.path.join(self.tmp, "ext_sqd_iter")
+        os.makedirs(ext_dir)
+        with open(os.path.join(ext_dir, "sbd_job.status"), "w") as fh:
+            fh.write("DONE\n")
+        for fn in ("matrixformwf.txt", "1pRDM.txt", "2pRDM.txt"):
+            with open(os.path.join(ext_dir, fn), "w") as fh:
+                fh.write("x")
+
+        self._run(augment=False, restart=True)
+        self.assertEqual(len(self.jobs), 1,
+                         "plain SQD reused the completed ext-SQD job instead "
+                         "of solving its own subspace")
+        self.assertEqual(os.path.basename(self.jobs[0]["workdir"]),
+                         "plain_sqd_final")
+
+    def test_its_own_completed_job_IS_reused_on_restart(self):
+        plain_dir = os.path.join(self.tmp, "plain_sqd_final")
+        os.makedirs(plain_dir)
+        with open(os.path.join(plain_dir, "sbd_job.status"), "w") as fh:
+            fh.write("DONE\n")
+        for fn in ("matrixformwf.txt", "1pRDM.txt", "2pRDM.txt"):
+            with open(os.path.join(plain_dir, fn), "w") as fh:
+                fh.write("x")
+
+        out = self._run(augment=False, restart=True)
+        self.assertEqual(self.jobs, [], "the finished job was re-solved")
+        self.assertAlmostEqual(out["energy"], -2.5, 12)
+
+    def test_the_job_label_distinguishes_the_routes(self):
+        self._run(augment=False)
+        self.assertEqual(self.jobs[0]["label"], "plainsqd")
+
+    def test_the_root_artefacts_are_prefixed_by_route(self):
+        # An archived run folder should say which route produced it from the
+        # filenames alone.
+        self._run(augment=False)
+        for stem in ("address_alpha_for_lowest_energy_batch.txt",
+                     "address_beta_for_lowest_energy_batch.txt",
+                     "sci_vector_for_lowest_energy_batch.txt"):
+            self.assertTrue(
+                os.path.exists(os.path.join(self.tmp, "plainSQD_" + stem)),
+                stem)
+            self.assertFalse(
+                os.path.exists(os.path.join(self.tmp, "extSQD_" + stem)),
+                "plain SQD must not write the extSQD_ artefacts")
+
+    def test_rdms_come_back_when_asked_for(self):
+        out = self._run(augment=False, with_rdm=True)
+        self.assertIn("rdm1", out)
+        self.assertIn("rdm2", out)
+        self.assertTrue(self.jobs[0]["with_rdm"])
 
 
 @unittest.skipIf(sqd_solver is None, "solver missing")

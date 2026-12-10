@@ -2437,24 +2437,83 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
 # Keeping it here is also what makes `batching` and ext-SQD orthogonal, so
 # SQD+ext-SQD and TrimSQD+ext-SQD are both just a config choice.
 # ---------------------------------------------------------------------------
+def resolve_ext_sqd(sqd_cfg) -> bool:
+    """Validated ``sqd.ext_sqd``: run the ext-SQD post-step, or plain SQD.
+
+    Defaults to ``True``, which is the published route.  An unrecognised value
+    **raises** rather than falling back, on the same reasoning as
+    ``batching: trim`` with ``engine: legacy``: quietly running the augmented
+    route for someone who asked for plain SQD would label ext-SQD numbers as
+    plain SQD, which is worse than stopping.
+    """
+    raw = (sqd_cfg or {}).get("ext_sqd", True)
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in ("true", "yes", "on", "1"):
+        return True
+    if text in ("false", "no", "off", "0"):
+        return False
+    raise ValueError(
+        "sqd.ext_sqd must be a boolean, got %r.  Use `true` (the published "
+        "route: dominant-configuration selection + PyCI single excitations + "
+        "a final SBD job) or `false` (plain SQD: the configuration-recovery "
+        "loop's own best subspace, with no augmentation)." % (raw,))
+
+
+def needs_final_sbd_job(ext_sqd: bool, need_rdm: bool) -> bool:
+    """Whether the workflow must run a final SBD job after the loop.
+
+    Three of the four combinations do.  The exception is plain SQD for an
+    assembly route that reads only CI coefficients: the loop's best batch
+    already holds the energy, the amplitudes and both determinant lists for
+    precisely that subspace, so a job would re-solve a problem whose answer is
+    in hand.  With ext-SQD on, the subspace is a *different* (augmented) one,
+    so the job is unavoidable however the RDMs are assembled.
+
+    A named predicate rather than an inline condition so the truth table is
+    unit-tested; getting it inverted would either waste an expensive SBD job
+    or return RDMs of ``None`` to a route that needs them.
+    """
+    return bool(ext_sqd) or bool(need_rdm)
+
+
 def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
                  verbose=None, restart: bool = False,
-                 with_rdm: bool = True) -> dict:
-    """Reproduce ``ext-SQD-run.py``: filter the SQD best-batch wavefunction
-    by ``dprime_cutoff``, augment by single excitations via PyCI, and submit
-    a SINGLE SBD job to produce the final energy + CI vector (and, when
-    ``with_rdm`` is set, the 1-/2-RDMs via ``--rdm 1``).  ``with_rdm=False``
-    (the CI-coefficient assembly routes) runs ``--rdm 0`` and returns no RDMs.
+                 with_rdm: bool = True, augment: bool = True) -> dict:
+    """The final single SBD job of the SQD workflow.
 
-    When ``restart`` is true and the ext-SQD SBD job from a previous run
-    is complete on disk (``ext_sqd_iter/sbd_job.status == DONE`` together
-    with ``matrixformwf.txt`` and, when ``with_rdm``, both ``1pRDM.txt`` /
-    ``2pRDM.txt``), the SBD submission is skipped and the existing outputs
-    are re-parsed into the same return dict.  This makes the very last (and
-    often the most expensive) SBD job in the SQD workflow resumable without
-    rerunning it.
+    With ``augment`` (the default) this reproduces ``ext-SQD-run.py``: filter
+    the SQD best-batch wavefunction by ``dprime_cutoff``, augment by single
+    excitations via PyCI, and submit a SINGLE SBD job to produce the final
+    energy + CI vector (and, when ``with_rdm`` is set, the 1-/2-RDMs via
+    ``--rdm 1``).  ``with_rdm=False`` (the CI-coefficient assembly routes)
+    runs ``--rdm 0`` and returns no RDMs.
+
+    With ``augment=False`` (``sqd.ext_sqd: false``) the selection and the PyCI
+    expansion are skipped and the job runs in the recovery loop's **own** best
+    subspace.  That is only reached when RDMs are needed: without them,
+    :func:`solve_with_sqd` has everything already and submits no job at all.
+    PyCI is not imported on this path, so plain SQD does not need it.
+
+    **The two modes write to different directories** -- ``ext_sqd_iter/`` and
+    ``plain_sqd_final/``.  That is deliberate and load-bearing: they are
+    different subspaces, so sharing a directory would let a restart with
+    ``ext_sqd`` flipped hand back the previous run's result for a subspace it
+    was not asked to solve.  The restart check below looks only at status and
+    output files, exactly as the batch skip does, which is why the separation
+    has to be structural.
+
+    When ``restart`` is true and this job is already complete on disk
+    (``sbd_job.status == DONE`` together with ``matrixformwf.txt`` and, when
+    ``with_rdm``, both ``1pRDM.txt`` / ``2pRDM.txt``), the SBD submission is
+    skipped and the existing outputs are re-parsed into the same return dict.
+    This makes the very last (and often the most expensive) SBD job in the SQD
+    workflow resumable without rerunning it.
     """
-    ext_dir = os.path.join(sqd_workdir, "ext_sqd_iter")
+    tag = "ext-SQD" if augment else "plain SQD"
+    ext_dir = os.path.join(sqd_workdir,
+                           "ext_sqd_iter" if augment else "plain_sqd_final")
     if restart:
         status_ok = _read_status(
             os.path.join(ext_dir, "sbd_job.status")).startswith("DONE")
@@ -2464,90 +2523,104 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
         outputs_ok = all(os.path.isfile(os.path.join(ext_dir, fn))
                          for fn in required)
         if status_ok and outputs_ok:
-            # print(), same reason: this is the one line that says ext-SQD was
-            # reused rather than re-solved on a restart.
-            print("[ext-SQD] restart: reusing completed SBD job in %s "
-                  "(status DONE + outputs present)" % ext_dir)
+            # print(), same reason: this is the one line that says the final
+            # job was reused rather than re-solved on a restart.
+            print("[%s] restart: reusing completed SBD job in %s "
+                  "(status DONE + outputs present)" % (tag, ext_dir))
             out = _parse_sbd_batch_outputs(ext_dir, norb, nelec,
                                            with_rdm=with_rdm)
             if with_rdm and ("rdm1" not in out or "rdm2" not in out):
                 raise RuntimeError(
-                    f"ext-SQD restart: parse of {ext_dir} returned no RDMs "
+                    f"{tag} restart: parse of {ext_dir} returned no RDMs "
                     f"despite the status/output files being present.  "
                     f"Delete {ext_dir} and rerun (or use --no-restart) to "
-                    f"force a fresh ext-SQD SBD job.")
+                    f"force a fresh SBD job.")
             return out
-
-    try:
-        import pyci  # type: ignore
-    except ImportError as exc:
-        raise ImportError(
-            "ext-SQD requires the `PyCI` package (single-excitation expansion "
-            "of the dominant configurations)."
-        ) from exc
-
-    dprime_cutoff = float(sqd_cfg.get("ext_sqd_dprime_cutoff", 1.0e-5))
 
     addr_a = np.loadtxt(os.path.join(
         sqd_workdir, "address_alpha_for_lowest_energy_batch.txt")).astype(int)
     addr_b = np.loadtxt(os.path.join(
         sqd_workdir, "address_beta_for_lowest_energy_batch.txt")).astype(int)
-    vec = np.loadtxt(os.path.join(
-        sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"))
 
-    weight = float(np.sum(vec[vec ** 2 > dprime_cutoff] ** 2))
-    # print(), for the reason given at the augmented-dimension report below.
-    print("[ext-SQD] retained SQD weight: %.2f%% (dprime_cutoff=%g)"
-          % (weight * 100.0, dprime_cutoff))
+    if augment:
+        try:
+            import pyci  # type: ignore
+        except ImportError as exc:
+            raise ImportError(
+                "ext-SQD requires the `PyCI` package (single-excitation "
+                "expansion of the dominant configurations).  Set "
+                "sqd.ext_sqd: false to run plain SQD, which needs no PyCI."
+            ) from exc
 
-    keep = np.where(vec ** 2 > dprime_cutoff)[0]
-    a_prime = addr_a[keep]
-    b_prime = addr_b[keep]
+        dprime_cutoff = float(sqd_cfg.get("ext_sqd_dprime_cutoff", 1.0e-5))
+        vec = np.loadtxt(os.path.join(
+            sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"))
 
-    # PyCI augmentation: include all single excitations of the dominant dets.
-    occs = (nelec[0], nelec[1])
-    det_array = np.stack((a_prime, b_prime), axis=-1)
-    wfn = pyci.fullci_wfn(norb, *occs)
-    for i in range(det_array.shape[0]):
-        wfn.add_det(det_array[i])
-    for i in range(det_array.shape[0]):
-        wfn.add_excited_dets(1, det_array[i])
-    dets_aug = wfn.to_det_array()
-    addresses_alpha_aug = np.unique(dets_aug[:, 0]).astype(int)
-    addresses_beta_aug = np.unique(dets_aug[:, 1]).astype(int)
+        weight = float(np.sum(vec[vec ** 2 > dprime_cutoff] ** 2))
+        # print(), for the reason given at the dimension report below.
+        print("[ext-SQD] retained SQD weight: %.2f%% (dprime_cutoff=%g)"
+              % (weight * 100.0, dprime_cutoff))
 
-    # print(), not verbose.info(): unconditional on purpose.  The augmented
-    # dimension is the only record of what ext-SQD actually solved -- with it
-    # missing from the log, the restart drill's ext-SQD check could only read
-    # it back out of the ext_sqd_iter scratch, which prune_scratch is meant to
-    # delete.  `solve_with_sqd` now substitutes a printing logger, but
-    # `_run_ext_sqd` is also callable directly, where `verbose` is None.
-    print("[ext-SQD] augmented subspace dimension: %d x %d = %d"
-          % (addresses_alpha_aug.size, addresses_beta_aug.size,
-             addresses_alpha_aug.size * addresses_beta_aug.size))
+        keep = np.where(vec ** 2 > dprime_cutoff)[0]
+        a_prime = addr_a[keep]
+        b_prime = addr_b[keep]
+
+        # PyCI augmentation: all single excitations of the dominant dets.
+        occs = (nelec[0], nelec[1])
+        det_array = np.stack((a_prime, b_prime), axis=-1)
+        wfn = pyci.fullci_wfn(norb, *occs)
+        for i in range(det_array.shape[0]):
+            wfn.add_det(det_array[i])
+        for i in range(det_array.shape[0]):
+            wfn.add_excited_dets(1, det_array[i])
+        dets_aug = wfn.to_det_array()
+        addresses_alpha = np.unique(dets_aug[:, 0]).astype(int)
+        addresses_beta = np.unique(dets_aug[:, 1]).astype(int)
+    else:
+        # Plain SQD: the recovery loop's own best subspace, unaugmented.  The
+        # best-batch address files are written non-unique (one entry per
+        # determinant pair), and SBD wants the det lists per spin, so the
+        # unique-ing is the whole transformation.
+        addresses_alpha = np.unique(addr_a).astype(int)
+        addresses_beta = np.unique(addr_b).astype(int)
+
+    # print(), not verbose.info(): unconditional on purpose.  The solved
+    # dimension is the only record of what the final job actually solved --
+    # with it missing from the log, the restart drill's check could only read
+    # it back out of the scratch, which prune_scratch is meant to delete.
+    # `solve_with_sqd` now substitutes a printing logger, but `_run_ext_sqd`
+    # is also callable directly, where `verbose` is None.
+    print("[%s] %s subspace dimension: %d x %d = %d"
+          % (tag, "augmented" if augment else "recovered",
+             addresses_alpha.size, addresses_beta.size,
+             addresses_alpha.size * addresses_beta.size))
 
     # Single SBD job (mirrors the single-batch ext-SQD submission).  RDM=1
     # hands 1- and 2-RDMs back to the RDM-derived assembly routes; RDM=0 (the
     # CI-coefficient routes) still dumps the energy + CI vector but skips the RDMs.
     os.makedirs(ext_dir, exist_ok=True)
     _submit_one_sbd_job(
-        sqd_cfg, ext_dir, addresses_alpha_aug, addresses_beta_aug, norb,
-        with_rdm=with_rdm, verbose=verbose, job_label="extsqd")
+        sqd_cfg, ext_dir, addresses_alpha, addresses_beta, norb,
+        with_rdm=with_rdm, verbose=verbose,
+        job_label="extsqd" if augment else "plainsqd")
 
     out = _parse_sbd_batch_outputs(ext_dir, norb, nelec, with_rdm=with_rdm)
     if with_rdm and ("rdm1" not in out or "rdm2" not in out):
         raise RuntimeError(
-            f"ext-SQD: SBD did not produce 1pRDM.txt/2pRDM.txt in {ext_dir}.  "
+            f"{tag}: SBD did not produce 1pRDM.txt/2pRDM.txt in {ext_dir}.  "
             f"Check that the SBD binary supports `--rdm 1` and that the log "
             f"reports successful RDM dumps.")
 
-    # Persist the SQD/ext-SQD artefacts the original code wrote at the
-    # workflow root, so they are easy to spot when debugging.
-    np.savetxt(os.path.join(sqd_workdir, "extSQD_address_alpha_for_lowest_energy_batch.txt"),
+    # Persist the final artefacts the original code wrote at the workflow
+    # root, so they are easy to spot when debugging.  The `extSQD_` prefix is
+    # kept only for the augmented route, so an archived run folder still says
+    # which route produced it from the filenames alone.
+    prefix = "extSQD_" if augment else "plainSQD_"
+    np.savetxt(os.path.join(sqd_workdir, prefix + "address_alpha_for_lowest_energy_batch.txt"),
                out["ci_strs_a_nonunique"])
-    np.savetxt(os.path.join(sqd_workdir, "extSQD_address_beta_for_lowest_energy_batch.txt"),
+    np.savetxt(os.path.join(sqd_workdir, prefix + "address_beta_for_lowest_energy_batch.txt"),
                out["ci_strs_b_nonunique"])
-    np.savetxt(os.path.join(sqd_workdir, "extSQD_sci_vector_for_lowest_energy_batch.txt"),
+    np.savetxt(os.path.join(sqd_workdir, prefix + "sci_vector_for_lowest_energy_batch.txt"),
                out["sci_coeff_flat"])
     return out
 
@@ -2699,9 +2772,29 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     verbose.info("[SQD] best-iteration energy: %.10f Ha (over %d iter)",
                  sqd_result["best"]["energy"], len(sqd_result["history"]))
 
-    # --- 3) ext-SQD single SBD job (RDM dumping only when a route needs it) --
-    ext = _run_ext_sqd(sqd_cfg, sqd_workdir, norb, nelec, verbose=verbose,
-                       restart=restart, with_rdm=need_rdm)
+    # --- 3) the final single SBD job (RDM dumping only when a route needs it)
+    #
+    # `sqd.ext_sqd: false` asks for plain SQD -- the recovery loop's own best
+    # subspace, with no dominant-configuration selection and no PyCI single
+    # excitations.  Two cases, and the cheap one is worth taking:
+    #
+    #   * RDMs needed -> one SBD job with `--rdm 1` in the unaugmented
+    #     subspace, because the loop ran `--rdm 0` throughout and so no RDMs
+    #     exist for it;
+    #   * RDMs not needed (the CI-coefficient assembly routes) -> no job at
+    #     all.  `best` already carries the energy, the amplitudes and both
+    #     determinant lists for exactly that subspace, so submitting SBD
+    #     would re-solve a problem whose answer is in hand.
+    _ext_on = resolve_ext_sqd(sqd_cfg)
+    if needs_final_sbd_job(_ext_on, need_rdm):
+        ext = _run_ext_sqd(sqd_cfg, sqd_workdir, norb, nelec, verbose=verbose,
+                           restart=restart, with_rdm=need_rdm,
+                           augment=_ext_on)
+    else:
+        print("[plain SQD] ext_sqd: false with no RDMs required -- returning "
+              "the recovery loop's best subspace directly, with no final SBD "
+              "job")
+        ext = sqd_result["best"]
 
     # --- 4) Pack into the FCI/SCI return contract ---------------------------
     # The SBD energy includes the nuclear repulsion (FCIDUMP `nuc=0` so this
