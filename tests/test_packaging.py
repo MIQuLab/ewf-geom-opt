@@ -45,6 +45,7 @@ LIGHT_SOURCE_MODULES = [
     "hpc_settings",
     "resource_probe",
     "sbd_wrapper",
+    "scheduler",
     "scratch_pruning",
     "sqd_quantum_sampling",
     "sqd_solver",

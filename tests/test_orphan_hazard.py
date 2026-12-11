@@ -81,12 +81,12 @@ class _BatchSubmissionHarness(unittest.TestCase):
                 fh.write("#!/bin/sh\n")
             return sh
 
-        def stub_submit(sh_path):
+        def stub_submit(sh_path, cfg=None):
             self._next_jid += 1
             self.submitted.append((os.path.dirname(sh_path), self._next_jid))
             return str(self._next_jid)
 
-        def stub_wait(status_paths, poll_interval=15):
+        def stub_wait(status_paths, poll_interval=15, **kw):
             # Whatever was submitted finishes successfully.  The status files
             # are rewritten to DONE here, as the real jobs would.
             out = []
@@ -97,9 +97,9 @@ class _BatchSubmissionHarness(unittest.TestCase):
             return out
 
         for name, repl in (("_build_sbd_command", stub_build),
-                           ("_write_sqd_slurm_script", stub_script),
-                           ("_submit_slurm_job", stub_submit),
-                           ("_wait_for_slurm_jobs", stub_wait)):
+                           ("_write_sqd_job_script", stub_script),
+                           ("_submit_job", stub_submit),
+                           ("_wait_for_jobs", stub_wait)):
             original = getattr(sqd_solver, name)
             setattr(sqd_solver, name, repl)
             self.addCleanup(setattr, sqd_solver, name, original)

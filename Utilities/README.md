@@ -19,14 +19,14 @@ any directory:
 
 | Tool | Role |
 |---|---|
-| [`slurm_jobs_check.py`](slurm_jobs_check.py) | Post-mortem diagnostic for the workflow's multi-layer Slurm jobs — resolves every job, runs `seff`, and explains failures (especially out-of-memory), pointing at the exact config knob to raise. |
+| [`slurm_jobs_check.py`](slurm_jobs_check.py) | Post-mortem diagnostic for the workflow's multi-layer Slurm or LSF jobs — resolves every job, runs `seff` (Slurm) or reads LSF's job report, and explains failures (especially out-of-memory), pointing at the exact config knob to raise. |
 | [`geom_compare.py`](geom_compare.py) | Low-level, single-reference geometry comparison (Kabsch alignment → RMSD / max deviation). |
 | [`fragmentation_effect_analysis.py`](fragmentation_effect_analysis.py) | Batch driver: compares **EWF SCI** optimized geometries against the **unfragmented SCI** reference across molecules; emits an ACS-style LaTeX table + PDF and a structure-overlay figure (unfragmented CPK, EWF SCI magenta). |
 | [`quantum_sampling_effect_analysis.py`](quantum_sampling_effect_analysis.py) | Same framework, SQD counterpart: compares **EWF SQD** optimized geometries against the **EWF SCI** reference; same table + overlay figure (EWF SCI CPK, EWF SQD magenta), with an `N SQD solver` column. |
 | [`circuit_data_analysis.py`](circuit_data_analysis.py) | Collects LUCJ circuit sizes (qubits / 2-qubit depth / CNOT count) for the smallest and largest SQD-treated EWF cluster per molecule, across one or more folders of molecule subfolders; emits a LaTeX table + PDF. |
 | [`fragment_size_evolution.py`](fragment_size_evolution.py) | Audits how EWF cluster sizes (`norb`) change from one geometry-optimization step to the next, per molecule; cross-checks `cluster_<i>.h5` against the SQD `fci_dump.txt` headers. Emits publication-quality LaTeX/PDF tables for the Supporting Information. |
 | [`bulk_calculations_setup.py`](bulk_calculations_setup.py) | Interactive **bulk** setup: builds one ready-to-run folder (code template + geometry + `config.yaml`) per geometry in an input folder, from a single set of answers. |
-| [`hpc_settings_setup.py`](hpc_settings_setup.py) | Interactive generator for a custom **HPC-site definition** (`<name>_HPC_settings.yaml`) plus its three `submit_slurm_<name>_*.sh` scripts; the setup tools discover these to target a particular cluster. |
+| [`hpc_settings_setup.py`](hpc_settings_setup.py) | Interactive generator for a custom **HPC-site definition** (`<name>_HPC_settings.yaml`) plus its three `submit_slurm_<name>_*.sh` scripts (`submit_lsf_<name>_*.sh` for an LSF cluster); the setup tools discover these to target a particular cluster. |
 
 Contents:
 
@@ -409,6 +409,8 @@ python slurm_jobs_check.py --workdir jobs_EWF --json report.json
 
 Requires only the Python standard library (plus `seff` / `sacct` on `PATH`); read-only (never calls `squeue` / `scancel` or touches the run), so it is safe to run at any time, including while jobs are still in flight. It exits non-zero if any job failed, and degrades gracefully to the on-disk `.status` records when `seff` / `sacct` are unavailable.
 
+Under LSF (`job_scheduler: lsf` in `--config`, `--scheduler lsf`, or `#BSUB` lines in the job scripts) it reads the LSF job report at the end of each job's `.out` file (state, exit code, `TERM_*` reason, max vs requested memory, run time, host) and asks `bjobs` / `bhist` only for jobs without a current report; the advice names the `lsf` knobs (`lsf.<SOLVER>.R`, `sbd.lsf.bsub.R`, …), and a failed node check (`mpirun_missing.node`) is reported as `BAD_NODE`.
+
 ---
 
 # Bulk calculation setup
@@ -450,6 +452,8 @@ Alongside the settings file it writes three submission scripts for the main driv
 - `submit_slurm_<name>_cpu.sh` — everything on CPU.
 - `submit_slurm_<name>_gpu.sh` — GPU SBD sub-jobs, CPU HF (the main job stays on the CPU partition but loads the GPU environment).
 - `submit_slurm_<name>_gpu_hf.sh` — GPU SBD **and** GPU-accelerated HF (the main job is placed on the GPU partition with `--gpus-per-node`).
+
+For an LSF cluster (question 1b) it asks instead for the queue and `-W` run limit per job category, whether `rusage[mem=]` is per host or per slot (`RESOURCE_RESERVE_PER_TASK`), the memory unit (`LSF_UNIT_FOR_LIMITS`), the SBD sub-job memory, how `mpirun` passes environment variables (OpenMPI `-x` or MPICH `-env`), the OpenMP threads per SBD rank, and an LSF `gmodel` per GPU model; it writes `submit_lsf_<name>_{cpu,gpu,gpu_hf}.sh` with `#BSUB` lines, submitted with `bsub < submit_lsf_<name>_gpu.sh`.
 
 ```bash
 cd Utilities

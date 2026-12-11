@@ -40,10 +40,10 @@ Every SBD diagonalisation (every SQD batch + the single ext-SQD job)
 follows the same Slurm conventions as :mod:`external_sci`: the
 ``--ntasks`` / ``--gpus-per-node`` / ``--cpus-per-task`` allocation is
 derived from ``sqd.proc_type`` + ``sqd.gpus_per_batch`` /
-``sqd.cpus_per_gpu`` / ``sqd.cpus_per_batch``; an in-job ``mpirun`` guard
-records the offending node into ``mpirun_missing.node`` if the launcher
-is unavailable, and the bad-node auto-retry resubmits elsewhere up to
-``sqd.slurm.max_node_retries`` times.
+``sqd.cpus_per_gpu`` / ``sqd.cpus_per_batch``; in-job guards record the
+offending node into ``mpirun_missing.node`` if the MPI launcher is
+unavailable or (GPU jobs) the node has too few usable GPUs, and the bad-node
+auto-retry resubmits elsewhere up to ``max_node_retries`` times.
 """
 
 from __future__ import annotations
@@ -53,6 +53,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shlex
 
 try:
@@ -73,6 +74,7 @@ import numpy as np
 # work (the same convention used by external_sci -> sbd_wrapper).
 import sbd_wrapper
 import scratch_pruning
+import scheduler
 import sqd_quantum_sampling
 
 
@@ -117,12 +119,31 @@ def sqd_parallel_layout(cfg: dict) -> dict:
                 cpus_per_task=omp, gpus_per_node=None, ntasks_per_node=None)
 
 
-def _mpi_env_arg(proc_type, name, value):
+def _mpi_env_arg(proc_type, name, value, flavor=None):
     """OpenMPI/MPICH-aware ``-x`` vs ``-env`` env passing -- see
-    :func:`external_sci._mpi_env_arg`."""
-    if proc_type == 1:      # MPICH / Hydra (GPU)
+    :func:`external_sci._mpi_env_arg` (``flavor`` from ``sqd.mpi_flavor``)."""
+    if flavor is None:
+        flavor = "mpich" if proc_type == 1 else "openmpi"
+    if flavor == "mpich":   # MPICH / Hydra
         return f"-env {name} {value}"
-    return f"-x {name}={value}"   # OpenMPI (CPU)
+    return f"-x {name}={value}"   # OpenMPI
+
+
+def _mpi_bind_arg(cfg, proc_type):
+    """``--bind-to <mode>`` for Open MPI's ``mpirun`` under LSF, else ``''``
+    -- see :func:`external_sci._mpi_bind_arg` (``mode`` from
+    ``sqd.mpi_bind_to``, default ``none``; ``''``, ``null`` or ``false`` pass
+    nothing)."""
+    if scheduler.get(cfg).name != "lsf":
+        return ""
+    flavor = cfg.get("mpi_flavor")
+    if flavor is None:
+        flavor = "mpich" if proc_type == 1 else "openmpi"
+    if flavor == "mpich":
+        return ""
+    mode = cfg.get("mpi_bind_to", "none")
+    mode = "" if mode is None or mode is False else str(mode).strip()
+    return f"--bind-to {mode} " if mode else ""
 
 
 def _count_det_strings(path):
@@ -183,10 +204,12 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
     layout = sqd_parallel_layout(cfg)
     proc_type = cfg["proc_type"]
     exe = cfg["sbd_exe_path_gpu"] if proc_type == 1 else cfg["sbd_exe_path_cpu"]
-    omp_env = _mpi_env_arg(proc_type, "OMP_NUM_THREADS", layout["omp"])
+    omp_env = _mpi_env_arg(proc_type, "OMP_NUM_THREADS", layout["omp"],
+                           cfg.get("mpi_flavor"))
     launcher = cfg.get("mpi_launcher", "mpirun")
+    bind = _mpi_bind_arg(cfg, proc_type)
     base = (
-        f"{launcher} -np {layout['nranks']} {omp_env} {exe} "
+        f"{launcher} -np {layout['nranks']} {bind}{omp_env} {exe} "
         f"--fcidump {fcidump_path} --adetfile {adet_path} "
         f"--bdetfile {bdet_path} --method 0 "
         f"--block {cfg['sbd_block']} --iteration {cfg['sbd_dav_iteration']} "
@@ -257,30 +280,20 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
 
 
 # ---------------------------------------------------------------------------
-# Slurm script generation (mirrors external_sci._write_sbd_slurm_script)
+# Slurm script generation (mirrors external_sci._write_sbd_job_script)
 # ---------------------------------------------------------------------------
-def _flatten_sbatch_options(d):
-    """``--key=value`` flattening (matches external_sci helper)."""
-    for k, v in (d or {}).items():
-        if k == "extra" and isinstance(v, dict):
-            for kk, vv in v.items():
-                yield f"--{kk.replace('_', '-')}={vv}"
-        else:
-            yield f"--{k.replace('_', '-')}={v}"
-
-
-def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
+def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
                             job_label, extra_exclude=None):
     """Write the per-SBD-call Slurm batch script and return its path.
 
-    Same pattern as :func:`external_sci._write_sbd_slurm_script`: the
+    Same pattern as :func:`external_sci._write_sbd_job_script`: the
     layout-controlled keys (``ntasks``/``gpus_per_node``/``cpus_per_task``,
     and any user-supplied ``gres``) are dropped from ``cfg['slurm']['sbatch']``
     with a warning if they conflict, and replaced by the values from
     :func:`sqd_parallel_layout`.  The optional ``slurm.preamble`` is emitted
-    verbatim before ``mpirun``.  An in-job guard records the bad node into
-    ``mpirun_missing.node`` if the MPI launcher is not on PATH so the driver
-    can resubmit elsewhere.
+    verbatim before ``mpirun``.  In-job guards record the bad node into
+    ``mpirun_missing.node`` if the MPI launcher is not on PATH or (GPU jobs)
+    the node has too few usable GPUs, so the driver can resubmit elsewhere.
 
     ``job_label`` is folded into the Slurm job name + status messages so the
     diagnostic tool (:mod:`slurm_jobs_check`) can distinguish SQD batches
@@ -299,58 +312,64 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
     status_path = os.path.abspath(status_path)
     log_path = os.path.abspath(log_path)
 
-    slurm = cfg.get("slurm", {}) or {}
-    sbatch = dict(slurm.get("sbatch", {}) or {})
+    # Settings block of the chosen scheduler (sqd.slurm or sqd.lsf), and its
+    # resource options (sbatch / bsub).
+    sched = scheduler.get(cfg)
+    slurm = cfg.get(sched.name, {}) or {}
+    sbatch = dict(slurm.get(sched.resources_key, {}) or {})
 
-    # Merge configured exclude with dynamically discovered bad nodes.
-    extra = dict(sbatch.get("extra", {}) or {})
-    excl = [n.strip() for n in str(extra.get("exclude", "")).split(",") if n.strip()]
-    for n in (extra_exclude or []):
-        if n and n not in excl:
-            excl.append(n)
-    if excl:
-        extra["exclude"] = ",".join(excl)
-        sbatch["extra"] = extra
+    if sched.name == "slurm":
+        # Merge configured exclude with dynamically discovered bad nodes.
+        extra = dict(sbatch.get("extra", {}) or {})
+        excl = [n.strip() for n in str(extra.get("exclude", "")).split(",") if n.strip()]
+        for n in (extra_exclude or []):
+            if n and n not in excl:
+                excl.append(n)
+        if excl:
+            extra["exclude"] = ",".join(excl)
+            sbatch["extra"] = extra
 
-    layout = sqd_parallel_layout(cfg)
-    derived = {"ntasks": layout["ntasks"],
-               "ntasks_per_node": layout["ntasks_per_node"],
-               "gpus_per_node": layout["gpus_per_node"],
-               "cpus_per_task": layout["cpus_per_task"],
-               "gres": None}
-    for key, dval in derived.items():
-        for variant in {key, key.replace("_", "-")}:
-            if variant in sbatch:
-                uval = sbatch.pop(variant)
-                if dval is not None and str(uval) != str(dval):
-                    print(f"[warn] sqd.slurm.sbatch.{variant}={uval!r} overridden "
-                          f"-> {dval} (derived from sqd.proc_type + "
-                          f"gpus_per_batch/cpus_per_gpu/cpus_per_batch).",
-                          file=sys.stderr)
-                elif key == "gres":
-                    print(f"[warn] sqd.slurm.sbatch.{variant}={uval!r} dropped; "
-                          f"GPUs are requested via --gpus-per-node.",
-                          file=sys.stderr)
-    sbatch["ntasks"] = layout["ntasks"]
-    if layout["ntasks_per_node"] is not None:
-        sbatch["ntasks_per_node"] = layout["ntasks_per_node"]
-    if layout["gpus_per_node"] is not None:
-        sbatch["gpus_per_node"] = layout["gpus_per_node"]
-    if layout["cpus_per_task"] > 1:
-        sbatch["cpus_per_task"] = layout["cpus_per_task"]
+        layout = sqd_parallel_layout(cfg)
+        derived = {"ntasks": layout["ntasks"],
+                   "ntasks_per_node": layout["ntasks_per_node"],
+                   "gpus_per_node": layout["gpus_per_node"],
+                   "cpus_per_task": layout["cpus_per_task"],
+                   "gres": None}
+        for key, dval in derived.items():
+            for variant in {key, key.replace("_", "-")}:
+                if variant in sbatch:
+                    uval = sbatch.pop(variant)
+                    if dval is not None and str(uval) != str(dval):
+                        print(f"[warn] sqd.slurm.sbatch.{variant}={uval!r} overridden "
+                              f"-> {dval} (derived from sqd.proc_type + "
+                              f"gpus_per_batch/cpus_per_gpu/cpus_per_batch).",
+                              file=sys.stderr)
+                    elif key == "gres":
+                        print(f"[warn] sqd.slurm.sbatch.{variant}={uval!r} dropped; "
+                              f"GPUs are requested via --gpus-per-node.",
+                              file=sys.stderr)
+        sbatch["ntasks"] = layout["ntasks"]
+        if layout["ntasks_per_node"] is not None:
+            sbatch["ntasks_per_node"] = layout["ntasks_per_node"]
+        if layout["gpus_per_node"] is not None:
+            sbatch["gpus_per_node"] = layout["gpus_per_node"]
+        if layout["cpus_per_task"] > 1:
+            sbatch["cpus_per_task"] = layout["cpus_per_task"]
 
-    sbatch_opts = list(_flatten_sbatch_options(sbatch))
+    else:
+        # Other schedulers: see external_sci._write_sbd_job_script.
+        excl = slurm.get("exclude") or []
+        if isinstance(excl, str):
+            excl = excl.split(",")
+        excl = [str(h).strip() for h in excl if str(h).strip()]
+        excl += [h for h in (extra_exclude or []) if h and h not in excl]
+        sbatch = sched.sub_job_resources(sbatch, sqd_parallel_layout(cfg), excl)
+
     job_name = f"sqd_{job_label}_{os.path.basename(workdir)}"
     slurm_out = os.path.join(workdir, "slurm.out")
     slurm_err = os.path.join(workdir, "slurm.err")
 
-    header = "\n".join(
-        ["#!/bin/bash",
-         f"#SBATCH --job-name={job_name}",
-         f"#SBATCH --output={slurm_out}",
-         f"#SBATCH --error={slurm_err}"]
-        + [f"#SBATCH {opt}" for opt in sbatch_opts]
-    )
+    header = sched.header(job_name, slurm_out, slurm_err, sbatch)
 
     preamble = slurm.get("preamble", "")
     if isinstance(preamble, (list, tuple)):
@@ -359,7 +378,7 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
     preamble_block = ""
     if preamble:
         preamble_block = (
-            "# --- sqd.slurm.preamble: set up GPU/MPI env on this node --------\n"
+            f"# --- sqd.{sched.name}.preamble: set up GPU/MPI env on this node --------\n"
             "set +u  # module/env scripts commonly reference unset variables\n"
             f"{preamble}\n"
             "set -u\n"
@@ -368,9 +387,12 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
     launcher = cfg.get("mpi_launcher", "mpirun")
     ql = shlex.quote(launcher)
     node_marker = os.path.join(workdir, "mpirun_missing.node")
+    # The node and, with the node checks (LSF), the reason (scheduler.Slurm.node_checks).
+    marker_write = (f'{{ hostname -s; echo "MPI launcher {ql} not found"; }}'
+                    if sched.node_checks else "hostname -s")
     launcher_guard = (
         f"if ! command -v {ql} >/dev/null 2>&1; then\n"
-        f"    hostname -s > {shlex.quote(node_marker)} 2>/dev/null || true\n"
+        f"    {marker_write} > {shlex.quote(node_marker)} 2>/dev/null || true\n"
         f"    echo \"ERROR: MPI launcher {ql} not found on node $(hostname -s).\" >&2\n"
         f"    echo \"  The MPI install is likely not mounted on this node, or the\" >&2\n"
         f"    echo \"  env preamble (module load / PATH export) did not apply.\" >&2\n"
@@ -392,7 +414,12 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
             os.path.abspath(os.path.join(workdir, "resource_probe.jsonl")),
             gpu=(int(cfg.get("proc_type", 1)) == 1),
             gpu_processes=resource_probe.gpu_processes(cfg),
+            job_id_var=sched.job_id_var,
             **resource_probe.schedule(cfg))
+    # GPU jobs also check that the node's GPUs are usable (see scheduler.gpu_guard).
+    gpu_guard = ""
+    if cfg["proc_type"] == 1 and sched.node_checks:
+        gpu_guard = scheduler.gpu_guard(node_marker, int(cfg["gpus_per_batch"]))
 
     body = (
         "set -u\n"
@@ -406,12 +433,14 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
         "    fi\n"
         "}\n"
         "trap on_exit EXIT\n"
-        "echo \"RUNNING ${SLURM_JOB_ID:-?} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
+        f"{sched.signal_traps}"
+        f"echo \"RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
         f"{preamble_block}"
         f"{launcher_guard}"
+        f"{gpu_guard}"
         f"cd {shlex.quote(workdir)}\n"
         f"{probe_block}"
-        f"{run_cmd} > {shlex.quote(log_path)} 2>&1\n"
+        + sched.main_command(f"{run_cmd} > {shlex.quote(log_path)} 2>&1")
     )
 
     sh_path = os.path.join(workdir, "sbd_job.sh")
@@ -426,47 +455,47 @@ def _write_sqd_slurm_script(workdir, run_cmd, log_path, status_path, cfg,
 # and make sbatch time out or transiently fail.  Each attempt has a wall-clock
 # timeout; TRANSIENT failures are retried with exponential backoff + jitter.  A
 # non-transient failure (unknown flag, missing partition) is surfaced at once.
-_SBATCH_TIMEOUT_S = 120
-_SBATCH_MAX_RETRIES = 5
-_TRANSIENT_SBATCH_MARKERS = (
-    "socket timed out", "unable to contact slurm controller", "try again",
-    "resource temporarily unavailable", "temporarily unavailable",
-    "communication connection failure", "connection refused", "timed out",
-)
+_SUBMIT_TIMEOUT_S = 120
+_SUBMIT_MAX_RETRIES = 5
 
 
-def _submit_slurm_job(sh_path: str) -> str:
-    """``sbatch --parsable`` wrapper that surfaces sbatch stderr on failure and
-    retries transient controller-overload failures / timeouts."""
+def _submit_job(sh_path: str, cfg: Optional[dict] = None) -> str:
+    """Submit ``sh_path`` with the scheduler chosen in ``cfg`` (default Slurm:
+    ``sbatch --parsable``); surfaces stderr on failure and retries transient
+    controller-overload failures / timeouts."""
+    sched = scheduler.get(cfg)
     delay = 5.0
-    for attempt in range(_SBATCH_MAX_RETRIES + 1):
+    for attempt in range(_SUBMIT_MAX_RETRIES + 1):
         try:
-            proc = subprocess.run(["sbatch", "--parsable", sh_path],
+            proc = subprocess.run(sched.submit_command(sh_path),
+                                  input=sched.submit_input(sh_path),
                                   capture_output=True, text=True, check=False,
-                                  timeout=_SBATCH_TIMEOUT_S)
+                                  timeout=_SUBMIT_TIMEOUT_S)
         except subprocess.TimeoutExpired:
-            if attempt < _SBATCH_MAX_RETRIES:
+            if attempt < _SUBMIT_MAX_RETRIES:
                 time.sleep(delay + random.uniform(0.0, delay))
                 delay = min(delay * 2, 60.0)
                 continue
             raise RuntimeError(
-                f"sbatch timed out (> {_SBATCH_TIMEOUT_S}s) on all "
-                f"{_SBATCH_MAX_RETRIES + 1} attempts for {sh_path}; the Slurm "
+                f"{sched.submit_program} timed out (> {_SUBMIT_TIMEOUT_S}s) on all "
+                f"{_SUBMIT_MAX_RETRIES + 1} attempts for {sh_path}; the {sched.label} "
                 f"controller may be overloaded.")
         if proc.returncode == 0:
-            return proc.stdout.strip().split(";")[0]
+            return sched.parse_job_id(proc.stdout)
         stderr = proc.stderr or ""
-        transient = any(m in stderr.lower() for m in _TRANSIENT_SBATCH_MARKERS)
-        if transient and attempt < _SBATCH_MAX_RETRIES:
+        transient = any(m in stderr.lower() for m in sched.transient_markers)
+        if transient and attempt < _SUBMIT_MAX_RETRIES:
             time.sleep(delay + random.uniform(0.0, delay))
             delay = min(delay * 2, 60.0)
             continue
+        prog = sched.submit_program
         raise RuntimeError(
-            f"sbatch failed (exit {proc.returncode}) for {sh_path}\n"
-            f"--- sbatch stdout ---\n{proc.stdout}\n"
-            f"--- sbatch stderr ---\n{proc.stderr}\n"
-            f"Hint: check #SBATCH directives generated from the 'sqd.slurm' "
-            f"block of config.yaml (unknown flags, missing partition).")
+            f"{prog} failed (exit {proc.returncode}) for {sh_path}\n"
+            f"--- {prog} stdout ---\n{proc.stdout}\n"
+            f"--- {prog} stderr ---\n{proc.stderr}\n"
+            f"Hint: check {sched.directive} directives generated from the "
+            f"'sqd.{sched.name}' block of config.yaml ("
+            f"{'unknown flags, missing partition' if sched.name == 'slurm' else sched.submit_hint}).")
 
 
 class _StdoutLogger:
@@ -534,21 +563,97 @@ def _read_status(path):
         return ""
 
 
-def _wait_for_slurm_jobs(status_paths, poll_interval=15):
+def _wait_for_jobs(status_paths, poll_interval=15, jobs=None, cfg=None,
+                   verbose=None):
     """Block until every status file in ``status_paths`` is terminal.
 
     Returns a list of (path, final_status) in the input order.  Identical
     in spirit to the per-cycle wait inside :mod:`external_sci`, just over
-    a *set* of concurrent batches.
+    a *set* of concurrent batches.  ``jobs`` (``(status_path, job id, node
+    marker)`` per job) lets :class:`scheduler.LivenessCheck` mark a job that
+    ended without writing its status ``FAILED lost`` (LSF only).
     """
     n = len(status_paths)
+    live = scheduler.LivenessCheck(cfg)
+    jobs = jobs or [(p, None, None) for p in status_paths]
     while True:
         statuses = [_read_status(p) for p in status_paths]
         done = sum(1 for s in statuses
                    if s.startswith("DONE") or s.startswith("FAILED"))
         if done == n:
             return list(zip(status_paths, statuses))
+        live.check(jobs, log=verbose)
         time.sleep(poll_interval)
+
+
+# Failures of an SBD job that say nothing about its inputs: an administrator
+# killed it, or the interconnect timed out.  Such a job is resubmitted as it is
+# (same determinants, so the same result), on another node, up to
+# ``transient_retries`` times (scheduler section, default 2).  Only LSF's job
+# summary identifies the attempt, so elsewhere nothing is treated as transient.
+_OOM_MARKERS = ("out of memory", "cudaErrorMemoryAllocation", "CUDA: Error in cuMemcpy")
+
+
+def _transient_failure(workdir, jid, cfg, wait_s=60, poll_s=5):
+    """``(node, reason)`` if SBD job ``jid`` in ``workdir`` failed for a reason
+    that says nothing about its inputs, else ``(None, None)``.
+
+    Evidence must belong to this attempt: the LSF summary that names ``jid``
+    ("Subject: Job <jid>:"), which LSF appends to slurm.out after the job's exit
+    trap has written FAILED (so wait up to ``wait_s`` for it).  Then either
+      * the summary says TERM_ADMIN (killed by root or an administrator), or
+      * the job exited with code 134 and the SBD log (mpirun's output, rewritten
+        by this attempt) has UCX's "UD endpoint ...: unhandled timeout error",
+        and no out-of-memory marker (a rank that died first can make its peers
+        time out).
+    ``node`` is the summary's first execution host ("" if none).
+    """
+    if scheduler.get(cfg).name != "lsf" or not jid:
+        return None, None
+    out = os.path.join(workdir, "slurm.out")
+    log = os.path.join(workdir, "sbd_solver_logfile.log")
+
+    def _read(path):
+        try:
+            with open(path, errors="replace") as fh:
+                return fh.read()
+        except OSError:
+            return ""
+    tag = f"Subject: Job {jid}:"
+    deadline = time.time() + wait_s
+    while True:
+        text = _read(out)
+        if tag in text or time.time() >= deadline:
+            break
+        time.sleep(poll_s)
+    if tag not in text:
+        return None, None
+    summary = text[text.index(tag):]
+    # drop LSF's copy of the job script ("# LSBATCH: User input" up to the next
+    # line of dashes), which could contain anything; TERM_* and "Exited with"
+    # follow it
+    i = summary.find("# LSBATCH: User input")
+    if i >= 0:
+        j = summary.find("\n------", i)
+        summary = summary[:i] + (summary[j:] if j >= 0 else "")
+    m = re.search(r"executed on host\(s\) <(?:\d+\*)?([^>]+)>", summary)
+    node = m.group(1) if m else ""
+    if "TERM_ADMIN" in summary:
+        return node, "TERM_ADMIN"
+    if "Exited with exit code 134." in summary:
+        sbd = _read(log)
+        if ("UD endpoint" in sbd and "unhandled timeout error" in sbd
+                and not any(x in sbd for x in _OOM_MARKERS)):
+            return node, "UCX UD timeout"
+    return None, None
+
+
+def _keep_attempt_logs(workdir, n):
+    """Keep a transient attempt's SBD log and LSF output as ``*.transient<n>``."""
+    for f in ("sbd_solver_logfile.log", "slurm.out", "slurm.err"):
+        p = os.path.join(workdir, f)
+        if os.path.exists(p):
+            os.replace(p, f"{p}.transient{n}")
 
 
 def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
@@ -557,7 +662,7 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
 
     ``workdir`` is the per-batch scratch directory.  Writes the alpha/beta
     determinant files, generates the Slurm script, submits, and retries on
-    bad nodes (``mpirun_missing.node`` marker) up to ``slurm.max_node_retries``
+    bad nodes (``mpirun_missing.node`` marker) up to ``max_node_retries``
     times.  Returns the path to the batch's SBD log file.
     """
     os.makedirs(workdir, exist_ok=True)
@@ -577,27 +682,34 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
     log_path = os.path.join(workdir, "sbd_solver_logfile.log")
     status_path = os.path.join(workdir, "sbd_job.status")
     node_marker = os.path.join(workdir, "mpirun_missing.node")
-    sl = cfg.get("slurm", {}) or {}
+    sl = cfg.get(scheduler.get(cfg).name, {}) or {}
     poll = int(sl.get("poll_interval", 15))
     max_node_retries = int(sl.get("max_node_retries", 5))
+    max_transient = int(sl.get("transient_retries", 2))
 
     excluded = []
+    t_excluded = []      # nodes of transient failures (not counted as bad nodes)
+    retries = 0
+    transient = 0
+    reason = ""
     while True:
         if os.path.exists(node_marker):
             os.remove(node_marker)
-        sh_path = _write_sqd_slurm_script(
+        sh_path = _write_sqd_job_script(
             workdir, cmd, log_path, status_path, cfg,
-            job_label=job_label, extra_exclude=excluded)
+            job_label=job_label, extra_exclude=excluded + t_excluded)
         with open(status_path, "w") as fh:
             fh.write("SUBMITTED\n")
-        jid = _submit_slurm_job(sh_path)
+        jid = _submit_job(sh_path, cfg)
         if verbose:
-            verbose.info("  SQD %s: submitted Slurm job %s in %s%s",
+            verbose.info("  SQD %s: submitted " + scheduler.get(cfg).label + " job %s in %s%s",
                          job_label, jid, workdir,
                          (" [excluding %s]" % ",".join(excluded)) if excluded else "")
         # Wait for this one (the iteration-level orchestration submits in
         # parallel by calling this in a thread; here we just block).
-        (_, status), = _wait_for_slurm_jobs([status_path], poll_interval=poll)
+        (_, status), = _wait_for_jobs(
+            [status_path], poll_interval=poll,
+            jobs=[(status_path, jid, node_marker)], cfg=cfg, verbose=verbose)
         if status.startswith("DONE"):
             # Peaks from this job's resource samples, beside the log.
             try:
@@ -611,23 +723,42 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
                 pass
             return log_path
 
-        bad_node = ""
-        if os.path.exists(node_marker):
-            try:
-                bad_node = open(node_marker).read().strip()
-            except OSError:
-                bad_node = ""
-        if bad_node and len(excluded) < max_node_retries:
+        bad_node, reason = scheduler.read_node_marker(node_marker)
+        tries = retries if scheduler.get(cfg).node_checks else len(excluded)
+        if bad_node and tries < max_node_retries:
+            retries += 1
             if bad_node not in excluded:
                 excluded.append(bad_node)
-            if verbose:
+            if verbose and scheduler.get(cfg).node_checks:
+                verbose.info("  SQD %s: node %s unusable (%s); resubmitting "
+                             "(retry %d/%d), excluding %s",
+                             job_label, bad_node, reason, retries,
+                             max_node_retries, ",".join(excluded))
+            elif verbose:
                 verbose.info("  SQD %s: mpirun missing on node %s; resubmitting "
                              "(retry %d/%d), excluding %s",
                              job_label, bad_node, len(excluded),
                              max_node_retries, ",".join(excluded))
             continue
+        t_node, t_marker = (_transient_failure(workdir, jid, cfg)
+                            if transient < max_transient else (None, None))
+        if t_marker:
+            transient += 1
+            if t_node and t_node not in t_excluded:
+                t_excluded.append(t_node)
+            _keep_attempt_logs(workdir, transient)
+            if verbose:
+                verbose.info("  SQD %s: %s on node %s (%s); resubmitting as is "
+                             "(transient retry %d/%d), excluding %s",
+                             job_label, status, t_node or "?", t_marker, transient,
+                             max_transient, ",".join(excluded + t_excluded))
+            continue
+        note = (scheduler.retry_note(retries, excluded, reason)
+                if scheduler.get(cfg).node_checks else "")
+        if transient:
+            note += f" after {transient} transient retr{'y' if transient == 1 else 'ies'} (excluded {','.join(t_excluded) or '-'})"
         raise RuntimeError(
-            f"SQD {job_label} job failed in {workdir} ({status}); see "
+            f"SQD {job_label} job failed in {workdir} ({status}){note}; see "
             f"{log_path} and slurm.{{out,err}}.")
 
 
@@ -642,14 +773,19 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
     handled inside each batch's wait loop, but the submissions for sibling
     batches go out first so they queue concurrently.
     """
-    sl = cfg.get("slurm", {}) or {}
+    sl = cfg.get(scheduler.get(cfg).name, {}) or {}
     poll = int(sl.get("poll_interval", 15))
     max_node_retries = int(sl.get("max_node_retries", 5))
     fcidump_path = cfg["__fcidump_path"]
 
+    max_transient = int(sl.get("transient_retries", 2))
     excluded_per_batch = [list() for _ in batch_workdirs]
+    retries_per_batch = [0 for _ in batch_workdirs]
+    transient_per_batch = [0 for _ in batch_workdirs]
+    t_excluded_per_batch = [list() for _ in batch_workdirs]
     log_paths = [os.path.join(w, "sbd_solver_logfile.log") for w in batch_workdirs]
     status_paths = [os.path.join(w, "sbd_job.status") for w in batch_workdirs]
+    job_ids = [None for _ in batch_workdirs]
 
     while True:
         # Submit every batch that has not yet succeeded.
@@ -672,21 +808,25 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
             node_marker = os.path.join(workdir, "mpirun_missing.node")
             if os.path.exists(node_marker):
                 os.remove(node_marker)
-            sh = _write_sqd_slurm_script(
+            sh = _write_sqd_job_script(
                 workdir, cmd, log_paths[i], status_paths[i], cfg,
                 job_label=f"{job_label}{i:03d}",
-                extra_exclude=excluded_per_batch[i])
+                extra_exclude=excluded_per_batch[i] + t_excluded_per_batch[i])
             with open(status_paths[i], "w") as fh:
                 fh.write("SUBMITTED\n")
-            jid = _submit_slurm_job(sh)
+            jid = _submit_job(sh, cfg)
+            job_ids[i] = jid
             if verbose:
-                verbose.info("  SQD %s[%d]: submitted Slurm job %s in %s%s",
+                verbose.info("  SQD %s[%d]: submitted " + scheduler.get(cfg).label + " job %s in %s%s",
                              job_label, i, jid, workdir,
                              (" [excluding %s]" % ",".join(excluded_per_batch[i]))
                              if excluded_per_batch[i] else "")
 
         # Block for the whole wave.
-        results = _wait_for_slurm_jobs(status_paths, poll_interval=poll)
+        results = _wait_for_jobs(
+            status_paths, poll_interval=poll, cfg=cfg, verbose=verbose,
+            jobs=[(p, j, os.path.join(w, "mpirun_missing.node"))
+                  for p, j, w in zip(status_paths, job_ids, batch_workdirs)])
 
         # Collect bad-node retries; anything still failing without a node
         # marker (or out of retries) is a hard error.
@@ -696,16 +836,20 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                 continue
             workdir = batch_workdirs[i]
             marker = os.path.join(workdir, "mpirun_missing.node")
-            bad_node = ""
-            if os.path.exists(marker):
-                try:
-                    bad_node = open(marker).read().strip()
-                except OSError:
-                    bad_node = ""
-            if bad_node and len(excluded_per_batch[i]) < max_node_retries:
+            bad_node, reason = scheduler.read_node_marker(marker)
+            tries = (retries_per_batch[i] if scheduler.get(cfg).node_checks
+                     else len(excluded_per_batch[i]))
+            if bad_node and tries < max_node_retries:
+                retries_per_batch[i] += 1
                 if bad_node not in excluded_per_batch[i]:
                     excluded_per_batch[i].append(bad_node)
-                if verbose:
+                if verbose and scheduler.get(cfg).node_checks:
+                    verbose.info("  SQD %s[%d]: node %s unusable (%s); "
+                                 "scheduling retry (%d/%d), excluding %s",
+                                 job_label, i, bad_node, reason,
+                                 retries_per_batch[i], max_node_retries,
+                                 ",".join(excluded_per_batch[i]))
+                elif verbose:
                     verbose.info("  SQD %s[%d]: mpirun missing on node %s; "
                                  "scheduling retry (%d/%d), excluding %s",
                                  job_label, i, bad_node,
@@ -713,8 +857,31 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                                  ",".join(excluded_per_batch[i]))
                 any_retry = True
                 continue
+            t_node, t_marker = (_transient_failure(workdir, job_ids[i], cfg)
+                                if transient_per_batch[i] < max_transient
+                                else (None, None))
+            if t_marker:
+                transient_per_batch[i] += 1
+                if t_node and t_node not in t_excluded_per_batch[i]:
+                    t_excluded_per_batch[i].append(t_node)
+                _keep_attempt_logs(workdir, transient_per_batch[i])
+                if verbose:
+                    verbose.info("  SQD %s[%d]: %s on node %s (%s); resubmitting "
+                                 "as is (transient retry %d/%d), excluding %s",
+                                 job_label, i, status, t_node or "?", t_marker,
+                                 transient_per_batch[i], max_transient,
+                                 ",".join(excluded_per_batch[i] + t_excluded_per_batch[i]))
+                any_retry = True
+                continue
+            note = (scheduler.retry_note(retries_per_batch[i],
+                                         excluded_per_batch[i], reason)
+                    if scheduler.get(cfg).node_checks else "")
+            if transient_per_batch[i]:
+                n_t = transient_per_batch[i]
+                note += (f" after {n_t} transient retr{'y' if n_t == 1 else 'ies'} "
+                         f"(excluded {','.join(t_excluded_per_batch[i]) or '-'})")
             raise RuntimeError(
-                f"SQD {job_label}[{i}] failed in {workdir} ({status}); "
+                f"SQD {job_label}[{i}] failed in {workdir} ({status}){note}; "
                 f"inspect {log_paths[i]} and slurm.out/slurm.err.")
         if not any_retry:
             return log_paths
@@ -2603,7 +2770,7 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     if not sqd_cfg_user:
         raise ValueError(
             "Cluster solver 'SQD' was requested but config.yaml has no 'sqd:' "
-            "block (sampling source, SBD eigensolver options, per-job 'sqd.slurm').")
+            "block (sampling source, SBD eigensolver options, per-job 'sqd.slurm' / 'sqd.lsf').")
 
     # Workflow-level restart flag lives under ``calculation:``.  When true the
     # SQD solver reuses on-disk artefacts wherever possible: an existing

@@ -10,6 +10,11 @@ environment specifics, plus three matching submission scripts:
     submit_slurm_<name>_gpu.sh      # GPU SBD sub-jobs, CPU HF
     submit_slurm_<name>_gpu_hf.sh   # GPU SBD sub-jobs AND GPU-accelerated HF
 
+For a cluster whose scheduler is LSF (first question) it asks the LSF queue,
+run limit (-W) and memory conventions instead of the Slurm ones, and writes
+``submit_lsf_<name>_<mode>.sh`` scripts (``#BSUB`` directives; submit with
+``bsub < submit_lsf_<name>_<mode>.sh``).
+
 ``calculation_setup.py`` and ``bulk_calculations_setup.py`` discover the
 ``*_HPC_settings.yaml`` files in the working directory and let you pick which
 cluster to target -- so run this ONCE per cluster, then reuse the file.
@@ -51,6 +56,7 @@ except ImportError:
         sys.path.insert(0, _SOURCE)
 try:
     import hpc_settings as hs
+    import scheduler
     from calculation_setup import ask_text, ask_yesno, ask_choice
 except Exception as exc:  # pragma: no cover - import-time environment issue
     sys.exit(
@@ -83,10 +89,114 @@ def ask_lines(prompt):
 # ---------------------------------------------------------------------------
 # Interactive settings builder
 # ---------------------------------------------------------------------------
+def ask_int(prompt, default):
+    """Ask for an integer; fall back to ``default`` on a non-integer answer."""
+    try:
+        return int(ask_text(prompt, str(default)))
+    except ValueError:
+        return int(default)
+
+
+def collect_lsf_settings(name):
+    """The questions for an LSF cluster; returns a (normalized) settings dict.
+
+    Same structure as :func:`collect_settings`, with the LSF queue / run limit
+    / memory conventions in place of Slurm's account / time / partition, and
+    the GPU model as an LSF ``gmodel`` in place of the --gpus-per-node type.
+    """
+    D = hs.LSF_DEFAULTS
+    print("\n--- SBD executable + MPI launcher (CPU and GPU builds) ---")
+    exe_cpu = ask_text("2a) Path to the SBD executable (CPU build)?",
+                       "/path/to/diag_cpu")
+    launcher_cpu = ask_text("2b) Path to the MPI launcher (mpirun) for CPU runs?",
+                            "mpirun")
+    launcher_gpu = ask_text("2c) Path to the MPI launcher (mpirun) for GPU runs?",
+                            launcher_cpu)
+    flavor = ask_choice("2d) How does that mpirun pass environment variables?",
+                        ["openmpi (-x)", "mpich (-env)"]).split()[0]
+    omp = ask_int("2e) OpenMP threads per SBD rank?  (the SBD GPU build needs >= 2)", 1)
+
+    py = ask_text("3) Python interpreter for the sub-jobs?  (LSF passes the "
+                  "submitting environment, so 'python' usually works)", "python")
+
+    print("\n--- LSF queues (bsub -q) and run limits (bsub -W, minutes) ---")
+    labels = {"main": "main EWF driver job", "dump": "fragment DUMP jobs",
+              "fci": "FCI / plain-SCI solve jobs",
+              "parent": "parent SCI_SBD / SQD jobs AND CPU-based child SBD jobs",
+              "gpu": "GPU work (GPU HF and GPU SBD)", "sbd": "child SBD sub-jobs"}
+    queue = {k: ask_text(f"4) Queue -- {labels[k]}?", D["queue"][k])
+             for k in hs.QUEUE_KEYS}
+    time = {k: hs._lsf_time(ask_text(f"5) Run limit (minutes or [hour:]minute) -- "
+                                     f"{labels[k]}?", str(D["time"][k])))
+            for k in hs.TIME_KEYS}
+    mem_per = ask_choice("6a) Is rusage[mem=...] reserved per host or per slot on "
+                         "this cluster?  (bparams -a: RESOURCE_RESERVE_PER_TASK = N "
+                         "-> host, the LSF default; Y -> slot)", ["host", "slot"])
+    mem_unit = ask_choice("6b) Unit of LSF memory limits (LSF_UNIT_FOR_LIMITS)?",
+                          ["GB", "MB", "KB", "TB"])
+    sub_job_mem = ask_int(f"6c) rusage[mem=...] of each SBD sub-job ({mem_unit} "
+                          f"per {mem_per})?", D["sub_job_mem"])
+
+    print("\n--- GPU model(s):  SBD GPU build + LSF gmodel + cpus_per_gpu ---")
+    gtypes = {}
+    first = True
+    while True:
+        if not first and not ask_yesno("Add another GPU model?"):
+            break
+        gname = ask_text("7) GPU model name (e.g. a100; use 'default' if the site "
+                         "exposes a single GPU kind)", "default" if first else "")
+        if not gname:
+            break
+        gexe = ask_text(f"   SBD GPU executable path for '{gname}'?",
+                        "/path/to/diag_gpu")
+        gmodel = ask_text(f"   LSF gmodel for '{gname}' (bhosts -gpu -l; blank = "
+                          "any model)?", "")
+        gcpg = ask_int(f"   support MPI ranks per GPU (cpus_per_gpu) for '{gname}'?", 4)
+        gtypes[gname] = {"exe": gexe, "gmodel": gmodel, "cpus_per_gpu": gcpg}
+        first = False
+    if not gtypes:
+        gtypes = {"default": dict(hs.DEFAULT_GPU_TYPE)}
+
+    print("\n--- CPU environment (loaded inside each CPU sub-job) ---")
+    cpu_modules = ask_lines("8a) 'module load ...' lines for CPU runs (if any):")
+    cpu_paths = ask_lines("8b) 'export PATH/LD_LIBRARY_PATH ...' (or 'source ...') "
+                          "lines for CPU runs:")
+    print("\n--- GPU environment (loaded inside each GPU sub-job / GPU HF job) ---")
+    if ask_yesno("Are the GPU environment lines the same as the CPU ones?"):
+        gpu_modules, gpu_paths = list(cpu_modules), list(cpu_paths)
+    else:
+        gpu_modules = ask_lines("9a) 'module load ...' lines for GPU runs:")
+        gpu_paths = ask_lines("9b) 'export PATH/LD_LIBRARY_PATH ...' (or 'source "
+                              "...') lines for GPU runs:")
+
+    raw = {
+        "name": name,
+        "job_scheduler": "lsf",
+        "sbd": {
+            "exe_cpu": exe_cpu,
+            "mpi_launcher_cpu": launcher_cpu,
+            "mpi_launcher_gpu": launcher_gpu,
+            "mpi_flavor": flavor,
+            "omp_threads": omp,
+        },
+        "python_executable": py,
+        "lsf": {"queue": queue, "time": time, "mem_per": mem_per,
+                "mem_unit": mem_unit, "sub_job_mem": sub_job_mem},
+        "env": {
+            "cpu": {"modules": cpu_modules, "paths": cpu_paths},
+            "gpu": {"modules": gpu_modules, "paths": gpu_paths},
+        },
+        "gpu": {"types": gtypes},
+    }
+    return hs.normalize(raw)
+
+
 def collect_settings():
     """Ask the HPC-definition questions and return a (normalized) settings dict."""
     name = ask_text("1) Name for this HPC (used in the file + submit-script names)?",
                     "MyHPC")
+    if ask_choice("1b) Job scheduler of this HPC?", ["Slurm", "LSF"]) == "LSF":
+        return collect_lsf_settings(name)
 
     # --- 2) SBD executables + MPI launchers -------------------------------
     print("\n--- SBD executable + MPI launcher (CPU and GPU builds) ---")
@@ -192,6 +302,92 @@ def collect_settings():
 # ---------------------------------------------------------------------------
 # Submission-script generation
 # ---------------------------------------------------------------------------
+def _driver_lines(H):
+    """The lines that run the driver, shared by :func:`submit_script` and
+    :func:`submit_script_lsf`."""
+    # Two ways to invoke the driver, and the script ships with the installed
+    # one active:
+    #
+    #   * `ewf-geom-opt` is the console script from `pip install .`.  The run
+    #     folder then holds inputs only, which is the recommended layout.
+    #   * `python EWF-CI_Geom_Opt_HPC.py` needs `cp Source/*.py` into the run
+    #     folder.  Still supported, and what every archived campaign used, so
+    #     it is kept here as a one-line switch rather than deleted.
+    #
+    # A console script takes no -u, so unbuffered output is requested through
+    # the environment instead; without it a killed job loses the tail of its
+    # log, which is the part worth reading.
+    py = hs.python_executable(H)
+    lines = []
+    lines.append("# Unbuffered output: a console script takes no -u.")
+    lines.append("export PYTHONUNBUFFERED=1")
+    lines.append("")
+    # If the site configured an ABSOLUTE interpreter, honour it: a console
+    # script is installed into the same bin/ as the interpreter that owns it,
+    # so `dirname(python)/ewf-geom-opt` is that environment's driver and needs
+    # no activation and no PATH.  Without this the switch to a console script
+    # would quietly discard the site's explicit interpreter and make the
+    # parent job depend on whatever PATH the compute node happens to give it.
+    if os.path.isabs(py):
+        console = os.path.join(os.path.dirname(py), "ewf-geom-opt")
+        lines.append("# Installed package (pip install .), taken from the same"
+                     " environment as the")
+        lines.append(f"# interpreter this site configures ({py}),")
+        lines.append("# so no activation or PATH setup is needed.")
+        lines.append(f"{console} --config config.yaml \\")
+    else:
+        console = "ewf-geom-opt"
+        lines.append("# Installed package (pip install .).  This site"
+                     " configures no absolute")
+        lines.append(f"# interpreter (python_executable: {py}), so the"
+                     " environment holding")
+        lines.append("# ewf-geom-opt must already be active by this point --"
+                     " add the activation")
+        lines.append("# to the preamble above, or set an absolute"
+                     " python_executable for this site.")
+        lines.append("ewf-geom-opt --config config.yaml \\")
+    lines.append("       > EWF-CI_Geom_Opt_HPC.log 2>&1")
+    lines.append("")
+    lines.append("# Flat-file alternative: needs Source/*.py copied into this"
+                 " folder.")
+    lines.append(f"# {py} -u EWF-CI_Geom_Opt_HPC.py --config config.yaml \\")
+    lines.append("#        > EWF-CI_Geom_Opt_HPC.log 2>&1")
+    return lines
+
+
+def submit_script_lsf(H, mode):
+    """Render one ``submit_lsf_<name>_<mode>.sh`` (``#BSUB`` directives, the
+    same three modes as :func:`submit_script`); submit with ``bsub < file``."""
+    gpu_hf = (mode == "gpu_hf")
+    gpu_env = mode in ("gpu", "gpu_hf")
+    L = H["lsf"]
+    mem = hs._mem_amount("200G" if gpu_hf else "100G", L["mem_unit"])
+    resources = {"q": L["queue"]["gpu" if gpu_hf else "main"],
+                 "n": 1,
+                 "W": L["time"]["main"],
+                 "R": f"rusage[mem={mem}]"}
+    if gpu_hf:
+        gm = hs.gmodel(H, hs.default_gpu_type(H))
+        # Not shared with other jobs (a shared GPU ran out of memory on an LSF
+        # cluster; the sub-jobs use the same mode).
+        resources["gpu"] = ("num=1:mode=shared:j_exclusive=yes"
+                            + (f":gmodel={gm}" if gm else ""))
+    header = scheduler.BACKENDS["lsf"].header(
+        "g_opt_ewf", "EWF-CI_Geom_Opt_HPC.lsf.out", "EWF-CI_Geom_Opt_HPC.lsf.err",
+        resources)
+    lines = header.splitlines()
+    lines.insert(1, f"# Submit with:  bsub < submit_lsf_{H['name']}_{mode}.sh")
+    lines.insert(2, f"# rusage[mem=] is in {L['mem_unit']} per {L['mem_per']}"
+                    "   <-- UPDATE to your run")
+    lines.append("")
+    preamble = hs.env_preamble(H, gpu=gpu_env)
+    if preamble:
+        lines.extend(preamble)
+        lines.append("")
+    lines.extend(_driver_lines(H))
+    return "\n".join(lines) + "\n"
+
+
 def submit_script(H, mode):
     """Render one ``submit_slurm_<name>_<mode>.sh`` for ``mode`` in
     ``{'cpu', 'gpu', 'gpu_hf'}``.
@@ -242,52 +438,7 @@ def submit_script(H, mode):
         lines.extend(preamble)
         lines.append("")
 
-    # Two ways to invoke the driver, and the script ships with the installed
-    # one active:
-    #
-    #   * `ewf-geom-opt` is the console script from `pip install .`.  The run
-    #     folder then holds inputs only, which is the recommended layout.
-    #   * `python EWF-CI_Geom_Opt_HPC.py` needs `cp Source/*.py` into the run
-    #     folder.  Still supported, and what every archived campaign used, so
-    #     it is kept here as a one-line switch rather than deleted.
-    #
-    # A console script takes no -u, so unbuffered output is requested through
-    # the environment instead; without it a killed job loses the tail of its
-    # log, which is the part worth reading.
-    py = hs.python_executable(H)
-    lines.append("# Unbuffered output: a console script takes no -u.")
-    lines.append("export PYTHONUNBUFFERED=1")
-    lines.append("")
-    # If the site configured an ABSOLUTE interpreter, honour it: a console
-    # script is installed into the same bin/ as the interpreter that owns it,
-    # so `dirname(python)/ewf-geom-opt` is that environment's driver and needs
-    # no activation and no PATH.  Without this the switch to a console script
-    # would quietly discard the site's explicit interpreter and make the
-    # parent job depend on whatever PATH the compute node happens to give it.
-    if os.path.isabs(py):
-        console = os.path.join(os.path.dirname(py), "ewf-geom-opt")
-        lines.append("# Installed package (pip install .), taken from the same"
-                     " environment as the")
-        lines.append(f"# interpreter this site configures ({py}),")
-        lines.append("# so no activation or PATH setup is needed.")
-        lines.append(f"{console} --config config.yaml \\")
-    else:
-        console = "ewf-geom-opt"
-        lines.append("# Installed package (pip install .).  This site"
-                     " configures no absolute")
-        lines.append(f"# interpreter (python_executable: {py}), so the"
-                     " environment holding")
-        lines.append("# ewf-geom-opt must already be active by this point --"
-                     " add the activation")
-        lines.append("# to the preamble above, or set an absolute"
-                     " python_executable for this site.")
-        lines.append("ewf-geom-opt --config config.yaml \\")
-    lines.append("       > EWF-CI_Geom_Opt_HPC.log 2>&1")
-    lines.append("")
-    lines.append("# Flat-file alternative: needs Source/*.py copied into this"
-                 " folder.")
-    lines.append(f"# {py} -u EWF-CI_Geom_Opt_HPC.py --config config.yaml \\")
-    lines.append("#        > EWF-CI_Geom_Opt_HPC.log 2>&1")
+    lines.extend(_driver_lines(H))
     return "\n".join(lines) + "\n"
 
 
@@ -312,6 +463,7 @@ def main():
     print("=" * 75)
     print("Answer a few questions to describe one cluster.  This writes a")
     print("<name>_HPC_settings.yaml plus three submit_slurm_<name>_*.sh scripts")
+    print("(submit_lsf_<name>_*.sh for an LSF cluster)")
     print("into the current directory; calculation_setup.py / bulk_calculations_"
           "setup.py then discover the settings file here.")
 
@@ -324,8 +476,12 @@ def main():
     print("\n" + "=" * 75)
     _write(settings_path, hs.dump_settings_yaml(H))
     for mode in ("cpu", "gpu", "gpu_hf"):
-        _write(os.path.join(outdir, f"submit_slurm_{name}_{mode}.sh"),
-               submit_script(H, mode), executable=True)
+        if hs.is_lsf(H):
+            _write(os.path.join(outdir, f"submit_lsf_{name}_{mode}.sh"),
+                   submit_script_lsf(H, mode), executable=True)
+        else:
+            _write(os.path.join(outdir, f"submit_slurm_{name}_{mode}.sh"),
+                   submit_script(H, mode), executable=True)
 
     print("=" * 75)
     print("Next steps:")
