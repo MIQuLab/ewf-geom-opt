@@ -61,12 +61,17 @@ time and records the answer in `run_provenance.txt`.
 In each folder's `config.yaml` and `submit_slurm_CCF_gpu.sh`, every line that
 needs attention is marked `<-- UPDATE`. There are three:
 
-1. **The conda environment.** Both files name
-   `.../miniforge3/envs/ewf-pkg`; point them at whatever you called it.
-   `config.yaml`'s `slurm.python_executable` is deliberately an absolute path
+1. **The conda environment.** Every `submit_slurm_CCF_gpu.sh` names
+   `.../miniforge3/envs/ewf-pkg`, and so does `slurm.python_executable` in
+   `EWF-FCI_SCI/config.yaml` and `EWF-FCI_SQD/config.yaml`; point them at
+   whatever you called it. That setting is deliberately an absolute path
    rather than the bare `python` the legacy configs used — the per-fragment
    workers are launched as `<python_executable> <driver path>`, and the legacy
    runs worked only because the login shell's `PATH` already carried the env.
+   `Unfragmented_SCI/config.yaml` has no such line, and should not: that mode
+   has a single "fragment" and launches no per-fragment Python worker, so the
+   driver's own interpreter (`sys.executable`) is already the right answer.
+   The legacy `Unfragmented_SCI` config did not set it either.
 2. **`#SBATCH --partition`.** Set to `defq`, which is what the legacy runs
    used. Confirm it still exists; the SQD/SBD test harness currently uses
    `merzk` instead.
