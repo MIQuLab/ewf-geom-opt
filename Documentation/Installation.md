@@ -96,12 +96,12 @@ The sections below list the dependencies themselves, so that they can also be in
 
 ### Core (always required)
 
-*Covered by `pip install -e .`*
+*Covered by `pip install -e .` — **except Vayesta**, which pip cannot fetch*
 
 - **Python 3** (3.10 or newer)
 - [**NumPy**](https://numpy.org/) and [**SciPy**](https://scipy.org/)
 - [**PySCF**](https://pyscf.org/) — integrals, RHF, Selected-CI, and analytic gradients
-- [**Vayesta**](https://github.com/BoothGroup/Vayesta) — EWF embedding / IAO fragmentation
+- [**Vayesta**](https://github.com/BoothGroup/Vayesta) — EWF embedding / IAO fragmentation. **Install this one yourself**, from the repository: it is not on PyPI, so it is not in `dependencies` and `pip install -e .` will not bring it.
 - [**h5py**](https://www.h5py.org/) — per-fragment cluster / RDM HDF5 dumps
 - [**PyYAML**](https://pyyaml.org/) — reading `config.yaml`
 

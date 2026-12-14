@@ -37,6 +37,10 @@ place.
 ## Getting started
 
 ```bash
+# Vayesta FIRST -- it is not published on PyPI, so pip cannot fetch it as a
+# dependency and it is deliberately not declared as one
+pip install git+https://github.com/BoothGroup/Vayesta.git
+
 git clone https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 pip install -e ".[sella]"          # core + the default geometry optimizer
@@ -47,7 +51,9 @@ ewf-setup                          # interactive: writes a focused config.yaml h
 ewf-geom-opt --config config.yaml
 ```
 
-Pick the extras for the features you intend to run (`sqd`, `sella`, `geometric`, `berny`); the external SBD eigensolver is a separate C++/MPI build. Copying `Source/*.py` into the run folder and calling `python EWF-CI_Geom_Opt_HPC.py` remains supported and is how every campaign under [`Examples/`](Examples/) was run. Full details in [Installation](Documentation/Installation.md).
+**Vayesta is a prerequisite, not a dependency.** No `vayesta` distribution exists on PyPI, so naming it in `pyproject.toml` only made `pip install` fail with `No matching distribution found for vayesta`. It is therefore installed separately, as above. The driver imports it at module scope, so it is needed for *every* run mode — without it even `ewf-geom-opt --help` fails.
+
+Pick the extras for the features you intend to run (`sqd`, `sella`, `geometric`, `berny`); the external SBD eigensolver is a separate C++/MPI build. Note that the `sqd` extra needs **`qc-pyci`** (theochem's PyCI) — PyPI's `pyci` is an unrelated package, and since both import as `pyci`, an older environment carrying the wrong one will shadow the right one. Copying `Source/*.py` into the run folder and calling `python EWF-CI_Geom_Opt_HPC.py` remains supported and is how every campaign under [`Examples/`](Examples/) was run. Full details in [Installation](Documentation/Installation.md).
 
 ---
 
