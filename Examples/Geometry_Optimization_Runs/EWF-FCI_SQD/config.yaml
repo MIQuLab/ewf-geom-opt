@@ -196,7 +196,14 @@ sqd:
   # A crash mid-loop therefore leaves the scratch intact and replayable; only
   # a completed loop is pruned hard.  Expect the bulk of the SQD scratch to be
   # reclaimed at the end of each cluster rather than progressively.
-  prune_scratch: aggressive   # none | safe | aggressive
+  # DELIBERATELY 'safe' for the reproduction gate, not 'aggressive'.  This is
+  # the first run of the two-stage pruning against Legacy_Code/, and if the
+  # gate disagrees the per-batch wavefunctions are the evidence for why --
+  # 'aggressive' deletes exactly those once a loop completes.  Pruning has its
+  # own unit tests; conflating "does the repackaged driver reproduce the
+  # paper" with "does the pruner delete the right files" serves neither.
+  # Switch to 'aggressive' once the gate has passed and disk cost matters.
+  prune_scratch: safe         # none | safe | aggressive
   # NOTE: restart across SQD iterations is driven by the workflow-level
   # calculation.restart flag (or --restart on the CLI); per-solver
   # restart knobs are intentionally not exposed here.  See the header of
