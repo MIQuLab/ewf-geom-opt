@@ -46,8 +46,8 @@ conda activate ewf-pkg
 
 module load gcc/11.2.0 cuda12.3/toolkit/12.3.2 cudnn8.9-cuda12.3/8.9.7.29 boost/1.85.0
 export PATH="/home/liz7/isilon/Zhen/mpich/bin:$PATH"
-export LD_LIBRARY_PATH="/home/liz7/beegfs/liz7/openblasgpu/lib:$LD_LIBRARY_PATH"
-export PATH="/home/liz7/beegfs/liz7/openblasgpu/bin:$PATH"
+export LD_LIBRARY_PATH="/home/liz7/isilon/Zhen/openblasgpu/lib:$LD_LIBRARY_PATH"
+export PATH="/home/liz7/isilon/Zhen/openblasgpu/bin:$PATH"
 
 # Record what actually ran, so a surprising comparison against Legacy_Code/
 # can be traced to an environment rather than to the code.  The `install`
