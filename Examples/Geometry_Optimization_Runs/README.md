@@ -53,8 +53,10 @@ cd /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization
 conda create -n ewf-pkg --clone ewf        # or build the env from scratch
 conda activate ewf-pkg
 
-# CHECK FIRST: qc-pyci ships wheels for CPython 3.10-3.13 only.  On 3.14 pip
-# falls back to the sdist and needs a C++ toolchain.
+# CHECK FIRST: qc-pyci ships wheels for CPython 3.10-3.13 only.  Above that
+# pip falls back to the sdist, which compiles nothing -- it just repackages the
+# prebuilt Linux _pyci.so it carries.  That happens to work here (CCF is Linux
+# x86-64) but it is luck, so verify the import below rather than the install.
 python -c "import sys; print(sys.version)"
 
 # The clone may carry the WRONG PyCI.  Until 2026-12-13 the [sqd] extra named

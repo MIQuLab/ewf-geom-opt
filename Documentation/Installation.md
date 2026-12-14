@@ -36,7 +36,7 @@ pip install -e ".[sella]"            # or ".[sella,sqd]" -- see "Which extras" b
 > | | newest CPython with a Linux wheel |
 > |---|---|
 > | `h5py` | **3.14** — on 3.15 pip builds it and needs `libhdf5` (`error: libhdf5.so: cannot open shared object file`) |
-> | `qc-pyci` (the `sqd` extra) | **3.13** — above that it compiles, which works given a C++ toolchain |
+> | `qc-pyci` (the `sqd` extra) | **3.13** — above that pip uses the sdist, which does not compile anything: it just repackages the Linux `_pyci.so` it ships, so it works on Linux x86-64 and nowhere else ([details](#-macos-qc-pyci-cannot-be-made-to-work-so-ext-sqd-is-linux-only)) |
 > | `pyscf` | *no wheels at any version* — always a source build from PyPI |
 >
 > Taking numpy, scipy, h5py and pyscf from **conda-forge** sidesteps all of
@@ -44,6 +44,50 @@ pip install -e ".[sella]"            # or ".[sella,sqd]" -- see "Which extras" b
 > h5py`, `pip install vayesta` and `pip install -e ".[sqd,sella]"` all fail
 > with the same `libhdf5.so` error, because each one ends up building h5py.
 > Installing them in a different order does not help.
+
+#### Already created the environment without the compilers?
+
+A very common near-miss is an environment made like this:
+
+```bash
+conda create -n ewf-pkg -c conda-forge python=3.12 numpy scipy h5py pyscf pyyaml
+```
+
+That is the hard half, and it is correct — h5py and pyscf are the ones that
+hurt to build. Nothing needs recreating; add the rest in place:
+
+```bash
+conda activate ewf-pkg
+conda install -c conda-forge c-compiler cxx-compiler fortran-compiler cmake \
+    openblas cvxpy threadpoolctl
+pip install git+https://github.com/BoothGroup/Vayesta.git
+pip install -e ".[sella]"             # or ".[sella,sqd]"
+```
+
+The compilers are for **Vayesta**, which is a scikit-build-core project built
+from source; it has no wheel and no conda-forge package. `pip install` alone
+fails on a bare environment with a CMake or compiler error, which reads like a
+Vayesta bug but is a missing toolchain. Installing it *after* step 1 means pip
+sees numpy, scipy, h5py and pyscf already satisfied and compiles only Vayesta
+itself — install it before them and pip pulls its own copies from PyPI,
+putting you back in the source-build trap.
+
+#### Verifying the install
+
+Five checks, in the order things break:
+
+```bash
+python -c "import sys; print(sys.version)"                    # expect 3.10-3.13
+python -c "import h5py, pyscf; print('binaries OK')"           # the conda-forge half
+python -c "import vayesta; print('vayesta', vayesta.__version__)"
+python -c "import pyci; print(pyci.fullci_wfn)"                # only with [sqd]
+ewf-geom-opt --help | head -3
+```
+
+The last line is the real test: the driver imports Vayesta, PySCF and h5py at
+module scope, so if `--help` prints, the core stack is sound. Note it is *not*
+enough on its own — it passes with the wrong PyCI installed, and that failure
+surfaces only in the ext-SQD stage of a real run.
 
 #### Cloning without the Trp-cage archive
 
@@ -195,8 +239,15 @@ The sections below list the dependencies themselves, so that they can also be in
 - [**PyYAML**](https://pyyaml.org/) — reading `config.yaml`
 
 ```bash
-pip install numpy scipy pyscf h5py pyyaml
+# Prefer conda-forge for the compiled four -- pyscf has no PyPI wheels at any
+# version and h5py none past cp314, so pip builds them and needs HDF5/BLAS
+# headers.  This is the single most common install failure.
+conda install -c conda-forge numpy scipy h5py pyscf pyyaml
 pip install git+https://github.com/BoothGroup/Vayesta.git   # not on PyPI
+
+# pip-only is fine on a Python that still has wheels (3.10-3.13) and where
+# libhdf5 development headers are present:
+pip install numpy scipy pyscf h5py pyyaml
 ```
 
 ### Geometry optimizer backend (install only the one you use)
@@ -231,7 +282,7 @@ The optimizer is imported **lazily**, only when its backend is selected via `geo
 Needed only when `sqd.sample_on_the_fly` is true (drawing fresh samples from an IBM backend); not needed when a pre-collected `count_dict.txt` is supplied:
 
 - [Qiskit](https://www.ibm.com/quantum/qiskit) + [`qiskit-ibm-runtime`](https://github.com/Qiskit/qiskit-ibm-runtime) + [`qiskit-addon-sqd`](https://github.com/Qiskit/qiskit-addon-sqd)
-- [`ffsim`](https://github.com/qiskit-community/ffsim), [`rustworkx`](https://www.rustworkx.org/), and [`pyci`](https://github.com/theochem/PyCI)
+- [`ffsim`](https://github.com/qiskit-community/ffsim), [`rustworkx`](https://www.rustworkx.org/), and [`qc-pyci`](https://github.com/theochem/PyCI)
 - a configured **IBM Quantum** account (for live sampling / circuit transpilation)
 
 ```bash
@@ -242,10 +293,71 @@ pip install qiskit qiskit-ibm-runtime "qiskit-addon-sqd==0.14.1" ffsim rustworkx
 > distribution name `qc-pyci` and imported as `pyci`. PyPI's `pyci` is an
 > unrelated package (a CI server) that installs without complaint, so the
 > error appears much later, as `AttributeError: module 'pyci' has no
-> attribute 'fullci_wfn'` in the ext-SQD stage. Its wheels are Linux-only
-> (CPython 3.10–3.13); elsewhere pip builds it from source.
+> attribute 'fullci_wfn'` in the ext-SQD stage — after the whole SQD loop has
+> been paid for. Upgrading an older environment? `pip uninstall -y pyci` first:
+> both occupy the same import name, so the wrong one shadows the right one.
 
 The `qiskit-addon-sqd` version is pinned for the reason given [above](#1-pip-install-preferred); `pip install -e ".[sqd]"` applies the same pin.
+
+#### ⚠️ macOS: `qc-pyci` cannot be made to work, so ext-SQD is Linux-only
+
+`qc-pyci` publishes manylinux / musllinux wheels for CPython 3.10–3.13 and
+**no macOS wheels at all**. On macOS the install nevertheless *appears to
+succeed*, which is the trap. Three things were tried; all three fail:
+
+| what you try | what happens |
+|---|---|
+| `pip install qc-pyci` | **Installs cleanly**, then `import pyci` raises `ImportError: dlopen(.../_pyci.so): tried: ... (slice is not valid mach-o file)` |
+| `pip install git+https://github.com/theochem/PyCI.git` | **Installs cleanly**, then `import pyci` raises `ModuleNotFoundError: No module named 'pyci._pyci'` |
+| `make` in a PyCI checkout (the real build) | Fails to compile — two independent errors, below |
+
+The first row is the one that wastes an afternoon. PyCI's `setup.py` declares
+`has_ext_modules() == True` but never compiles anything — the extension is
+built by a separate `make`, and the PyPI sdist was packed **after** that make
+ran on Linux, so it carries a prebuilt `pyci/_pyci.so`. `file` on the object
+installed inside the macOS wheel confirms it: `ELF 64-bit LSB shared object,
+x86-64`. pip repackages that Linux binary, tags the wheel
+`...-cp312-cp312-macosx_11_0_arm64.whl`, and reports success. Nothing is wrong
+with your toolchain; Apple clang was never invoked.
+
+Building from the repository instead compiles nothing either (same `setup.py`),
+which is why row two installs a wheel with no extension module in it.
+
+Running `make` by hand does attempt the real compile, and that is where the
+actual blocker shows up — PyCI's C++ assumes Linux and libstdc++:
+
+1. `pyci/include/pyci.h` declares `typedef std::pair<ulong, ulong> Hash;` and
+   passes `&h.first` to SpookyHash's `uint64 *`. On Linux LP64 `uint64_t` *is*
+   `unsigned long`, so these agree; on macOS `uint64_t` is `unsigned long
+   long`, so they do not, and the build stops at `onespinwfn.cpp`. This line
+   is identical in every release from v1.0.0 to v1.0.3.
+2. Patching that typedef gets further and then hits libc++, whose
+   `std::sort` / `partial_sort` reject PyCI's `sort_with_arg` proxy iterator
+   (`does not provide a subscript operator`, `no matching function for call to
+   '__sort3'`). libstdc++ accepts it; libc++ does not.
+
+The second one is not a one-line fix, so **there is no macOS path**. What to
+do instead:
+
+- **Run ext-SQD on Linux** — the cluster, a container, or WSL. This is the
+  normal case anyway: ext-SQD submits SBD/MPI jobs, which already require the
+  cluster.
+- **On macOS, set `sqd.ext_sqd: false`.** Everything else works. PyCI is
+  imported lazily, only inside the augmentation branch, so a macOS machine
+  runs plain SQD, every classical solver, the whole test suite and
+  `ewf-geom-opt --help` with a broken or absent PyCI. If you forget, the
+  driver says so plainly rather than crashing obscurely:
+  `ext-SQD requires the 'PyCI' package ... Set sqd.ext_sqd: false to run
+  plain SQD, which needs no PyCI.`
+
+**Linux x86-64 users are unaffected** — the wheel is used on 3.10–3.13, and
+even above that the shipped ELF matches the platform, so the sdist path works
+by accident. Everywhere, this is the one dependency where "it installed fine"
+proves nothing. Check it:
+
+```bash
+python -c "import pyci; print(pyci.fullci_wfn)"
+```
 
 ### Utilities
 

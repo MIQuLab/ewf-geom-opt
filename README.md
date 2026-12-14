@@ -62,12 +62,36 @@ ewf-setup                          # interactive: writes a focused config.yaml h
 ewf-geom-opt --config config.yaml
 ```
 
+Check it worked before going further — each of these fails *late and expensively* otherwise:
+
+```bash
+python -c "import sys; print(sys.version)"                        # 3.10-3.13
+python -c "import h5py, pyscf; print('binaries OK')"
+python -c "import vayesta; print('vayesta', vayesta.__version__)"
+python -c "import pyci; print(pyci.fullci_wfn)"                   # only with [sqd]
+ewf-geom-opt --help | head -3
+```
+
+### Which extras
+
 | install | cluster solvers you can run | what `sqd` adds |
 |---|---|---|
 | `".[sella]"` | `FCI`, `SCI`, `SCI_SBD`, `FCI_SBD`, `CCSD` | — |
 | `".[sella,sqd]"` | all of the above **+ `SQD`** | Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd` (pinned), `ffsim`, `rustworkx`, `qc-pyci` |
 
-`sella` is the default geometry optimizer; swap it for `geometric` or `berny` if you set `geomopt.optimizer` to one of those. **The `SCI_SBD`, `FCI_SBD` and `SQD` solvers all additionally need the external SBD eigensolver**, a separate C++/MPI build that is not a Python package — neither extra provides it. Only `FCI`, `SCI` and `CCSD` run from a pip install alone.
+`sella` is the default geometry optimizer; swap it for `geometric` or `berny` if you set `geomopt.optimizer` to one of those.
+
+**The `SCI_SBD`, `FCI_SBD` and `SQD` solvers all additionally need the external SBD eigensolver**, a separate C++/MPI build that is not a Python package — neither extra provides it. From a pip install alone, the solvers that run are `FCI`, `SCI` and `CCSD`.
+
+### Three things that bite
+
+**Vayesta is a prerequisite, not a dependency.** No `vayesta` distribution exists on PyPI *or* conda-forge, so naming it in `pyproject.toml` only made `pip install` fail with `No matching distribution found for vayesta`. It is built from its repository, as above, which is why the conda line installs compilers. The driver imports it at module scope, so it is needed for *every* run mode — without it even `ewf-geom-opt --help` fails.
+
+**Use Python 3.10–3.13.** `pyproject.toml` says 3.10+, but the binary dependencies set the real ceiling: `h5py` has no wheel past cp314, `qc-pyci` none past cp313, and `pyscf` ships no wheels at all. On a newer interpreter pip silently switches to building them from source and dies with `error: libhdf5.so: cannot open shared object file`. Taking them from conda-forge, as above, avoids this entirely.
+
+**`qc-pyci`, not `pyci`.** The `sqd` extra needs theochem's PyCI, published as `qc-pyci`. PyPI's `pyci` is an unrelated package (a CI server); both import as `pyci`, so an environment carrying the wrong one shadows the right one and ext-SQD fails only after the whole SQD loop has run. If you are upgrading an older environment, `pip uninstall -y pyci` first.
+
+> **⚠️ On macOS, `qc-pyci` installs successfully and then cannot be imported.** It ships no macOS wheels, and its sdist contains a *prebuilt Linux `_pyci.so`* instead of compiling its C++ — so pip happily repackages an ELF binary into a `macosx_arm64` wheel and `import pyci` dies with `slice is not valid mach-o file`. Building from the repository does not help (its `setup.py` compiles nothing), and the real `make` build fails against libc++. **ext-SQD is Linux-only.** On macOS set `sqd.ext_sqd: false`; PyCI is imported lazily, so everything else — plain SQD, all classical solvers, the test suite — works without it. [Details](Documentation/Installation.md#-macos-qc-pyci-cannot-be-made-to-work-so-ext-sqd-is-linux-only).
 
 ### Cloning without the 6.4 GB Trp-cage archive
 
@@ -81,11 +105,9 @@ git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
 
 You still get `Source/`, `Utilities/`, `tests/`, `Documentation/`, `Examples/HPC_Settings/` and the whole of `Examples/Geometry_Optimization_Runs/` (acetone, including `Legacy_Code/`), so `pip install -e .` and every acetone example work normally. Add `--depth 1` if you do not need history. To bring Trp-cage back later, `git sparse-checkout disable`.
 
-**Vayesta is a prerequisite, not a dependency.** No `vayesta` distribution exists on PyPI (nor on conda-forge), so naming it in `pyproject.toml` only made `pip install` fail with `No matching distribution found for vayesta`. It is therefore installed separately, as above. The driver imports it at module scope, so it is needed for *every* run mode — without it even `ewf-geom-opt --help` fails.
+### Without installing at all
 
-**Use Python 3.10–3.13.** `pyproject.toml` says 3.10+, but the binary dependencies set the real ceiling: `h5py` has no wheel past cp314, `qc-pyci` none past cp313, and `pyscf` ships no wheels at all. On a newer interpreter pip silently switches to building them from source and dies with `error: libhdf5.so: cannot open shared object file` — which is why the recipe above takes them from conda-forge instead. See [Installation](Documentation/Installation.md) for the full table.
-
-Pick the extras for the features you intend to run (`sqd`, `sella`, `geometric`, `berny`); the external SBD eigensolver is a separate C++/MPI build. Note that the `sqd` extra needs **`qc-pyci`** (theochem's PyCI) — PyPI's `pyci` is an unrelated package, and since both import as `pyci`, an older environment carrying the wrong one will shadow the right one. Copying `Source/*.py` into the run folder and calling `python EWF-CI_Geom_Opt_HPC.py` remains supported and is how every campaign under [`Examples/`](Examples/) was run. Full details in [Installation](Documentation/Installation.md).
+Copying `Source/*.py` into the run folder and calling `python EWF-CI_Geom_Opt_HPC.py --config config.yaml` remains supported, and is how every campaign under [`Examples/`](Examples/) was run. The dependencies are the same; only the console scripts are missing. See [Installation](Documentation/Installation.md).
 
 ---
 
