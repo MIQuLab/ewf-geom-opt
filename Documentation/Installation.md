@@ -9,13 +9,41 @@ There are two supported ways to get the code, and they can coexist on the same m
 ### 1. `pip install` (preferred)
 
 ```bash
-# Vayesta FIRST -- it is not on PyPI, so pip cannot fetch it for you
+# 1. The compiled stack from conda-forge, on a Python that still has wheels.
+#    Do NOT let pip build these: pyscf is sdist-only on PyPI, and h5py has no
+#    wheel past cp314, so pip compiles them and needs HDF5/BLAS headers.
+conda create -n ewf -c conda-forge python=3.12 \
+    numpy scipy h5py pyscf pyyaml cvxpy threadpoolctl \
+    c-compiler cxx-compiler fortran-compiler cmake openblas
+conda activate ewf
+
+# 2. Vayesta -- not on PyPI and not on conda-forge, so it is built from the
+#    repository.  It is a scikit-build-core project: the compilers above are
+#    what it needs.  Step 1 already satisfies its Python dependencies, so
+#    this compiles only Vayesta itself.
 pip install git+https://github.com/BoothGroup/Vayesta.git
 
+# 3. This package.
 git clone https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 pip install -e ".[sella]"            # or ".[sella,sqd]" -- see "Which extras" below
 ```
+
+> **Supported Python: 3.10–3.13 in practice.** `pyproject.toml` says 3.10+,
+> but the binary dependencies set a real ceiling and they fail *late*, during
+> a source build, rather than at resolution:
+>
+> | | newest CPython with a Linux wheel |
+> |---|---|
+> | `h5py` | **3.14** — on 3.15 pip builds it and needs `libhdf5` (`error: libhdf5.so: cannot open shared object file`) |
+> | `qc-pyci` (the `sqd` extra) | **3.13** — above that it compiles, which works given a C++ toolchain |
+> | `pyscf` | *no wheels at any version* — always a source build from PyPI |
+>
+> Taking numpy, scipy, h5py and pyscf from **conda-forge** sidesteps all of
+> this, which is why step 1 above does. On a 3.15 interpreter, `pip install
+> h5py`, `pip install vayesta` and `pip install -e ".[sqd,sella]"` all fail
+> with the same `libhdf5.so` error, because each one ends up building h5py.
+> Installing them in a different order does not help.
 
 #### Cloning without the Trp-cage archive
 

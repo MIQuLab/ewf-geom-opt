@@ -37,8 +37,16 @@ place.
 ## Getting started
 
 ```bash
-# Vayesta FIRST -- it is not published on PyPI, so pip cannot fetch it as a
-# dependency and it is deliberately not declared as one
+# The compiled stack from conda-forge, on a Python that still has wheels.
+# pyscf is sdist-only on PyPI and h5py has no wheel past cp314, so letting
+# pip build them needs HDF5/BLAS headers and usually fails on a cluster.
+conda create -n ewf -c conda-forge python=3.12 \
+    numpy scipy h5py pyscf pyyaml cvxpy threadpoolctl \
+    c-compiler cxx-compiler fortran-compiler cmake openblas
+conda activate ewf
+
+# Vayesta next: not on PyPI and not on conda-forge, so it is compiled from
+# the repository (scikit-build-core -- hence the compilers above)
 pip install git+https://github.com/BoothGroup/Vayesta.git
 
 git clone https://github.com/MIQuLab/ewf-geom-opt.git
@@ -73,7 +81,9 @@ git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
 
 You still get `Source/`, `Utilities/`, `tests/`, `Documentation/`, `Examples/HPC_Settings/` and the whole of `Examples/Geometry_Optimization_Runs/` (acetone, including `Legacy_Code/`), so `pip install -e .` and every acetone example work normally. Add `--depth 1` if you do not need history. To bring Trp-cage back later, `git sparse-checkout disable`.
 
-**Vayesta is a prerequisite, not a dependency.** No `vayesta` distribution exists on PyPI, so naming it in `pyproject.toml` only made `pip install` fail with `No matching distribution found for vayesta`. It is therefore installed separately, as above. The driver imports it at module scope, so it is needed for *every* run mode — without it even `ewf-geom-opt --help` fails.
+**Vayesta is a prerequisite, not a dependency.** No `vayesta` distribution exists on PyPI (nor on conda-forge), so naming it in `pyproject.toml` only made `pip install` fail with `No matching distribution found for vayesta`. It is therefore installed separately, as above. The driver imports it at module scope, so it is needed for *every* run mode — without it even `ewf-geom-opt --help` fails.
+
+**Use Python 3.10–3.13.** `pyproject.toml` says 3.10+, but the binary dependencies set the real ceiling: `h5py` has no wheel past cp314, `qc-pyci` none past cp313, and `pyscf` ships no wheels at all. On a newer interpreter pip silently switches to building them from source and dies with `error: libhdf5.so: cannot open shared object file` — which is why the recipe above takes them from conda-forge instead. See [Installation](Documentation/Installation.md) for the full table.
 
 Pick the extras for the features you intend to run (`sqd`, `sella`, `geometric`, `berny`); the external SBD eigensolver is a separate C++/MPI build. Note that the `sqd` extra needs **`qc-pyci`** (theochem's PyCI) — PyPI's `pyci` is an unrelated package, and since both import as `pyci`, an older environment carrying the wrong one will shadow the right one. Copying `Source/*.py` into the run folder and calling `python EWF-CI_Geom_Opt_HPC.py` remains supported and is how every campaign under [`Examples/`](Examples/) was run. Full details in [Installation](Documentation/Installation.md).
 
