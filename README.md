@@ -43,13 +43,35 @@ pip install git+https://github.com/BoothGroup/Vayesta.git
 
 git clone https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
-pip install -e ".[sella]"          # core + the default geometry optimizer
+
+# pick ONE, by which cluster solvers you intend to run:
+pip install -e ".[sella]"          # classical: FCI / SCI / SCI_SBD / FCI_SBD
+pip install -e ".[sella,sqd]"      # quantum-centric: the above + the SQD solver
 
 mkdir my_run && cd my_run
 ewf-hpc-setup                      # once per cluster: describes your site, writes submit scripts
 ewf-setup                          # interactive: writes a focused config.yaml here
 ewf-geom-opt --config config.yaml
 ```
+
+| install | cluster solvers you can run | what `sqd` adds |
+|---|---|---|
+| `".[sella]"` | `FCI`, `SCI`, `SCI_SBD`, `FCI_SBD`, `CCSD` | — |
+| `".[sella,sqd]"` | all of the above **+ `SQD`** | Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd` (pinned), `ffsim`, `rustworkx`, `qc-pyci` |
+
+`sella` is the default geometry optimizer; swap it for `geometric` or `berny` if you set `geomopt.optimizer` to one of those. **The `SCI_SBD`, `FCI_SBD` and `SQD` solvers all additionally need the external SBD eigensolver**, a separate C++/MPI build that is not a Python package — neither extra provides it. Only `FCI`, `SCI` and `CCSD` run from a pip install alone.
+
+### Cloning without the 6.4 GB Trp-cage archive
+
+A full clone is **~6.9 GB**, of which `Examples/Trp-cage_Single_Point/` is **6.4 GB** — the archived miniprotein campaign. If you are not re-running Trp-cage, skip it and the checkout drops to **~470 MB**:
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/MIQuLab/ewf-geom-opt.git
+cd ewf-geom-opt
+git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
+```
+
+You still get `Source/`, `Utilities/`, `tests/`, `Documentation/`, `Examples/HPC_Settings/` and the whole of `Examples/Geometry_Optimization_Runs/` (acetone, including `Legacy_Code/`), so `pip install -e .` and every acetone example work normally. Add `--depth 1` if you do not need history. To bring Trp-cage back later, `git sparse-checkout disable`.
 
 **Vayesta is a prerequisite, not a dependency.** No `vayesta` distribution exists on PyPI, so naming it in `pyproject.toml` only made `pip install` fail with `No matching distribution found for vayesta`. It is therefore installed separately, as above. The driver imports it at module scope, so it is needed for *every* run mode — without it even `ewf-geom-opt --help` fails.
 

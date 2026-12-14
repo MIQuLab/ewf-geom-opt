@@ -14,8 +14,69 @@ pip install git+https://github.com/BoothGroup/Vayesta.git
 
 git clone https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
-pip install -e .
+pip install -e ".[sella]"            # or ".[sella,sqd]" -- see "Which extras" below
 ```
+
+#### Cloning without the Trp-cage archive
+
+A full clone is **~6.9 GB**. One directory accounts for **6.4 GB** of it:
+`Examples/Trp-cage_Single_Point/`, the archived miniprotein campaign
+(`JCTC_2026/` 3.4 GB and `Latest_Implementation/` 3.0 GB). Everything else in
+the repository — all the source, the tests, and the complete acetone
+geometry-optimization examples with their legacy reference runs — comes to
+about **470 MB**.
+
+If you are not re-running Trp-cage, leave it out:
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/MIQuLab/ewf-geom-opt.git
+cd ewf-geom-opt
+git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
+```
+
+- `--filter=blob:none` makes it a *partial* clone: file contents are fetched
+  on demand rather than up front, so the excluded 6.4 GB is never downloaded.
+  GitHub supports this; some other hosts and `file://` paths do not, and git
+  prints `filtering not recognized by server` and falls back to a full fetch.
+- `--sparse` starts with only the top-level files checked out; the
+  `sparse-checkout set` line then adds everything back *except* Trp-cage.
+  `--no-cone` is what allows the `!` exclusion pattern.
+- Add `--depth 1` if you do not need the history either.
+
+What you keep: `Source/`, `Utilities/`, `tests/`, `Documentation/`,
+`Examples/HPC_Settings/`, `Examples/Unfragmented_SQD_from_FCIDUMP/` and the
+whole of `Examples/Geometry_Optimization_Runs/` — including `Legacy_Code/`,
+so the acetone comparison in
+[`Examples/Geometry_Optimization_Runs/README.md`](../Examples/Geometry_Optimization_Runs/README.md)
+still runs. `pip install -e .` is unaffected: it reads `pyproject.toml`,
+`Source/` and `Utilities/`, none of which are sparse-excluded.
+
+To get Trp-cage back later, `git sparse-checkout disable` (and `git fetch
+--refetch` if you also used `--depth 1`).
+
+#### Which extras
+
+```bash
+pip install -e ".[sella]"            # classical cluster solvers
+pip install -e ".[sella,sqd]"        # quantum-centric: adds the SQD solver
+```
+
+| install | cluster solvers | needs an IBM Quantum account |
+|---|---|---|
+| `".[sella]"` | `FCI`, `SCI`, `SCI_SBD`, `FCI_SBD`, `CCSD` | no |
+| `".[sella,sqd]"` | the above **+ `SQD`** | yes, when `sqd.sample_on_the_fly: true` |
+
+Take `".[sella]"` for SCI/SBD-driven geometry optimization, and
+`".[sella,sqd]"` for the quantum-centric workflow. The `sqd` extra is purely
+additive — it does not change how the classical solvers behave — so
+installing it when unsure costs only download size.
+
+**Neither extra installs the SBD eigensolver.** `SCI_SBD`, `FCI_SBD` and
+`SQD` all shell out to it, and it is a separate C++/MPI build with no Python
+packaging; see
+[External SBD eigensolver](#external-sbd-eigensolver-only-for-the-sci_sbd--fci_sbd--sqd-solvers)
+below. From a pip install alone, the solvers that run are `FCI`, `SCI` and
+`CCSD`.
 
 > **Why Vayesta is a separate step.** There is no `vayesta` distribution on
 > PyPI. It is therefore *not* listed in `pyproject.toml`'s `dependencies`,
@@ -128,11 +189,11 @@ The optimizer is imported **lazily**, only when its backend is selected via `geo
 
 - [**gpu4pyscf**](https://github.com/pyscf/gpu4pyscf) — runs the reference SCF on an NVIDIA GPU. Install the build matching your CUDA toolkit, e.g. `pip install gpu4pyscf-cuda12x`. Not needed for the default CPU SCF; density fitting (`hf.density_fit: true`) is independent and works on CPU without it. See [Configuration → Hartree–Fock acceleration](Usage.md#hartreefock-acceleration-hf).
 
-### External SBD eigensolver (only for the `SCI_SBD` / `SQD` solvers)
+### External SBD eigensolver (only for the `SCI_SBD` / `FCI_SBD` / `SQD` solvers)
 
 *Not covered by any extra — not a Python package*
 
-- The **SBD** binary — a separate C++/MPI build (MPI + OpenMP + BLAS/LAPACK); see [`SBD repository`](https://github.com/r-ccs-cms/sbd). Not needed for FCI / SCI solvers or for the `circuits` task.
+- The **SBD** binary — a separate C++/MPI build (MPI + OpenMP + BLAS/LAPACK); see [`SBD repository`](https://github.com/r-ccs-cms/sbd). Not needed for the `FCI`, `SCI` or `CCSD` solvers, nor for the `circuits` task.
 - An **MPI launcher** (`mpirun`) reachable from the compute nodes.
 
 ### SQD quantum sampling (only for the `SQD` solver with on-the-fly sampling)
