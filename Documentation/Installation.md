@@ -9,10 +9,28 @@ There are two supported ways to get the code, and they can coexist on the same m
 ### 1. `pip install` (preferred)
 
 ```bash
+# Vayesta FIRST -- it is not on PyPI, so pip cannot fetch it for you
+pip install git+https://github.com/BoothGroup/Vayesta.git
+
 git clone https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 pip install -e .
 ```
+
+> **Why Vayesta is a separate step.** There is no `vayesta` distribution on
+> PyPI. It is therefore *not* listed in `pyproject.toml`'s `dependencies`,
+> because listing it would make `pip install -e .` fail here with
+> `No matching distribution found for vayesta` — pip cannot install something
+> no index carries. Install it from the
+> [BoothGroup repository](https://github.com/BoothGroup/Vayesta) first and
+> `pip install -e .` resolves cleanly. Sites that build Vayesta against a
+> particular BLAS should keep doing so; this project does not pin it.
+>
+> Vayesta is needed for **every** run, not only `run_mode: ewf`: the driver
+> imports it at module scope, so without it even `ewf-geom-opt --help`
+> fails with `ModuleNotFoundError: No module named 'vayesta'`. It is a
+> prerequisite, not an extra — the only reason it is not in `dependencies`
+> is that pip has nowhere to fetch it from.
 
 The project installs as the importable package **`ewf_geom_opt`** and provides five console scripts, each a drop-in substitute for running the same file from a checkout:
 
@@ -88,7 +106,8 @@ The sections below list the dependencies themselves, so that they can also be in
 - [**PyYAML**](https://pyyaml.org/) — reading `config.yaml`
 
 ```bash
-pip install numpy scipy pyscf vayesta h5py pyyaml
+pip install numpy scipy pyscf h5py pyyaml
+pip install git+https://github.com/BoothGroup/Vayesta.git   # not on PyPI
 ```
 
 ### Geometry optimizer backend (install only the one you use)

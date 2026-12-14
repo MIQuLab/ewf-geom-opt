@@ -24,7 +24,21 @@ dependencies = [
     "numpy",
     "scipy",
     "pyscf",
-    "vayesta",
+    # Vayesta is REQUIRED for `run_mode: ewf` but is deliberately NOT listed
+    # here, because it cannot be listed here: it is not published on PyPI (no
+    # `vayesta`, `Vayesta` or `pyvayesta` distribution exists), so naming it
+    # made `pip install -e .` -- the first command in Documentation/
+    # Installation.md -- fail outright in a clean environment with
+    # "No matching distribution found for vayesta".  Every CI job worked
+    # around that with `--no-deps`, which hid the breakage rather than fixing
+    # it.  Install it first, from its repository:
+    #
+    #     pip install git+https://github.com/BoothGroup/Vayesta.git
+    #
+    # A PEP 508 direct reference (`vayesta @ git+https://...`) was considered
+    # and rejected: it would pin every user to one checkout of a dependency
+    # that sites build themselves against their own BLAS, and it makes the
+    # distribution unpublishable to any index.
     "h5py",
     "pyyaml",
 ]
