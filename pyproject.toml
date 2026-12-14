@@ -49,7 +49,15 @@ sqd = [
     "qiskit-addon-sqd==0.14.1",
     "ffsim",
     "rustworkx",
-    "pyci",
+    # theochem's PyCI, which `sqd_solver.py` imports as `pyci` and calls
+    # `fullci_wfn` on.  The distribution name is `qc-pyci`, NOT `pyci`: PyPI's
+    # `pyci` is an unrelated package (a continuous-integration server for
+    # GitHub and MediaWiki, last released at 0.0.4) that installs cleanly, so
+    # the mistake surfaces only when ext-SQD reaches `pyci.fullci_wfn` and
+    # raises AttributeError, after the SQD loop has already been paid for.
+    # Wheels are Linux-only (cp310-cp313 manylinux/musllinux); on macOS pip
+    # builds the sdist.  See Documentation/Installation.md.
+    "qc-pyci",
 ]
 # Geometry optimizers: you only need the one you intend to run.
 sella = ["sella", "ase"]

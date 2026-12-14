@@ -127,8 +127,15 @@ Needed only when `sqd.sample_on_the_fly` is true (drawing fresh samples from an 
 - a configured **IBM Quantum** account (for live sampling / circuit transpilation)
 
 ```bash
-pip install qiskit qiskit-ibm-runtime "qiskit-addon-sqd==0.14.1" ffsim rustworkx pyci
+pip install qiskit qiskit-ibm-runtime "qiskit-addon-sqd==0.14.1" ffsim rustworkx qc-pyci
 ```
+
+> **`qc-pyci`, not `pyci`.** theochem's PyCI is published under the
+> distribution name `qc-pyci` and imported as `pyci`. PyPI's `pyci` is an
+> unrelated package (a CI server) that installs without complaint, so the
+> error appears much later, as `AttributeError: module 'pyci' has no
+> attribute 'fullci_wfn'` in the ext-SQD stage. Its wheels are Linux-only
+> (CPython 3.10–3.13); elsewhere pip builds it from source.
 
 The `qiskit-addon-sqd` version is pinned for the reason given [above](#1-pip-install-preferred); `pip install -e ".[sqd]"` applies the same pin.
 
