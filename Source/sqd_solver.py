@@ -762,6 +762,100 @@ def _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
             f"{log_path} and slurm.{{out,err}}.")
 
 
+# What SBD's GPU build writes to its log when it runs out of GPU memory: Thrust's
+# bad_alloc ("out of memory"), the CUDA error name, or a failed cuMemcpy when the
+# allocation fails inside MPI's CUDA path.
+_EXT_SQD_OOM_MARKERS = ("out of memory", "cudaErrorMemoryAllocation",
+                        "CUDA: Error in cuMemcpy")
+
+
+def _submit_ext_sqd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
+                        verbose=None, job_label="extsqd", tag="ext-SQD"):
+    """Submit the final SBD job; on a CUDA out-of-memory failure, retry it on
+    more GPUs (opt-in).
+
+    ``job_label`` / ``tag`` name the job for the scheduler and for this
+    function's own messages.  They are parameters because `sqd.ext_sqd: false`
+    routes the *plain*-SQD final job through here as well (``plainsqd`` /
+    ``plain SQD``): that job solves the recovery loop's own best subspace
+    rather than the augmented one, so it is smaller and less likely to run out
+    of memory -- but it is the same single SBD job, and a log line claiming
+    "ext-SQD" for it would be wrong.
+
+    The augmented ext-SQD subspace can need more GPU memory than any SQD batch.
+    With ``sqd.ext_sqd_oom_gpus_per_batch`` unset (or 0), or a CPU build
+    (``proc_type: 0``), this is exactly :func:`_submit_one_sbd_job`.  When it is
+    set to ``n``, ``n`` is more than ``gpus_per_batch`` and not more than the
+    maximum below, a job that fails with
+    one of :data:`_EXT_SQD_OOM_MARKERS` in its SBD log is resubmitted with ``n``
+    GPUs, then with twice as many while it keeps failing that way, up to
+    ``sqd.ext_sqd_oom_max_gpus`` (default ``n``: one retry); a maximum between
+    two of ``n``, ``2n``, ``4n``, ... is not itself tried.  Any other failure
+    is raised as before, and so is the last out-of-memory failure.
+
+    Ranks per GPU on a retry: ``sqd.ext_sqd_oom_cpus_per_gpu`` if set, otherwise
+    the job's rank count divided by the new GPU count, rounded down, at least 1
+    (so the rank count is kept when the GPU count divides it).
+
+    Before the first attempt, a log already in ``workdir`` (from an earlier run)
+    is moved to ``sbd_solver_logfile.log.earlier``, so that a job that fails
+    before SBD starts is not read as out of memory.  Each attempt that is retried
+    leaves its log as ``sbd_solver_logfile.<gpus>gpu.log``; the last attempt's
+    log stays ``sbd_solver_logfile.log``.
+    """
+    oom_gpus = int(cfg.get("ext_sqd_oom_gpus_per_batch") or 0)
+    if oom_gpus < 1 or int(cfg.get("proc_type", 1)) != 1:
+        return _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
+                                   verbose=verbose, job_label=job_label)
+    base_gpus = int(cfg["gpus_per_batch"])
+    if oom_gpus <= base_gpus:
+        print("[%s] sqd.ext_sqd_oom_gpus_per_batch (%d) is not more than "
+              "sqd.gpus_per_batch (%d): no out-of-memory retry"
+              % (tag, oom_gpus, base_gpus), flush=True)
+        return _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
+                                   verbose=verbose, job_label=job_label)
+    max_gpus = int(cfg.get("ext_sqd_oom_max_gpus") or oom_gpus)
+    if max_gpus < oom_gpus:
+        print("[%s] sqd.ext_sqd_oom_max_gpus (%d) is less than "
+              "sqd.ext_sqd_oom_gpus_per_batch (%d): no out-of-memory retry"
+              % (tag, max_gpus, oom_gpus), flush=True)
+        return _submit_one_sbd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
+                                   verbose=verbose, job_label=job_label)
+    per_gpu = cfg.get("ext_sqd_oom_cpus_per_gpu")
+    n_ranks = sqd_parallel_layout(cfg)["nranks"]
+    log = os.path.join(workdir, "sbd_solver_logfile.log")
+    if os.path.exists(log):
+        os.replace(log, log + ".earlier")
+    cfg_try = cfg
+    while True:
+        try:
+            return _submit_one_sbd_job(cfg_try, workdir, strsa, strsb, norb,
+                                       with_rdm, verbose=verbose,
+                                       job_label=job_label)
+        except RuntimeError:
+            try:
+                with open(log, errors="replace") as fh:
+                    text = fh.read()
+            except OSError:
+                text = ""
+            if not any(m in text for m in _EXT_SQD_OOM_MARKERS):
+                raise
+            tried = int(cfg_try["gpus_per_batch"])
+            ngpu = oom_gpus if cfg_try is cfg else 2 * tried
+            if ngpu > max_gpus:
+                raise
+            os.replace(log, os.path.join(
+                workdir, "sbd_solver_logfile.%dgpu.log" % tried))
+            cfg_try = dict(cfg, gpus_per_batch=ngpu,
+                           cpus_per_gpu=(int(per_gpu) if per_gpu
+                                         else max(1, n_ranks // ngpu)))
+            # print(), as the ext-SQD reports in _run_ext_sqd: unconditional, and
+            # _run_ext_sqd is also callable directly, where `verbose` is None.
+            print("[%s] out of GPU memory on %d GPU(s); resubmitting with "
+                  "%d GPUs x %d ranks"
+                  % (tag, tried, ngpu, cfg_try["cpus_per_gpu"]), flush=True)
+
+
 def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                                 with_rdm, verbose=None,
                                 job_label="batch"):
@@ -2766,10 +2860,10 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
     # hands 1- and 2-RDMs back to the RDM-derived assembly routes; RDM=0 (the
     # CI-coefficient routes) still dumps the energy + CI vector but skips the RDMs.
     os.makedirs(ext_dir, exist_ok=True)
-    _submit_one_sbd_job(
+    _submit_ext_sqd_job(
         sqd_cfg, ext_dir, addresses_alpha, addresses_beta, norb,
         with_rdm=with_rdm, verbose=verbose,
-        job_label="extsqd" if augment else "plainsqd")
+        job_label="extsqd" if augment else "plainsqd", tag=tag)
 
     out = _parse_sbd_batch_outputs(ext_dir, norb, nelec, with_rdm=with_rdm)
     if with_rdm and ("rdm1" not in out or "rdm2" not in out):
