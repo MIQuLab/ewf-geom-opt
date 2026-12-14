@@ -49,7 +49,9 @@ conda activate ewf
 # the repository (scikit-build-core -- hence the compilers above)
 pip install git+https://github.com/BoothGroup/Vayesta.git
 
-git clone https://github.com/MIQuLab/ewf-geom-opt.git
+# -b packaging is required until that branch merges: pyproject.toml is not on
+# main, so a default clone fails with "does not appear to be a Python project"
+git clone -b packaging https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 
 # pick ONE, by which cluster solvers you intend to run:
@@ -95,15 +97,18 @@ ewf-geom-opt --help | head -3
 
 ### Cloning without the 6.4 GB Trp-cage archive
 
-A full clone is **~6.9 GB**, of which `Examples/Trp-cage_Single_Point/` is **6.4 GB** — the archived miniprotein campaign. If you are not re-running Trp-cage, skip it and the checkout drops to **~470 MB**:
+A full clone is **~6.9 GB**, of which `Examples/Trp-cage_Single_Point/` is **6.4 GB** — the archived miniprotein campaign. If you are not re-running Trp-cage, skip it and you are down to **~470 MB** of files plus ~370 MB under `.git/` (**~840 MB on disk**):
 
 ```bash
-git clone --filter=blob:none --sparse https://github.com/MIQuLab/ewf-geom-opt.git
+git clone -b packaging --filter=blob:none --sparse \
+    https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
 ```
 
 You still get `Source/`, `Utilities/`, `tests/`, `Documentation/`, `Examples/HPC_Settings/` and the whole of `Examples/Geometry_Optimization_Runs/` (acetone, including `Legacy_Code/`), so `pip install -e .` and every acetone example work normally. Add `--depth 1` if you do not need history. To bring Trp-cage back later, `git sparse-checkout disable`.
+
+> **`-b packaging` is required for now.** `pyproject.toml` lives on the `packaging` branch and the default branch is still `main`, so a clone without `-b` checks out `main` — which has no `pyproject.toml`, and `pip install -e .` then fails with *"does not appear to be a Python project"*. Already cloned without it? `git checkout packaging` in place is enough; the sparse configuration carries over. Drop the flag once `packaging` is merged.
 
 ### Without installing at all
 
