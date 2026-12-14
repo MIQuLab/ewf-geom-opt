@@ -8,6 +8,7 @@ implementation change can be measured rather than asserted.
 | [`JCTC_2026/`](JCTC_2026/) | Published | EWF-(FCI,SQD) data as it appears in [*JCTC* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein), plus EWF-CCSD reference data |
 | [`Latest_Implementation/`](Latest_Implementation/) | Current | Re-run of both conformers with the GPU-accelerated SBD eigensolver |
 | [`t1-diagnostic-run/`](t1-diagnostic-run/) | Current | **Which clusters are multireference** — CCSD on all 303 clusters of both conformers, giving per-cluster T1/D1 diagnostics and an EWF-CCSD reference energy |
+| [`JCTC_2026_Reproduction/`](JCTC_2026_Reproduction/) | Published, reproduced | **The JCTC 2026 data reproduced from the stored files** — scripts, per-cluster and per-fragment results, and the published and converged values of ΔE |
 
 The first two cover the **folded** and **unfolded** Trp-cage conformers,
 fragmented into 303 clusters, with the largest clusters solved by ext-SQD and
@@ -127,6 +128,30 @@ This follows from the per-cluster improvement above. The published run
 overshot the large-cluster energies in *both* conformers, but not by equal
 amounts, so the error did not cancel in the difference. Converging each cluster
 properly removes most of that imbalance.
+
+---
+
+## Published and converged values of the JCTC 2026 data
+
+[`JCTC_2026_Reproduction/`](JCTC_2026_Reproduction/) reproduces the published EWF-(FCI,SQD) data from the
+files stored in [`JCTC_2026/`](JCTC_2026/) and gives two values of ΔE (partitioned cumulant, the published
+assembly route):
+
+| | ΔE (unfolded − folded) |
+|---|---|
+| Published, reproduced: integrals at 6 significant digits, each Davidson stopped where the published run stopped | 55.4320 kcal/mol |
+| Converged: every cluster converged at the published tolerance (1e-4), full-precision integrals | 55.60 kcal/mol |
+
+The difference comes from the SBD build of the published runs (`f0b85ad`, as the authors state): it read the
+integrals at 6 significant digits, and in 32 of the 304 SQD clusters its Davidson stopped before convergence
+(for CLUST_0104 by its fixed 86,400 s time limit, the only exit in its source that stops an unconverged Davidson
+early; the other 31 are consistent with it, not confirmed). See the folder's README.
+
+How this relates to the comparison above: at the published tolerance (1e-4), 272 of the 304 published ext-SQD
+runs had converged, and converging the other 32 changes ΔE from 55.43 to 55.57 kcal/mol (6-digit integrals,
+CLUST_0104 at full precision). The latest implementation differs from the published runs in its Davidson
+tolerance (1e-5), in its own SQD runs and subspaces, and in its assembly route (cluster energy, against the
+partitioned cumulant here); how much of the change from 55.43 to 52.89 comes from each has not been determined.
 
 ---
 
