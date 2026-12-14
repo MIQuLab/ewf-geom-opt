@@ -52,6 +52,17 @@ cd /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization
 
 conda create -n ewf-pkg --clone ewf        # or build the env from scratch
 conda activate ewf-pkg
+
+# CHECK FIRST: qc-pyci ships wheels for CPython 3.10-3.13 only.  On 3.14 pip
+# falls back to the sdist and needs a C++ toolchain.
+python -c "import sys; print(sys.version)"
+
+# The clone may carry the WRONG PyCI.  Until 2026-12-13 the [sqd] extra named
+# `pyci`, which on PyPI is an unrelated CI server with no fullci_wfn; the one
+# ext-SQD needs is theochem's, published as `qc-pyci`.  BOTH import as `pyci`,
+# so having the old one installed shadows the right one.  Remove it first.
+pip uninstall -y pyci                      # no-op if it was never installed
+
 pip uninstall -y ewf-geom-opt              # in case the clone brought one along
 pip install ".[sqd,sella]"                 # NOT -e
 
@@ -59,11 +70,23 @@ pip install ".[sqd,sella]"                 # NOT -e
 which ewf-geom-opt
 python -c "import ewf_geom_opt; print(ewf_geom_opt.driver_path())"
 ewf-geom-opt --help | head -3
+
+# sanity: the RIGHT PyCI, and Vayesta.  Both fail late and expensively if
+# wrong -- ext-SQD reaches fullci_wfn only after the whole SQD loop has run.
+python -c "import pyci; print('pyci OK:', pyci.fullci_wfn)"
+python -c "import vayesta; print('vayesta OK:', vayesta.__version__)"
 ```
 
 If that last `driver_path()` prints a path inside the repository, the install
 is editable and the test is void. Each submit script re-checks this at run
 time and records the answer in `run_provenance.txt`.
+
+> **Vayesta is no longer a pip dependency** (it is not on PyPI, so naming it
+> made `pip install` fail outright — see
+> [`Documentation/Installation.md`](../../Documentation/Installation.md)).
+> `--clone ewf` carries it over, so the path above is unaffected. Building
+> the env **from scratch** now needs it installed explicitly first:
+> `pip install git+https://github.com/BoothGroup/Vayesta.git`.
 
 ## 2. Update the three site-specific things
 
