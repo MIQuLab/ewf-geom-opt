@@ -43,9 +43,11 @@ sqd = [
     # runs automatically, an unpinned upstream can change published numbers
     # between runs without anyone noticing.  Bump this deliberately.
     #
-    # Note also that TrimSQD (`qiskit_addon_sqd.trim`) is NOT in any release
-    # as of 2026-11-25 -- it landed on main on 2026-11-19, after 0.14.1 --
-    # so adopting it means depending on unreleased upstream.
+    # TrimSQD (`qiskit_addon_sqd.trim`, i.e. `sqd.batching: trim`) IS in this
+    # pin: 0.14.1 was released 2026-11-06 and ships `trim.TrimPolicy` with all
+    # five knobs the solver forwards.  An earlier note here said the opposite;
+    # it was written against upstream's main branch and was wrong about the
+    # release.  Verified by importing it from an installed 0.14.1.
     "qiskit-addon-sqd==0.14.1",
     "ffsim",
     "rustworkx",
