@@ -10,6 +10,15 @@ strategy is the only thing that differs between them:
 | [`EWF-FCI_SQD/`](EWF-FCI_SQD/) | `ewf` | **Multi-solver**: FCI for small clusters, **`SQD`** above (upstream engine) |
 | [`Unfragmented_SCI/`](Unfragmented_SCI/) | `true_unfragmented` | One `SCI_SBD` solve on the **whole** 26-orbital system |
 
+A fourth folder, [`EWF-FCI_SQD_trimSQD/`](EWF-FCI_SQD_trimSQD/), is **not** part
+of the comparison below. It demonstrates **three** solver layers in one run —
+FCI (`norb < 13`), SQD (13–19) and **TrimSQD** (`norb >= 20`), split by
+`sqd.trim_norb_threshold` — which on acetone comes out 6 / 3 / 1 clusters.
+TrimSQD postdates the published runs, so it has no `Legacy_Code/` counterpart
+and nothing to be gated against; `compare_geomopt.py` ignores it. Its useful
+comparison is against `EWF-FCI_SQD/` on the same geometry, where the only
+difference is the 23-orbital cluster's loop schedule.
+
 Each folder holds **inputs only**. The driver comes from an installed
 `ewf-geom-opt` and is launched through its console script. That is the
 difference from [`Legacy_Code/`](Legacy_Code/), which holds the same three

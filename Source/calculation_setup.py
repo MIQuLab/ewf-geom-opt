@@ -758,6 +758,14 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  # all.  Turn it off to measure what the augmentation is worth.")
         a("  ext_sqd: true")
         a("  ext_sqd_dprime_cutoff: 1.0e-5  # |c| cutoff for the ext-SQD PyCI determinant set (ignored when ext_sqd: false)")
+        a("  # Split the SQD clusters themselves: those with norb >= this run")
+        a("  # TrimSQD, the smaller ones keep `batching` above.  With")
+        a("  # ewf.multi_solver that gives three layers in one run (FCI / SQD /")
+        a("  # TrimSQD).  Needs engine: upstream, and cannot be combined with")
+        a("  # batching: trim, which already trims every cluster.  Commented")
+        a("  # out because the right boundary depends on your cluster sizes --")
+        a("  # read them off the solve log, then set it between the two bands.")
+        a("  # trim_norb_threshold: 20")
         # Per-batch detail.  Defaulted ON by the driver for run_mode: fcidump
         # (one Hamiltonian, examined closely) and OFF for the fragmented modes,
         # where n_fragments * iterations * n_batches blocks would bury the log.

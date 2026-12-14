@@ -199,6 +199,32 @@ sqd:
   seed: 20261130        # REQUIRED for engine: upstream with restart (see below)
 ```
 
+**Per-cluster TrimSQD (`sqd.trim_norb_threshold`).** `sqd.batching` applies to every SQD cluster in the run. To split the SQD clusters themselves — the larger ones on TrimSQD, the smaller ones on the standard schedule — set a size threshold instead:
+
+```yaml
+ewf:
+  multi_solver:
+    enabled: true
+    norb_threshold: 13        # below this -> FCI
+    high_accuracy_solver: FCI
+    approximate_solver: SQD
+sqd:
+  engine: upstream
+  batching: standard          # the baseline the threshold promotes FROM
+  trim_norb_threshold: 20     # SQD clusters with norb >= 20 run TrimSQD
+```
+
+That gives **three solver layers in one run**: FCI below 13, SQD from 13 to 19, TrimSQD at 20 and above. `Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/` is a worked example on acetone, whose clusters (norb 23, 16, 16, 16 and 8×6) split 1 / 3 / 6.
+
+Each cluster's run log says which schedule it got and why:
+
+```
+[SQD] engine: upstream  batching: trim  (norb=23 >= sqd.trim_norb_threshold=20)
+[SQD] engine: upstream  batching: standard  (norb=16 < sqd.trim_norb_threshold=20)
+```
+
+Restart is safe across the split without any extra care: the loop-completion fingerprint already hashes the *resolved* batching and the cluster's `norb`, so a cluster cannot match a record written under the other schedule. Two combinations are refused outright rather than resolved silently — `trim_norb_threshold` together with `batching: trim` (the baseline it promotes from would already be `trim`, so the threshold could only be a mistake), and `trim_norb_threshold` with `engine: legacy`, which is rejected on the config rather than on the first large cluster hours into a run.
+
 Three caveats. `batching: trim` with `engine: legacy` is a **hard error** rather than a silent fallback, since the legacy loop implements only the standard schedule and quietly ignoring the request would label plain SQD numbers as TrimSQD. `carryover_threshold` is upstream's `StandardPolicy` setting, so upstream refuses it alongside a policy — the driver forwards it *into* `TrimPolicy` instead, and an explicit `sqd.trim.carryover_threshold` wins. And **`engine: upstream` requires `sqd.seed` whenever `calculation.restart` is on** — see below.
 
 **Restart with `engine: upstream` (`sqd.seed` required).** The legacy engine resumes because it owns the loop and persists its own per-iteration state. Upstream owns the loop and offers no resume hook, so restart here is **replay**: the loop runs again and the batches that already finished are served from disk instead of resubmitted. That reconstructs the same subspaces only if the subsampling is reproducible, so the driver **refuses to restart without `sqd.seed`** rather than risk reusing batches computed for different determinants.

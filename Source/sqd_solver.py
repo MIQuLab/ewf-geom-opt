@@ -2180,11 +2180,22 @@ def loop_result_from_record(sqd_workdir, rec):
     return {"best": best, "history": list(rec.get("history") or [])}
 
 
-def sqd_engine_settings(sqd_cfg: dict) -> dict:
+def sqd_engine_settings(sqd_cfg: dict, norb: Optional[int] = None) -> dict:
     """Validate and normalise the engine/batching knobs.
 
     Separated out so the choice can be checked (and unit-tested) without
     touching Slurm, SBD or qiskit.
+
+    ``norb`` is this cluster's orbital count, and is what makes
+    ``sqd.trim_norb_threshold`` work: with it set, SQD clusters at or above
+    the threshold run TrimSQD while the smaller ones keep the standard
+    schedule, so one run can show both.  Pass ``None`` (the default) to
+    resolve the configuration without a cluster in hand -- validation and the
+    engine refusal still apply, and ``batching`` comes back as the baseline.
+
+    The returned ``trim_threshold`` / ``trimmed_by_threshold`` say whether the
+    threshold is in play and whether it fired for *this* cluster, so a caller
+    can report the decision rather than leaving the reader to infer it.
     """
     engine = str(sqd_cfg.get("engine", "legacy")).strip().lower()
     if engine not in _SQD_ENGINES:
@@ -2198,9 +2209,57 @@ def sqd_engine_settings(sqd_cfg: dict) -> dict:
             "sqd.batching must be one of %s, got %r"
             % (" / ".join(_SQD_BATCHINGS), sqd_cfg.get("batching")))
 
+    raw_threshold = sqd_cfg.get("trim_norb_threshold")
+    threshold = None
+    if raw_threshold is not None:
+        try:
+            threshold = int(raw_threshold)
+        except (TypeError, ValueError):
+            raise ValueError(
+                "sqd.trim_norb_threshold must be an integer orbital count, "
+                "got %r" % (raw_threshold,))
+        # A fractional threshold would truncate silently, and 20.5 almost
+        # certainly means the author was unsure where the band starts -- which
+        # is worth saying out loud rather than resolving to 20 behind them.
+        if isinstance(raw_threshold, float) and threshold != raw_threshold:
+            raise ValueError(
+                "sqd.trim_norb_threshold must be a whole orbital count, got "
+                "%r.  Orbitals are counted, so write the first cluster size "
+                "that should use TrimSQD." % (raw_threshold,))
+        if threshold < 1:
+            raise ValueError(
+                "sqd.trim_norb_threshold must be at least 1, got %d"
+                % threshold)
+        # Both knobs set is a contradiction rather than a refinement: the
+        # threshold exists to make *some* clusters trim, and `batching: trim`
+        # has already made all of them trim.  Refuse rather than silently
+        # letting one win, which would quietly produce a two-layer run where
+        # a three-layer one was asked for.
+        if batching != "standard":
+            raise ValueError(
+                "sqd.trim_norb_threshold=%d cannot be combined with "
+                "sqd.batching=%r: the threshold promotes the larger clusters "
+                "from the standard schedule to TrimSQD, so the baseline it "
+                "promotes from must be 'standard'.  Drop one of the two -- "
+                "`batching: trim` for TrimSQD everywhere, or the threshold "
+                "for TrimSQD above a size." % (threshold, batching))
+
+    trimmed_by_threshold = (threshold is not None and norb is not None
+                            and int(norb) >= threshold)
+    if trimmed_by_threshold:
+        batching = "trim"
+
     # The legacy engine re-implements only the standard schedule.  Silently
     # ignoring `batching: trim` there would hand back plain SQD numbers under
-    # a TrimSQD label, so refuse instead.
+    # a TrimSQD label, so refuse instead.  The threshold is refused whatever
+    # this cluster's size: it is a property of the run, and a config that
+    # worked on the small clusters and died on the first large one would be
+    # the worst way to find out.
+    if engine == "legacy" and threshold is not None:
+        raise ValueError(
+            "sqd.trim_norb_threshold needs sqd.engine='upstream': the legacy "
+            "engine implements only the standard schedule, so it cannot run "
+            "the TrimSQD band.  Set engine: upstream.")
     if engine == "legacy" and batching != "standard":
         raise ValueError(
             "sqd.batching=%r needs sqd.engine='upstream': the legacy engine "
@@ -2214,7 +2273,9 @@ def sqd_engine_settings(sqd_cfg: dict) -> dict:
     if unknown:
         raise ValueError("unknown sqd.trim keys: %s" % sorted(unknown))
 
-    return {"engine": engine, "batching": batching, "trim": trim}
+    return {"engine": engine, "batching": batching, "trim": trim,
+            "trim_threshold": threshold,
+            "trimmed_by_threshold": trimmed_by_threshold}
 
 
 def _make_sci_solver(sqd_cfg, sqd_workdir, verbose=None, restart=False,
@@ -2415,7 +2476,7 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
             "Install it with `pip install qiskit-addon-sqd`."
         ) from exc
 
-    settings = sqd_engine_settings(sqd_cfg)
+    settings = sqd_engine_settings(sqd_cfg, norb=norb)
 
     # One resolution, shared with the fingerprint, so the digest can never
     # describe different parameters than the loop actually runs with.
@@ -3018,14 +3079,26 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     # qiskit_addon_sqd.diagonalize_fermionic_hamiltonian with SBD injected
     # through `sci_solver`, which is also what makes `batching: trim`
     # available.  Both return the same contract.
-    _engine = sqd_engine_settings(sqd_cfg)["engine"]
+    _settings = sqd_engine_settings(sqd_cfg, norb=norb)
+    _engine = _settings["engine"]
     _loop = (_run_sqd_iterations_upstream if _engine == "upstream"
              else _run_sqd_iterations)
     # print(), not verbose.info(): which engine ran is the first thing anybody
     # reading a run needs to know, and this line carries the batching policy
     # too, so it supersedes the logger twin that used to sit beside it.
-    print("[SQD] engine: %s  batching: %s"
-          % (_engine, sqd_engine_settings(sqd_cfg)["batching"]))
+    #
+    # When sqd.trim_norb_threshold is in play the line also says why this
+    # cluster got the schedule it got.  Without that, a run where some
+    # clusters trim and others do not reads as nondeterminism.
+    if _settings["trim_threshold"] is None:
+        print("[SQD] engine: %s  batching: %s"
+              % (_engine, _settings["batching"]))
+    else:
+        print("[SQD] engine: %s  batching: %s  (norb=%d %s "
+              "sqd.trim_norb_threshold=%d)"
+              % (_engine, _settings["batching"], norb,
+                 ">=" if _settings["trimmed_by_threshold"] else "<",
+                 _settings["trim_threshold"]))
     sqd_result = _loop(
         sqd_cfg=sqd_cfg, sqd_workdir=sqd_workdir, norb=norb, nelec=nelec,
         fcidump_path=fcidump_path, count_dict_path=count_dict_path,

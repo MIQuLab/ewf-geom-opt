@@ -99,6 +99,103 @@ class TestEngineSettings(unittest.TestCase):
                 "trim": {"trim_ration": 0.2}})
         self.assertIn("trim_ration", str(cm.exception))
 
+    # --- sqd.trim_norb_threshold: the three-layer split ------------------
+    #
+    # FCI below ewf.multi_solver.norb_threshold, then SQD split again into a
+    # standard band and a TrimSQD band at this threshold.  The whole point is
+    # that one run shows both schedules, so these check that the *same*
+    # config returns different batching for different cluster sizes.
+
+    def _trimcfg(self, **kw):
+        cfg = {"engine": "upstream", "trim_norb_threshold": 20}
+        cfg.update(kw)
+        return cfg
+
+    def test_a_cluster_at_the_threshold_trims(self):
+        s = sqd_solver.sqd_engine_settings(self._trimcfg(), norb=20)
+        self.assertEqual(s["batching"], "trim")
+        self.assertTrue(s["trimmed_by_threshold"])
+
+    def test_a_cluster_below_the_threshold_does_not(self):
+        s = sqd_solver.sqd_engine_settings(self._trimcfg(), norb=19)
+        self.assertEqual(s["batching"], "standard")
+        self.assertFalse(s["trimmed_by_threshold"])
+
+    def test_one_config_gives_acetones_clusters_both_schedules(self):
+        """The example this knob exists for: acetone's SQD clusters are
+        norb 23, 16, 16, 16, so a threshold of 20 must split them 1 / 3."""
+        cfg = self._trimcfg()
+        got = {n: sqd_solver.sqd_engine_settings(cfg, norb=n)["batching"]
+               for n in (23, 16)}
+        self.assertEqual(got, {23: "trim", 16: "standard"})
+
+    def test_without_a_cluster_the_baseline_comes_back(self):
+        """Callers that only validate the config pass no norb."""
+        s = sqd_solver.sqd_engine_settings(self._trimcfg())
+        self.assertEqual(s["batching"], "standard")
+        self.assertFalse(s["trimmed_by_threshold"])
+        self.assertEqual(s["trim_threshold"], 20)
+
+    def test_absent_threshold_reports_itself_as_absent(self):
+        s = sqd_solver.sqd_engine_settings({"engine": "upstream"}, norb=99)
+        self.assertIsNone(s["trim_threshold"])
+        self.assertFalse(s["trimmed_by_threshold"])
+        self.assertEqual(s["batching"], "standard")
+
+    def test_the_legacy_engine_refuses_the_threshold_whatever_the_size(self):
+        """Refused on the config, not on the first large cluster: a run that
+        worked for the small ones and died hours later would be the worst way
+        to learn the engine cannot do it."""
+        for norb in (None, 1, 19, 20, 999):
+            with self.subTest(norb=norb):
+                with self.assertRaises(ValueError) as cm:
+                    sqd_solver.sqd_engine_settings(
+                        {"engine": "legacy", "trim_norb_threshold": 20},
+                        norb=norb)
+                self.assertIn("trim_norb_threshold", str(cm.exception))
+                self.assertIn("upstream", str(cm.exception))
+
+    def test_the_threshold_and_global_trim_together_are_refused(self):
+        """`batching: trim` already trims everything, so a threshold meant to
+        promote *some* clusters can only be a mistake."""
+        with self.assertRaises(ValueError) as cm:
+            sqd_solver.sqd_engine_settings(
+                {"engine": "upstream", "batching": "trim",
+                 "trim_norb_threshold": 20}, norb=23)
+        msg = str(cm.exception)
+        self.assertIn("trim_norb_threshold", msg)
+        self.assertIn("batching", msg)
+
+    def test_a_nonsense_threshold_is_refused(self):
+        for bad in ("twenty", 0, -3, 20.5, None.__class__):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    sqd_solver.sqd_engine_settings(
+                        {"engine": "upstream", "trim_norb_threshold": bad},
+                        norb=23)
+
+    def test_a_whole_number_float_is_accepted(self):
+        """YAML yields a float for `20.0`, and that is unambiguous."""
+        s = sqd_solver.sqd_engine_settings(
+            {"engine": "upstream", "trim_norb_threshold": 20.0}, norb=23)
+        self.assertEqual(s["trim_threshold"], 20)
+        self.assertEqual(s["batching"], "trim")
+
+    def test_a_threshold_above_every_cluster_trims_nothing(self):
+        """Legal, not an error: it is how you turn the band off for a run
+        without deleting the key and losing the record of what it was."""
+        s = sqd_solver.sqd_engine_settings(
+            {"engine": "upstream", "trim_norb_threshold": 10 ** 6}, norb=23)
+        self.assertEqual(s["batching"], "standard")
+        self.assertFalse(s["trimmed_by_threshold"])
+
+    def test_the_threshold_carries_the_trim_policy_arguments(self):
+        """A promoted cluster must get the configured policy, not defaults."""
+        s = sqd_solver.sqd_engine_settings(
+            self._trimcfg(trim={"trim_ratio": 0.2}), norb=23)
+        self.assertEqual(s["batching"], "trim")
+        self.assertEqual(s["trim"], {"trim_ratio": 0.2})
+
     def test_trim_keys_match_upstream_policy(self):
         """The accepted trim keys must be TrimPolicy's real parameters."""
         if not HAVE_UPSTREAM:
