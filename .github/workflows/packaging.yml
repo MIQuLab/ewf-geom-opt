@@ -85,6 +85,16 @@ jobs:
         # PyYAML for hpc_settings, NumPy and SciPy for sbd_wrapper/sqd_solver.
         run: python -m pip install --upgrade pip numpy scipy pyyaml
 
+      # `--no-deps` is deliberate and still wanted: this job's whole point is
+      # that the package installs and imports in a LIGHT environment, so it
+      # must not be allowed to quietly pull in PySCF and h5py.  Tests that
+      # need those skip themselves.
+      #
+      # It used to be load-bearing for a second reason -- `vayesta` was in
+      # `dependencies` but is not on PyPI, so a plain install could not
+      # resolve at all.  That is fixed (see pyproject.toml), and dropping
+      # `--no-deps` here would now succeed; it stays because a light install
+      # is what is being tested.
       - name: Install the package (editable)
         if: matrix.install == 'editable'
         run: python -m pip install --no-deps -e .

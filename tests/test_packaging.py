@@ -21,6 +21,7 @@ what keeps those checks from rotting.
 
 import importlib
 import importlib.metadata
+import importlib.util
 import os
 import sys
 import unittest
@@ -36,6 +37,31 @@ EXPECTED_SCRIPTS = {
     "ewf-bulk-setup": "ewf_geom_opt.utilities.bulk_calculations_setup:main",
     "ewf-jobs-check": "ewf_geom_opt.utilities.slurm_jobs_check:main",
 }
+
+def _module_present(name):
+    """True when `name` can be imported, without importing it.
+
+    `find_spec` only locates the module, which matters here: importing
+    Vayesta runs its argparse, which is the very behaviour some of these
+    tests exist to pin down.
+    """
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+#: What the driver imports at module scope.  Tests that run the driver as a
+#: subprocess cannot work without these, and -- more to the point -- they
+#: cannot *mean* anything without them: the hijack they guard against is
+#: Vayesta's import-time parser, so with no Vayesta installed a passing test
+#: would only be saying that nothing happened.  Skipped, not failed.
+#:
+#: This is what made CI's `smoke` job red: it installs numpy, scipy and
+#: pyyaml only, deliberately, to prove the package imports in a light
+#: environment -- and then these three tests asked it for a full one.
+DRIVER_IMPORT_DEPS = ("vayesta", "h5py")
+_MISSING_DRIVER_DEPS = [m for m in DRIVER_IMPORT_DEPS if not _module_present(m)]
 
 #: Source modules importable with only the standard library, NumPy, SciPy and
 #: PyYAML -- i.e. without PySCF, Vayesta or the SQD stack.
@@ -324,6 +350,11 @@ class TestGeneratedSubmitScriptInvokesTheInstalledDriver(unittest.TestCase):
                       self._script())
 
 
+@unittest.skipIf(_MISSING_DRIVER_DEPS,
+                 "not installed: %s -- the driver imports these at module "
+                 "scope, so here there is no import-time parser to hijack "
+                 "and the test would pass without testing anything"
+                 % ", ".join(_MISSING_DRIVER_DEPS))
 class TestDriverCliIsNotHijacked(unittest.TestCase):
     """`--help` documents THIS program, not Vayesta.
 
