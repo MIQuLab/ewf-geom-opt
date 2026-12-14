@@ -38,6 +38,8 @@ On the cluster, submit through a Slurm submission script. [`Utilities/hpc_settin
 sbatch submit_slurm_*.sh
 ```
 
+On an LSF cluster (`job_scheduler: lsf`, chosen at question 1b of `hpc_settings_setup.py`), the scripts are `submit_lsf_<name>_*.sh`, submitted with `bsub < submit_lsf_<name>_gpu.sh`; see *Job scheduler* in [Usage](Usage.md).
+
 Each optimization step writes its geometry, derived per-step config, and fragment work into `step_NNN/` subdirectories; the driver submits a DUMP wave and a cluster-solver wave per step and assembles the global RDMs from the workers' HDF5 output.
 
 ### Worker modes (invoked by the generated batch scripts)
@@ -86,7 +88,7 @@ Two behavioural details worth calling out:
 Typical use cases:
 
 1. **Slurm wall-clock timeout mid-optimization** — resubmit the same submission script with `--restart`; every finished `step_<NNN>` is reused via its `result.json`, and the run picks up at the first incomplete step.
-2. **OOM on one fragment** — raise the matching `slurm.<SOLVER>.mem` (or `sbd.slurm.sbatch.mem` / `sqd.slurm.sbatch.mem` for a sub-job) and resubmit with `--restart`; only the fragment(s) missing `rdm_<i>.h5` are re-solved.
+2. **OOM on one fragment** — raise the matching `slurm.<SOLVER>.mem` (or `sbd.slurm.sbatch.mem` / `sqd.slurm.sbatch.mem` for a sub-job; under LSF the `rusage[mem=]` of the `lsf` blocks) and resubmit with `--restart`; only the fragment(s) missing `rdm_<i>.h5` are re-solved.
 3. **Sampling-cost reuse (SQD)** — once `sqd_scratch_<i>/count_dict.txt` exists for a step, subsequent `--restart` runs neither hit the IBM backend nor re-copy from `sqd.count_dict_path`, even if the config is edited to point somewhere else.
 4. **Adding steps to a converged optimization** — raise `geomopt.<optimizer>.maxiter`/`maxsteps` and resubmit with `--restart`; the optimizer replays the cached trajectory from `step_<NNN>/result.json` and continues past the previous stopping point.
 

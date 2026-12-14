@@ -18,9 +18,12 @@ Schema (all keys optional except ``name``; missing keys fall back to
 :data:`DEFAULTS`)::
 
     name: MyHPC
+    job_scheduler: slurm                # slurm (default) | lsf -- see below
     sbd:
       exe_cpu                           # SBD CPU-build binary path
       mpi_launcher_cpu / mpi_launcher_gpu
+      mpi_flavor: ""                    # openmpi | mpich | "" (driver default)
+      omp_threads: 1                    # sbd_omp_threads of GPU configs (CPU: 1)
     python_executable: python           # explicit interpreter for sub-jobs
     scheduler:
       use_account / account
@@ -40,6 +43,32 @@ Schema (all keys optional except ``name``; missing keys fall back to
           gpus_per_node_type: "v100"
           cpus_per_gpu: 8
 
+A site whose scheduler is LSF sets ``job_scheduler: lsf`` and an ``lsf`` block
+instead of using ``scheduler`` (which holds the Slurm conventions)::
+
+    job_scheduler: lsf
+    lsf:
+      queue:   {main, dump, fci, parent, gpu}   # bsub -q per job category
+      time:    {main, dump, fci, parent, sbd}   # bsub -W: minutes or "[hour:]minute"
+      mem_per: host                             # rusage[mem=] is per host | slot
+      mem_unit: GB                              # the site's LSF_UNIT_FOR_LIMITS
+      sub_job_mem: 8                            # rusage[mem=] of each SBD sub-job
+    gpu:
+      types:
+        a100:
+          exe: /path/to/diag
+          gmodel: NVIDIAA100_SXM4_80GB          # -gpu "gmodel=..." (blank: any)
+          cpus_per_gpu: 4
+
+``mem_per`` follows the cluster's ``RESOURCE_RESERVE_PER_TASK`` (``bparams
+-a``): ``N``, LSF's default, reserves ``rusage[mem=]`` per host (``host``; jobs
+the templates keep on one host request the whole job's memory), ``Y`` per slot
+(``slot``; the job's memory is divided over its slots).  ``job`` is read as
+``host``.
+
+Paths may use shell variables (``$HOME/...``): they are written unquoted into
+the job scripts, which expand them on the compute node.
+
 Category meanings:
   * time.main   -- the top-level EWF driver job (the submit_slurm_* script)
   * time.dump / partition.dump   -- the fragment integral/cluster DUMP wave
@@ -52,11 +81,14 @@ Category meanings:
 
 import glob
 import os
+import re
 
 import yaml
 
 TIME_KEYS = ("main", "dump", "fci", "parent", "sbd")
 PARTITION_KEYS = ("dump", "fci", "parent", "gpu")
+QUEUE_KEYS = ("main", "dump", "fci", "parent", "gpu")
+JOB_SCHEDULERS = ("slurm", "lsf")
 
 SETTINGS_GLOB = "*_HPC_settings.yaml"
 SETTINGS_SUFFIX = "_HPC_settings.yaml"
@@ -70,10 +102,13 @@ DEFAULT_GPU_TYPE = {"exe": "/path/to/diag_gpu", "gpus_per_node_type": "",
 
 DEFAULTS = {
     "name": "",
+    "job_scheduler": "slurm",
     "sbd": {
         "exe_cpu": "/path/to/diag_cpu",
         "mpi_launcher_cpu": "mpirun",
         "mpi_launcher_gpu": "mpirun",
+        "mpi_flavor": "",
+        "omp_threads": 1,
     },
     "python_executable": "python",
     "scheduler": {
@@ -90,6 +125,25 @@ DEFAULTS = {
     },
     "gpu": {"types": {"default": dict(DEFAULT_GPU_TYPE)}},
 }
+
+# Defaults of the ``lsf`` block, used only when ``job_scheduler`` is lsf.
+LSF_DEFAULTS = {
+    "queue": {k: "normal" for k in QUEUE_KEYS},
+    "time": {"main": 1440, "dump": 60, "fci": 60, "parent": 1440, "sbd": 60},
+    "mem_per": "host",
+    "mem_unit": "GB",
+    "sub_job_mem": 8,
+}
+
+
+def _lsf_time(v):
+    """A ``bsub -W`` value: minutes (int) or an ``[hour:]minute`` string."""
+    if isinstance(v, int) or str(v).strip().isdigit():
+        return int(v)
+    v = str(v).strip()
+    if not re.fullmatch(r"\d+:\d{1,2}", v):
+        raise ValueError(f"lsf.time values must be minutes or '[hour:]minute'; got {v!r}")
+    return v
 
 
 def _merge(base, override):
@@ -143,6 +197,38 @@ def normalize(raw):
         }
     H["gpu"] = {"types": norm_types}
     H["python_executable"] = str(H.get("python_executable") or "python")
+    js = str(H.get("job_scheduler") or "slurm").lower()
+    if js not in JOB_SCHEDULERS:
+        raise ValueError(f"job_scheduler must be one of {', '.join(JOB_SCHEDULERS)}; "
+                         f"got {js!r}")
+    H["job_scheduler"] = js
+    H["sbd"]["mpi_flavor"] = str(H["sbd"].get("mpi_flavor") or "")
+    H["sbd"]["omp_threads"] = int(H["sbd"].get("omp_threads") or 1)
+    if js == "lsf":
+        raw_lsf = raw.get("lsf") if isinstance(raw.get("lsf"), dict) else {}
+        L = _merge(LSF_DEFAULTS, raw_lsf)
+        L["queue"] = {k: str(L["queue"].get(k, "normal") or "") for k in QUEUE_KEYS}
+        L["time"] = {k: _lsf_time(L["time"].get(k, LSF_DEFAULTS["time"][k]))
+                     for k in TIME_KEYS}
+        L["mem_per"] = {"job": "host"}.get(str(L["mem_per"]).lower(),
+                                           str(L["mem_per"]).lower())
+        if L["mem_per"] not in ("host", "slot"):
+            raise ValueError("lsf.mem_per must be 'host' or 'slot'")
+        L["mem_unit"] = str(L["mem_unit"]).upper()
+        if L["mem_unit"] not in ("KB", "MB", "GB", "TB"):
+            raise ValueError("lsf.mem_unit must be KB, MB, GB or TB")
+        L["sub_job_mem"] = int(L["sub_job_mem"])
+        H["lsf"] = L
+        for tname, tconf in gtypes.items():
+            norm_types[str(tname)]["gmodel"] = str((tconf or {}).get("gmodel", "") or "")
+    else:
+        # Slurm sites keep the original schema (no new keys unless set).
+        H.pop("lsf", None)
+        H.pop("job_scheduler")
+        if not H["sbd"]["mpi_flavor"]:
+            H["sbd"].pop("mpi_flavor")
+        if H["sbd"]["omp_threads"] == 1:
+            H["sbd"].pop("omp_threads")
     return H
 
 
@@ -202,6 +288,31 @@ def discover(directories):
 # ---------------------------------------------------------------------------
 # Accessors
 # ---------------------------------------------------------------------------
+def job_scheduler(H):
+    """``'slurm'`` or ``'lsf'``: the back end the generated configs use."""
+    return H.get("job_scheduler", "slurm") or "slurm"
+
+
+def is_lsf(H):
+    return job_scheduler(H) == "lsf"
+
+
+def mpi_flavor(H):
+    """``sbd.mpi_flavor`` for the configs, or '' to keep the driver default."""
+    return H["sbd"].get("mpi_flavor", "") or ""
+
+
+def sbd_omp_threads(H):
+    """OpenMP threads per SBD rank written into GPU configs (default 1; CPU
+    configs keep 1)."""
+    return int(H["sbd"].get("omp_threads", 1) or 1)
+
+
+def gmodel(H, gpu_type=None):
+    """LSF ``-gpu gmodel=`` value of a GPU model ('' = any model)."""
+    return _gpu_type_conf(H, gpu_type).get("gmodel", "") or ""
+
+
 def python_executable(H):
     return H.get("python_executable", "python") or "python"
 
@@ -296,6 +407,68 @@ def sbatch_lines(H, indent, partition_key, time_key, ntasks=None, mem=None):
     return out
 
 
+def _mem_amount(mem, unit):
+    """Convert a Slurm-style size (``'100G'``, ``'500M'``, ``'1T'``) to a number
+    in the LSF unit ``unit`` (KB / MB / GB / TB), rounded up."""
+    m = str(mem).strip().upper()
+    scale = {"K": 1, "M": 1024, "G": 1024 ** 2, "T": 1024 ** 3}
+    num, suffix = (m[:-1], m[-1]) if m[-1:] in scale else (m, "M")
+    kb = float(num) * scale[suffix]
+    per = scale[{"KB": "K", "MB": "M", "GB": "G", "TB": "T"}.get(unit, "G")]
+    return max(1, -(-int(kb) // per))
+
+
+def bsub_lines(H, indent, queue_key, time_key, ntasks=None, mem=None,
+               gpu_type=None, sub_job=False):
+    """Render one LSF resource block (``bsub`` options without the dash) for
+    an ``lsf:`` block of config.yaml.
+
+    ``mem`` is the whole job's memory as in the Slurm templates (e.g.
+    ``'100G'``); it is converted to the site's unit and, when ``mem_per`` is
+    ``slot``, divided over the ``ntasks`` slots.  A sub-job block
+    (``sub_job=True``) has no ``n`` (the driver derives it from the layout)
+    and asks ``sub_job_mem`` per host or slot; with ``gpu_type`` it also emits
+    the GPU model.  Multi-slot jobs stay on one host (``span[hosts=1]``); the
+    driver adds ``span[ptile=..]`` to sub-jobs itself.
+    """
+    pad = " " * indent
+    L = H["lsf"]
+    out = []
+    q = L["queue"].get(queue_key, "")
+    if q:
+        out.append(f"{pad}q: {q}")
+    if ntasks is not None:
+        out.append(f"{pad}n: {ntasks}")
+    if time_key:
+        out.append(f"{pad}W: {L['time'][time_key]}")
+    if sub_job:
+        out.append(f'{pad}R: "rusage[mem={L["sub_job_mem"]}]"'
+                   f"   # {L['mem_unit']} per {L['mem_per']}")
+    elif mem is not None:
+        amount = _mem_amount(mem, L["mem_unit"])
+        slots = int(ntasks or 1)
+        if L["mem_per"] == "slot":
+            amount = -(-amount // slots)
+        span = " span[hosts=1]" if slots > 1 else ""
+        out.append(f'{pad}R: "rusage[mem={amount}]{span}"'
+                   f"   # {L['mem_unit']} per {L['mem_per']}")
+    gm = gmodel(H, gpu_type) if gpu_type is not None else ""
+    if gm:
+        out.append(f'{pad}gpu: "gmodel={gm}"')
+    return out
+
+
+def resource_lines(H, indent, partition_key, time_key, ntasks=None, mem=None,
+                   gpu_type=None, sub_job=False):
+    """The resource block of one job for the site's scheduler: Slurm
+    ``sbatch`` keys (:func:`sbatch_lines`) or LSF ``bsub`` options
+    (:func:`bsub_lines`; the partition key names the queue category)."""
+    if is_lsf(H):
+        return bsub_lines(H, indent, partition_key, time_key, ntasks=ntasks,
+                          mem=mem, gpu_type=gpu_type, sub_job=sub_job)
+    return sbatch_lines(H, indent, partition_key, time_key, ntasks=ntasks, mem=mem)
+
+
 def env_preamble(H, gpu):
     """The module-load + PATH-export lines for the CPU or GPU environment."""
     e = H["env"]["gpu" if gpu else "cpu"]
@@ -317,6 +490,13 @@ def dump_settings_yaml(H):
         "# Source/hpc_settings.py.\n"
         "# ==========================================================================\n"
     )
+    if is_lsf(H):
+        # The Slurm conventions (scheduler, --gpus-per-node type) do not apply.
+        H = dict(H)
+        H.pop("scheduler", None)
+        H["gpu"] = {"types": {
+            name: {k: v for k, v in conf.items() if k != "gpus_per_node_type"}
+            for name, conf in H["gpu"]["types"].items()}}
     body = yaml.safe_dump(H, sort_keys=False, default_flow_style=False, width=4096)
     return header + body
 

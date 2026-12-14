@@ -187,14 +187,19 @@ def _print_next_steps(ans):
           "EVERY run folder update:")
     print("   * calculation.basis (and charge/spin)")
     H = ans["hpc"]
-    if hpc_settings.uses_account(H):
+    if hpc_settings.is_lsf(H):
+        print("   * the LSF queue (q), run limit (W) and rusage[mem=] in every lsf"
+              " block (from the HPC settings)")
+    elif hpc_settings.uses_account(H):
         print("   * the Slurm 'account'"
               + (" and 'time'" if hpc_settings.uses_time(H) else "")
               + " in every sbatch block (from the HPC settings)")
     elif hpc_settings.uses_partition(H):
         print("   * the Slurm 'partition' in every sbatch block")
     if ans["run_mode"] == "ewf":
-        print("   * the per-solver / dump Slurm resources (ntasks, mem)")
+        print("   * the per-solver / dump "
+              + ("LSF resources (n, rusage[mem=])" if hpc_settings.is_lsf(H)
+                 else "Slurm resources (ntasks, mem)"))
     if ans["external"] in ("SCI_SBD", "SQD"):
         print("   * the SBD executable paths, mpi_launcher, and the SBD preamble")
         print(f"     ({'GPU' if ans['proc'] == 'GPU' else 'CPU'} run: check "

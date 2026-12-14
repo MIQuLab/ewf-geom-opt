@@ -57,7 +57,7 @@ Pick the extras for the features you intend to run (`sqd`, `sella`, `geometric`,
 |---|---|
 | [`Source/`](Source/) | Driver, gradient code, Λ-relaxation module, cluster solvers, HPC-settings loader, interactive config generator |
 | [`Examples/`](Examples/) | Example outputs and config files |
-| [`Utilities/`](Utilities/) | Standalone analysis tools — Slurm job diagnostics, geometry comparison, fragmentation-effect analysis (each documented in [`Utilities/README.md`](Utilities/README.md)) |
+| [`Utilities/`](Utilities/) | Standalone analysis tools — Slurm / LSF job diagnostics, geometry comparison, fragmentation-effect analysis (each documented in [`Utilities/README.md`](Utilities/README.md)) |
 | [`tests/`](tests/) | Packaging smoke suite — standard-library `unittest`, no framework needed: `python -m unittest discover -s tests` |
 | [`Documentation/`](Documentation/) | Full documentation, split by topic (see *Documentation* below) |
 | [`Documentation/Images/`](Documentation/Images/) | Centralized image folder — every figure referenced from any README in this repository lives here |
@@ -111,7 +111,7 @@ Standalone helper tools live in [`Utilities/`](Utilities/); each is documented i
 
 | Tool | Purpose |
 |---|---|
-| [`slurm_jobs_check.py`](Utilities/slurm_jobs_check.py) | Post-mortem diagnostic for the workflow's multi-layer Slurm jobs (DUMP / SOLVE / SBD sub-jobs): resolves each JobID, runs `seff`, and explains failures — especially out-of-memory — pointing at the exact config knob to raise. |
+| [`slurm_jobs_check.py`](Utilities/slurm_jobs_check.py) | Post-mortem diagnostic for the workflow's multi-layer Slurm jobs (DUMP / SOLVE / SBD sub-jobs): resolves each JobID, runs `seff`, and explains failures — especially out-of-memory — pointing at the exact config knob to raise. Under LSF it reads the LSF report in each `.out` file instead, and `bjobs` / `bhist` for jobs without one. |
 | [`geom_compare.py`](Utilities/geom_compare.py) | Kabsch-aligned RMSD / max-deviation comparison of optimized geometries against a reference structure. |
 | [`fragmentation_effect_analysis.py`](Utilities/fragmentation_effect_analysis.py) | Batch comparison of fragmented (EWF) vs. unfragmented optimized geometries across many molecules, emitting an ACS-style LaTeX table + a structure-overlay figure. |
 | [`quantum_sampling_effect_analysis.py`](Utilities/quantum_sampling_effect_analysis.py) | Same framework, SQD counterpart: batch comparison of EWF SQD vs. EWF SCI optimized geometries, emitting the same LaTeX table + structure-overlay figure. |

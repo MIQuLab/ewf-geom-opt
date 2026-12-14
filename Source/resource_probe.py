@@ -48,6 +48,7 @@ shared.
 
 import json
 import os
+import re
 
 # The interval adapts: max(MIN, elapsed / DIVISOR), capped at MAX.  Measured
 # against the 114 stages of the matched-resource campaign, this samples a
@@ -84,7 +85,7 @@ _RP_MAX={max_samples}
 mkdir -p "$(dirname "$_RP_OUT")" 2>/dev/null || true
 : > "$_RP_OUT" 2>/dev/null || true
 if [ -w "$(dirname "$_RP_OUT")" ]; then
-  echo "${{SLURM_JOB_ID:-unknown}}" > "$(dirname "$_RP_OUT")/slurm_job_id.txt" 2>/dev/null || true
+  echo "${{{job_id_var}:-unknown}}" > "$(dirname "$_RP_OUT")/slurm_job_id.txt" 2>/dev/null || true
   _RP_PARENT=$$
   (
     # Resolve the host-memory source ONCE.  Where the kernel exposes the
@@ -165,7 +166,7 @@ _GPU_PROC_SAMPLE = r'''
 def probe_block(out_path, min_interval=DEFAULT_MIN_INTERVAL,
                 divisor=DEFAULT_DIVISOR, max_interval=DEFAULT_MAX_INTERVAL,
                 gpu=True, gpu_processes=False,
-                max_samples=DEFAULT_MAX_SAMPLES):
+                max_samples=DEFAULT_MAX_SAMPLES, job_id_var="SLURM_JOB_ID"):
     """The shell block to inject into a generated job script.
 
     ``out_path`` must be absolute: the block is deliberately independent of
@@ -176,7 +177,12 @@ def probe_block(out_path, min_interval=DEFAULT_MIN_INTERVAL,
     ``nvidia-smi`` call per sample that attributes device memory to this job's
     own processes; it is off by default because it roughly doubles the
     per-sample cost and only matters when the card is shared.
+    ``job_id_var`` names the scheduler's job-id variable recorded in
+    ``slurm_job_id.txt`` (``LSB_JOBID`` under LSF; the file keeps its name).
     """
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(job_id_var)):
+        raise ValueError("job_id_var must be a shell variable name, got %r"
+                         % (job_id_var,))
     if not os.path.isabs(out_path):
         raise ValueError("resource-probe output path must be absolute, got %r"
                          % out_path)
@@ -188,7 +194,8 @@ def probe_block(out_path, min_interval=DEFAULT_MIN_INTERVAL,
         out=_q(out_path), min_interval=max(1, int(min_interval)),
         divisor=max(0, int(divisor)),
         max_interval=max(1, int(max_interval)),
-        max_samples=int(max_samples), gpu_sample=block)
+        max_samples=int(max_samples), gpu_sample=block,
+        job_id_var=job_id_var)
 
 
 def _q(s):
