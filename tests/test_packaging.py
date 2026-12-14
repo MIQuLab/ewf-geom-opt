@@ -136,10 +136,14 @@ class TestImportBridge(unittest.TestCase):
         ep = importlib.metadata.EntryPoint(
             name="x", value="ewf_geom_opt.EWF-CI_Geom_Opt_HPC:main",
             group="console_scripts")
-        # Which exception is raised is a CPython implementation detail -- 3.14
-        # trips a bare `assert` inside importlib.metadata -- so accept either
-        # rather than pinning the suite to one Python version.
-        with self.assertRaises((AssertionError, ValueError)):
+        # Which exception is raised is a CPython implementation detail, and it
+        # differs across the versions this package supports: 3.14 trips a bare
+        # `assert` inside importlib.metadata, while 3.10 and 3.12 let the
+        # failed regex match through and raise AttributeError on
+        # `None.group`.  What matters is that `ep.module` does not quietly
+        # succeed -- that is the fact _cli.py exists for -- so assert the
+        # refusal, not the spelling of it.
+        with self.assertRaises((AssertionError, ValueError, AttributeError)):
             _ = ep.module
         # The declared target is the bridge, not the driver.
         self.assertEqual(EXPECTED_SCRIPTS["ewf-geom-opt"],

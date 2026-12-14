@@ -743,9 +743,38 @@ class TestReplayIsDeterministic(unittest.TestCase):
         self.assertEqual(before, self._fingerprints(w))
 
     def test_restart_detects_a_changed_seed(self):
-        """The realistic way a replay diverges: someone edits sqd.seed."""
+        """The realistic way a replay diverges: someone edits sqd.seed.
+
+        The first run *completes*, so it leaves a loop-completion record, and
+        the record's fingerprint covers the seed.  The restart is therefore
+        refused by the record check before the per-call replay is reached --
+        see `test_a_changed_seed_is_caught_mid_loop_too` for the other guard.
+        Both refuse; this asserts on the one that actually fires, so that a
+        future change to either message cannot leave the test passing on the
+        strength of the wrong guard.
+        """
         w = os.path.join(self.tmp, "changed_seed")
         self._run(w, restart=False, seed=1234)
+        with self.assertRaises(RuntimeError) as cm:
+            self._run(w, restart=True, seed=4321)
+        msg = str(cm.exception)
+        self.assertIn("COMPLETED loop for different inputs", msg)
+        self.assertIn(sqd_solver._LOOP_RECORD, msg)
+
+    def test_a_changed_seed_is_caught_mid_loop_too(self):
+        """The same edit, but to a run that died before the loop finished.
+
+        With no completion record the restart replays, and the divergence is
+        caught per call instead.  That guard was what this file used to test
+        through the case above; once the record landed it shadowed it, so it
+        needs its own case or it goes untested.
+        """
+        w = os.path.join(self.tmp, "changed_seed_mid_loop")
+        self._run(w, restart=False, seed=1234)
+        # Exactly what a run killed mid-loop leaves behind: the finished call
+        # directories, and no record that the loop as a whole completed.
+        self.assertTrue(sqd_solver.discard_loop_completion_record(w),
+                        "the completed run wrote no record to discard")
         with self.assertRaises(RuntimeError) as cm:
             self._run(w, restart=True, seed=4321)
         self.assertIn("diverged", str(cm.exception))
