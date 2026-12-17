@@ -42,6 +42,22 @@ slurm-*.out
 # '#' is a comment.  Keep every comment on its own line, or the pattern
 # silently becomes a literal string containing '#' and matches nothing.
 
+# ...except inside the geometry-optimization example runs, which exist in order
+# to show what the driver's output actually looks like.  There the HDF5 cluster
+# dumps, the SCF checkpoint and the hf_npy/ arrays are a few hundred kB to a
+# few MB each and are part of the demonstration.  The `*/jobs_*/` shape matches
+# the new-run folders (EWF-FCI_SQD/jobs_EWF/...) and deliberately NOT
+# Legacy_Code/ (Legacy_Code/EWF-FCI_SQD/jobs_EWF/...), which never tracked its
+# binaries and is deleted once the comparison passes.
+#
+# `*.npz` is deliberately NOT un-ignored: the only one the driver writes is
+# sqd_scratch_*/upstream_loop_best.npz at 63-172 MB a copy, which is the one
+# artifact in the tree that GitHub would actually refuse.  Leaving it ignored
+# means an over-broad rsync cannot accidentally commit it.
+!Examples/Geometry_Optimization_Runs/*/jobs_*/**/*.h5
+!Examples/Geometry_Optimization_Runs/*/jobs_*/**/*.chk
+!Examples/Geometry_Optimization_Runs/*/jobs_*/**/*.npy
+
 # SBD wavefunction dumps (hundreds of MB each).
 matrixformwf.txt
 

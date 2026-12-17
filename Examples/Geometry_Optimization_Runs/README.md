@@ -222,10 +222,95 @@ record is missing or half-written, and says so, so an unexpected
 `NOT pruning ...` line means the record did not land — not that the result is
 suspect.
 
+**This example ran `prune_scratch: safe`,** not `aggressive`, so the shipped
+log carries no pruning lines at all and the run kept every batch wavefunction
+on disk — 183 GB of it. That is the deliberate choice here: the point of the
+folder is to show the full output, and the next section says what of it could
+not come along.
+
 ## What gets committed back
 
-Inputs, the driver log, `run_provenance.txt`, the trajectory `.xyz`, and each
-step's `result.json` / `geometry.txt`. Not the per-fragment `frag_*.out/err`
-or the SBD scratch: the legacy folders carry those and come to 528 MB for the
-three, which is not what a public example should cost. Everything needed to
-re-run and to check the result is still here.
+**Everything except four file patterns.** A run of `EWF-FCI_SQD` writes 183 GB
+across 3289 files, but 99.9% of that is four kinds of wavefunction dump. Drop
+exactly those and the complete output comes to **189 MB in 2839 files**, with
+the largest single file at 9.1 MB — so the example can show what the driver
+actually produces rather than a summary of it.
+
+What is left out, and what it held:
+
+| pattern | n | size | what it is |
+|---|---|---|---|
+| `sqd_scratch_*/upstream_call_*/batch_*/matrixformwf.txt` | 320 | 143.5 GB | the SBD wavefunction for one batch of one `qiskit-addon-sqd` iteration; up to ~1 GB each |
+| `sqd_scratch_*/ext_sqd_iter/matrixformwf.txt` | 16 | 14.1 GB | the same for the final ext-SQD solve, on the PyCI-augmented subspace; up to ~3 GB each |
+| `sqd_scratch_*/*_for_lowest_energy_batch.txt` | 96 | 24.7 GB | the winning batch's CI vector and its alpha/beta addresses, plain and `extSQD_`-prefixed; 0.5-1.1 GB each |
+| `sqd_scratch_*/upstream_loop_best.npz` | 16 | 1.0 GB | the restart payload for the upstream loop — occupancies and the best CI vector; 63-172 MB each |
+
+All four are **solver state, not results**: nothing downstream reads them back
+once the run has finished, and every number in the log and in `result.json` is
+derived from them before they are dropped. `upstream_loop_complete.json`
+records the per-iteration energies and subspace dimensions that the `.npz`
+array file accompanies, so the loop's history survives without it.
+
+`matrixformwf.txt` and `*.npz` stay in [`.gitignore`](../../.gitignore)
+repo-wide, which is deliberate: `upstream_loop_best.npz` is the only artifact
+here that GitHub would actually refuse (its 100 MB hard limit), so an
+over-broad `rsync` followed by `git add` cannot commit it by accident. The
+HDF5, `.chk` and `.npy` artifacts are un-ignored for these folders
+specifically — see the note in `.gitignore` — so they need no `git add -f`.
+
+The one thing to cull by hand after an `rsync -a` is `vlog.txt`, Vayesta's own
+log; it is gitignored repo-wide and no example tracks it.
+
+### What the output tree looks like
+
+```
+EWF-FCI_SQD/
+├── EWF-CI_Geom_Opt_HPC.log      the driver log for the whole run
+├── run_provenance.txt           which install, driver and interpreter actually ran
+├── config.yaml                  ┐
+├── CCF_HPC_settings.yaml        │ inputs
+├── submit_slurm_CCF_gpu.sh      │
+├── acetone.txt                  ┘
+└── jobs_EWF/
+    ├── ewf_geomopt_optim.xyz    the trajectory, one frame per optimizer cycle
+    └── step_000 … step_003/     one folder per cycle
+        ├── geometry.txt         the geometry this cycle was evaluated at
+        ├── result.json          energy, full gradient, coordinates in bohr
+        ├── config.yaml          the config as the driver resolved it for this step
+        ├── hf.chk, hf_npy/      the mean-field solution: PySCF checkpoint, plus
+        │                        fock/hcore/ovlp/veff as .npy for the workers
+        ├── cluster_000-009.h5   per-fragment cluster Hamiltonian handed to the
+        │                        solver (c_frag, c_cluster, fock, heff, eris)
+        ├── rdm_000-009.h5       what came back: dm1, dm2 and the cluster basis
+        ├── jobs_fragments_production/   frag_dump_N.{sh,out,err,status} and
+        │                                .resource.jsonl, one per fragment
+        ├── jobs_ci_calculations/        frag_solve_N.* likewise
+        └── sqd_scratch_000-003/  one per SQD fragment — 4 of the 10 clusters
+            ├── circuit_metadata.json    norb/nelec, qubit counts, depth, gate
+            │                            counts, backend, IBM job id, shots
+            ├── logical_circuit.qpy      the LUCJ circuit before transpilation
+            ├── isa_circuit.qpy          the ISA circuit actually submitted
+            ├── count_dict.txt           the measured bitstrings and their counts
+            ├── qpu_usage.json           backend, job id, queue/wall seconds,
+            │                            QPU charge time, resource units
+            ├── fci_dump.txt             the Hamiltonian the subspaces are solved in
+            ├── upstream_call_0001-0005/ one per qiskit-addon-sqd iteration
+            │   ├── subspace_fingerprint.json  sha256 and per-batch dimensions
+            │   └── batch_0-3/           one SBD solve each: sbd_solver_logfile.log,
+            │                            resource_probe.jsonl, slurm_job_id.txt,
+            │                            slurm.out/err, sbd_job.status
+            ├── upstream_loop_complete.json  every iteration's four batch energies
+            │                                and subspace dimensions; the restart record
+            └── ext_sqd_iter/            the final PyCI-augmented ext-SQD solve
+                ├── AlphaDets.txt, BetaDets.txt   the determinant basis
+                ├── 1pRDM.txt, 2pRDM.txt          what the cluster energy is built from
+                └── sbd_job.sh, sbd_solver_logfile.log, resource_probe.jsonl,
+                    resource_peak.json   peak VRAM and host RSS for the solve
+```
+
+The other examples write the same tree with a different scratch layer:
+`EWF-FCI_SCI` has `sci_sbd_scratch_000-002` where this one has `sqd_scratch_*`
+(and no `.qpy`, `count_dict.txt` or `qpu_usage.json`, since nothing is
+sampled). `Unfragmented_SCI` writes to `jobs_TRUEUNFRAG/` rather than
+`jobs_EWF/` and has neither `cluster_*.h5` nor `rdm_*.h5`: one fragment, one
+`sci_sbd_scratch_000`, no per-fragment worker jobs.
