@@ -183,7 +183,11 @@ def _emit_sbd_exe_paths(a, H, gpu, gpu_type):
         a(f"  mpi_flavor: {flavor}"
           f"{' ' * max(1, 9 - len(flavor))}"
           "# how mpirun passes env vars: openmpi (-x) | mpich (-env)")
-
+    else:
+        # Without mpi_flavor the CPU command uses OpenMPI's '-x VAR=val', which
+        # an MPICH/hydra mpirun rejects ("unrecognized argument x").
+        a("  mpi_flavor: mpich      # <-- UPDATE: set 'mpich' if mpi_launcher is "
+          "MPICH/hydra (env via -env); default openmpi (-x)")
 
 def _emit_gpu_type(a, H, gpu_type):
     """Emit ``gpu_type`` only when the selected GPU model needs a
@@ -280,6 +284,14 @@ def _emit_sbd_exec_options(a, advanced, gpu, sqd):
         a("  #                         Keep this exact '1.e-5' notation.")
         if not gpu:
             a("  sbd_adet_comm_size: 2   # 'comm_size' options apply to CPU runs only")
+            a("  sbd_bdet_comm_size: 2")
+            a("  sbd_task_comm_size: 2")
+        else:
+            # Basic GPU mode always uses 1 GPU x 8 ranks (see the sbd:/sqd:
+            # blocks), so a fixed 2/2/2 split matches.  The product must EQUAL
+            # the rank count: SBD's default split (h_comm_size > 1) segfaults
+            # in the mem:separate GPU build.
+            a("  sbd_adet_comm_size: 2     # adet*bdet*task == gpus_per_batch*cpus_per_gpu = 8")
             a("  sbd_bdet_comm_size: 2")
             a("  sbd_task_comm_size: 2")
         return
@@ -652,10 +664,14 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
             _emit_gpu_type(a, H, gpu_type)
         else:
             a("  cpus_per_batch: 96      # MPI ranks (-np / --ntasks) for the CPU run")
-        omp = hpc_settings.sbd_omp_threads(H) if gpu else 1
+        #omp = hpc_settings.sbd_omp_threads(H) if gpu else 1
+        # The GPU (Thrust) SBD build aborts with OMP_NUM_THREADS == 1
+        # ("host-side work needs OpenMP threads > 1"), so GPU runs get >= 2.
+        omp = max(2, int(hpc_settings.sbd_omp_threads(H) or 1)) if gpu else 1
         a(f"  sbd_omp_threads: {omp}"
           f"{' ' * max(1, 7 - len(str(omp)))}"
-          "# OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)")
+          "# OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)"
+          + ("; GPU build needs >= 2" if gpu else ""))
         _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=False)
         a("  sbd_init: 0")
         a("  sbd_shuffle: 0")
@@ -732,10 +748,14 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
             _emit_gpu_type(a, H, gpu_type)
         else:
             a("  cpus_per_batch: 96      # MPI ranks (-np / --ntasks) for the CPU run")
-        omp = hpc_settings.sbd_omp_threads(H) if gpu else 1
+        #omp = hpc_settings.sbd_omp_threads(H) if gpu else 1
+        # The GPU (Thrust) SBD build aborts with OMP_NUM_THREADS == 1
+        # ("host-side work needs OpenMP threads > 1"), so GPU runs get >= 2.
+        omp = max(2, int(hpc_settings.sbd_omp_threads(H) or 1)) if gpu else 1
         a(f"  sbd_omp_threads: {omp}"
           f"{' ' * max(1, 7 - len(str(omp)))}"
-          "# OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)")
+          "# OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)"
+          + ("; GPU build needs >= 2" if gpu else ""))
         _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=True)
         a("  sbd_init: 0")
         a("  sbd_shuffle: 0")

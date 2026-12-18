@@ -221,11 +221,11 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
     # pre-guardrail behaviour of commit 0000c598: comm sizes are passed on CPU
     # only, and no GPU determinant-cache / auto-split flags are emitted.
     if not bool(cfg.get("sbd_advanced_memory", False)):
-        if proc_type == 0:
+        if proc_type == 0 or "sbd_adet_comm_size" in cfg:
             base += (
-                f"--adet_comm_size {cfg['sbd_adet_comm_size']} "
-                f"--bdet_comm_size {cfg['sbd_bdet_comm_size']} "
-                f"--task_comm_size {cfg['sbd_task_comm_size']} "
+                f"--adet_comm_size {cfg.get('sbd_adet_comm_size',1)} "
+                f"--bdet_comm_size {cfg.get('sbd_bdet_comm_size',1)} "
+                f"--task_comm_size {cfg.get('sbd_task_comm_size',1)} "
             )
     else:
         # --- advanced (experimental) GPU RAM/VRAM guardrails ---
