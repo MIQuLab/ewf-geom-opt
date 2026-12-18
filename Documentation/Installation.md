@@ -128,7 +128,7 @@ git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
 - Add `--depth 1` if you do not need the history either.
 
 What you keep: `Source/`, `Utilities/`, `tests/`, `Documentation/`,
-`Examples/HPC_Settings/`, `Examples/Unfragmented_SQD_from_FCIDUMP/` and the
+`Examples/HPC_Settings/`, `Examples/Unfragmented_SQD_from_FCIDUMP_*/` and the
 whole of `Examples/Geometry_Optimization_Runs/` — including `Legacy_Code/`,
 so the acetone comparison in
 [`Examples/Geometry_Optimization_Runs/README.md`](../Examples/Geometry_Optimization_Runs/README.md)

@@ -13,7 +13,9 @@ published results.
 | [`HPC_Settings/`](HPC_Settings/) | Site definitions for two real clusters + Slurm submission templates |
 | [`Geometry_Optimization_Runs/`](Geometry_Optimization_Runs/) | Acetone geometry optimization, worked end to end: EWF-(FCI,SCI), EWF-(FCI,SQD), unfragmented SCI |
 | [`Geometry_Optimization_Results/`](Geometry_Optimization_Results/) | Optimized geometries for all 12 molecules of the geometry-optimization paper, under the same three methods |
-| [`Unfragmented_SQD_from_FCIDUMP/`](Unfragmented_SQD_from_FCIDUMP/) | Unfragmented SQD single point on ethane whose Hamiltonian comes from a **FCIDUMP** rather than a geometry (`run_mode: fcidump`) |
+| [`Unfragmented_SQD_from_FCIDUMP_gpu/`](Unfragmented_SQD_from_FCIDUMP_gpu/) | Unfragmented SQD single point on ethane whose Hamiltonian comes from a **FCIDUMP** rather than a geometry (`run_mode: fcidump`), solved on one A100 per batch |
+| [`Unfragmented_SQD_from_FCIDUMP_cpu/`](Unfragmented_SQD_from_FCIDUMP_cpu/) | The same run on CPU, so the two SBD builds can be compared on identical input |
+| [`Unfragmented_SQD_from_FCIDUMP_Legacy/`](Unfragmented_SQD_from_FCIDUMP_Legacy/) | The original of those two, kept as a reference point while the new runs are validated — and **deleted once they are** |
 | [`Trp-cage_Single_Point/`](Trp-cage_Single_Point/) | Large-scale single-point energies on folded / unfolded Trp-cage, with reference data from [*JCTC* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein) |
 
 ---
@@ -140,7 +142,8 @@ expensive.
 
 ## 4. Starting from a FCIDUMP instead of a geometry
 
-[`Unfragmented_SQD_from_FCIDUMP/`](Unfragmented_SQD_from_FCIDUMP/) is the worked
+[`Unfragmented_SQD_from_FCIDUMP_gpu/`](Unfragmented_SQD_from_FCIDUMP_gpu/) and
+[`_cpu/`](Unfragmented_SQD_from_FCIDUMP_cpu/) are the worked
 example for `calculation.run_mode: fcidump`. Everything above begins with
 coordinates: read the geometry, build the molecule, run RHF, derive the cluster
 Hamiltonian from the resulting MOs. That chain is not always available —

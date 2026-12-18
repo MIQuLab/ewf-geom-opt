@@ -33,11 +33,15 @@ else. This example starts from that file.
 | [`config.yaml`](config.yaml) | Emitted by `calculation_setup.py`, unedited |
 | [`CCF_HPC_settings.yaml`](CCF_HPC_settings.yaml) | The site definition it was rendered from |
 | [`submit_slurm_CCF_gpu.sh`](submit_slurm_CCF_gpu.sh) | Driver submission script |
-| `*.py` | The driver source used for this run, including `fcidump_input.py` |
+| [`run_provenance.txt`](run_provenance.txt) | Written by the submit script: which install, driver and SBD binaries actually ran |
 
-`fcidump_input.py` is new and **must** be in the run folder — the driver imports
-it only in this run mode, so a folder assembled from an older copy of `Source/`
-will fail with `ModuleNotFoundError` at the FCIDUMP read.
+**This folder carries no source.** The driver comes from an installed
+`ewf-geom-opt` and is launched through its `ewf-geom-opt` console script, which
+is what the submit script does. That is deliberate: the earlier
+[`../Unfragmented_SQD_from_FCIDUMP_Legacy/`](../Unfragmented_SQD_from_FCIDUMP_Legacy/)
+kept a copy of every `Source/*.py` beside its config, and a copy is a second
+version of the driver that drifts silently from the first. Install the package
+instead — see [Installation](../../Documentation/Installation.md).
 
 ---
 
@@ -95,11 +99,9 @@ produced this geometry, not as an accuracy reference.
 sbatch submit_slurm_CCF_gpu.sh
 ```
 
-or directly:
-
-```bash
-python -u EWF-CI_Geom_Opt_HPC.py --config config.yaml
-```
+`run_provenance.txt` is written first; check that its `install` line points
+into site-packages and that the three SBD paths resolve before letting the job
+submit anything.
 
 Output lands in **`jobs_FCIDUMP/`** — the driver forces a mode-specific marker
 into the workdir name, so an FCIDUMP run can never overwrite a `jobs_EWF/` or
@@ -144,7 +146,7 @@ sqd:
 **3. Resume a run whose sampling already finished.**
 
 ```bash
-python -u EWF-CI_Geom_Opt_HPC.py --config config.yaml --restart
+sbatch submit_slurm_CCF_gpu.sh --restart
 ```
 
 `calculation.restart` (or `--restart`) reuses the `count_dict.txt` already in

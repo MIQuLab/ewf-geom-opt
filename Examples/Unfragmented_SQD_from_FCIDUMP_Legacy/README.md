@@ -1,4 +1,14 @@
-# Unfragmented SQD from a FCIDUMP
+# Unfragmented SQD from a FCIDUMP — superseded reference copy
+
+> **This folder is a reference point, not the example to follow.**
+> It is the original FCIDUMP run, kept only while
+> [`../Unfragmented_SQD_from_FCIDUMP_gpu/`](../Unfragmented_SQD_from_FCIDUMP_gpu/)
+> and [`../Unfragmented_SQD_from_FCIDUMP_cpu/`](../Unfragmented_SQD_from_FCIDUMP_cpu/)
+> are validated against it, and **deleted once they are**. Two things here are
+> out of date: the SBD paths predate the December 2026 shared deployment (see
+> [`Documentation/INSTALL_SBD.md`](../../Documentation/INSTALL_SBD.md)), and the
+> run is driven by a copy of `Source/*.py` in this folder rather than by an
+> installed `ewf-geom-opt`. Start from the `_gpu` or `_cpu` folder instead.
 
 An unfragmented single-point energy on **ethane / STO-3G**, where the Hamiltonian
 is not derived from a geometry but read from an existing **FCIDUMP**, and solved
