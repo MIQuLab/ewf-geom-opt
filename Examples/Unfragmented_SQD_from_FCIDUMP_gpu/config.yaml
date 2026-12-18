@@ -107,7 +107,7 @@ sqd:
   # back; aggressive = safe + keep only the lowest-energy batch's
   # matrixformwf.txt per iteration.  slurm.out/err and
   # sbd_solver_logfile.log are always kept.
-  prune_scratch: aggressive   # none | safe | aggressive
+  prune_scratch: safe         # none | safe | aggressive
   # NOTE: restart across SQD iterations is driven by the workflow-level
   # calculation.restart flag (or --restart on the CLI); per-solver
   # restart knobs are intentionally not exposed here.  See the header of

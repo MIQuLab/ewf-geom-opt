@@ -504,12 +504,36 @@ def dump_settings_yaml(H):
 # ---------------------------------------------------------------------------
 # Built-in presets (shipped as example CCF_/MSU_ settings files)
 # ---------------------------------------------------------------------------
+# The December 2026 shared SBD deployment under
+# /mnt/isilon/w_ccls/merzklab/Softwares.  Everything SBD needs -- MPICH,
+# OpenBLAS and the compilers it was built against -- lives in one conda
+# environment there, so both the CPU and the GPU preamble reduce to putting
+# $SBDENV on PATH and LD_LIBRARY_PATH.  The build itself and the reasoning
+# behind each option are in Documentation/INSTALL_SBD.md.
+_CCF_SHARED = "/mnt/isilon/w_ccls/merzklab/Softwares"
+_CCF_SBDENV = f"{_CCF_SHARED}/miniforge3/envs/sbd"
+_CCF_SBD_APP = "apps/chemistry_tpb_selected_basis_diagonalization/diag"
+
+# Shared by both preambles.  `module purge` first because the login shell's
+# default modules bring an MPI that shadows $SBDENV's, and the unset list
+# clears the compiler/MPI variables those modules export -- they survive
+# `module purge` and make SBD link against the wrong libraries.
+_CCF_SBD_ENV_LINES = [
+    "unset CPATH CPATH_modshare MPI_HOME MPI_RUN LD_RUN_PATH LD_RUN_PATH_modshare",
+    f'export SBDENV="{_CCF_SBDENV}"',
+    'export PATH="$SBDENV/bin:$PATH"',
+    'export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"',
+]
+
 CCF_PRESET = {
     "name": "CCF",
     "sbd": {
-        "exe_cpu": "/mnt/beegfs/merzk/kaliakd/Software/SBD_Solver/executable/diag",
-        "mpi_launcher_cpu": "/home/kaliakd/beegfs/kaliakd/Software/openmpi-4.1.5/bin/mpirun",
-        "mpi_launcher_gpu": "/home/liz7/isilon/Zhen/mpich/bin/mpirun",
+        "exe_cpu": f"{_CCF_SHARED}/sbd/build_cpu/{_CCF_SBD_APP}",
+        "mpi_launcher_cpu": f"{_CCF_SBDENV}/bin/mpirun",
+        "mpi_launcher_gpu": f"{_CCF_SBDENV}/bin/mpirun",
+        # MPICH/hydra takes env vars as '-env VAR val'; the OpenMPI default
+        # '-x VAR=val' makes it exit with "unrecognized argument x".
+        "mpi_flavor": "mpich",
     },
     "python_executable": "python",
     "scheduler": {
@@ -524,29 +548,41 @@ CCF_PRESET = {
     },
     "env": {
         "cpu": {
-            "modules": [],
-            "paths": [
-                'export PATH="/home/kaliakd/beegfs/kaliakd/Software/openmpi-4.1.5/bin:$PATH"',
-                'export PATH="/home/liz7/isilon/Zhen/openblas/bin:$PATH"',
-                'export LD_LIBRARY_PATH="/home/liz7/isilon/Zhen/openblas/lib/:$LD_LIBRARY_PATH"',
+            "modules": [
+                "module purge",
+                "module load slurm/slurm/23.11.10 boost/1.85.0",
             ],
+            # No HYDRA_LAUNCHER here: hydra may legitimately launch through
+            # Slurm when a CPU batch's cpus_per_batch ranks span more than one
+            # node.  Add 'export HYDRA_LAUNCHER=fork' if they all fit on one.
+            "paths": list(_CCF_SBD_ENV_LINES),
         },
         "gpu": {
             "modules": [
-                "module load gcc/11.2.0 cuda12.3/toolkit/12.3.2 cudnn8.9-cuda12.3/8.9.7.29 boost/1.85.0",
+                "module purge",
+                # nvidia/hpc_sdk supplies libcudanvhpc and libcudart.so.12 at
+                # run time.  Do NOT load cuda12.3/toolkit here: the GPU build
+                # is compiled -gpu=cuda12.9 against the nodes' 525 driver, and
+                # a cuda/*/compat path on LD_LIBRARY_PATH makes it fail with
+                # "unsupported display driver / cuda driver combination".
+                "module load slurm/slurm/23.11.10 nvidia/hpc_sdk/2025/25.9 boost/1.85.0",
             ],
-            "paths": [
-                'export PATH="/home/liz7/isilon/Zhen/mpich/bin:$PATH"',
-                'export LD_LIBRARY_PATH="/home/liz7/isilon/Zhen/openblasgpu/lib/:$LD_LIBRARY_PATH"',
-                'export PATH="/home/liz7/isilon/Zhen/openblasgpu/bin:$PATH"',
+            "paths": _CCF_SBD_ENV_LINES + [
+                # Each GPU batch runs its ranks on one node; letting hydra go
+                # through srun from inside an allocation fails with
+                # "execvp error on file srun".
+                "export HYDRA_LAUNCHER=fork",
             ],
         },
     },
     "gpu": {"types": {
         "default": {
-            "exe": "/home/liz7/isilon/Zhen/sbd-main/apps/test/diag",
+            "exe": f"{_CCF_SHARED}/sbd/build_gpu_sep/{_CCF_SBD_APP}",
             "gpus_per_node_type": "",
-            "cpus_per_gpu": 16,
+            # 1 GPU x 8 ranks is the footprint the December 2026 mem:separate
+            # build was verified with; the generator turns 8 into the 2/2/2
+            # rank split that build requires (a wrong split segfaults it).
+            "cpus_per_gpu": 8,
         },
     }},
 }

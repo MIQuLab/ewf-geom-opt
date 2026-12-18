@@ -287,6 +287,14 @@ The optimizer is imported **lazily**, only when its backend is selected via `geo
 - The **SBD** binary — a separate C++/MPI build (MPI + OpenMP + BLAS/LAPACK); see [`SBD repository`](https://github.com/r-ccs-cms/sbd). Not needed for the `FCI`, `SCI` or `CCSD` solvers, nor for the `circuits` task.
 - An **MPI launcher** (`mpirun`) reachable from the compute nodes.
 
+> **Building it:** [`INSTALL_SBD.md`](INSTALL_SBD.md) is a step-by-step recipe
+> for both the CPU and the GPU build, verified on CCF in December 2026. Read it
+> before building a GPU copy in particular: the GPU build needs `nvc++`, an
+> explicit CUDA version, `mem:separate` and a non-CUDA-aware-MPI flag, and it
+> fails in several non-obvious ways without them. It also lists the
+> `config.yaml` keys each build needs, and the shared paths to use instead if
+> you only want to *use* the MIQuLab build on CCF rather than make your own.
+
 ### SQD quantum sampling (only for the `SQD` solver with on-the-fly sampling)
 
 *Covered by the `sqd` extra*
