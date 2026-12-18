@@ -222,10 +222,36 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
     # only, and no GPU determinant-cache / auto-split flags are emitted.
     if not bool(cfg.get("sbd_advanced_memory", False)):
         if proc_type == 0 or "sbd_adet_comm_size" in cfg:
+            # Defaulting a missing factor to 1 would silently shrink the
+            # product -- e.g. adet alone gives 2 where 8 ranks need 8 -- and
+            # SBD then runs with h_comm_size > 1, which segfaults the
+            # mem:separate GPU build.  A partially specified split is a config
+            # error, not something to paper over, so validate the product the
+            # same way the advanced branch below does.
+            adet_cs = int(cfg.get("sbd_adet_comm_size", 1))
+            bdet_cs = int(cfg.get("sbd_bdet_comm_size", 1))
+            task_cs = int(cfg.get("sbd_task_comm_size", 1))
+            comm_prod = adet_cs * bdet_cs * task_cs
+            if comm_prod < 1 or layout["nranks"] % comm_prod != 0:
+                raise ValueError(
+                    f"SQD SBD comm-size product adet*bdet*task = {comm_prod} "
+                    f"({adet_cs}/{bdet_cs}/{task_cs}) must be a positive "
+                    f"divisor of nranks = {layout['nranks']} (SBD sets "
+                    f"h_comm_size = nranks / product). Set all three of "
+                    f"sqd.sbd_adet_comm_size / sbd_bdet_comm_size / "
+                    f"sbd_task_comm_size, or adjust gpus_per_batch / "
+                    f"cpus_per_gpu.")
+            if proc_type == 1 and comm_prod != layout["nranks"]:
+                raise ValueError(
+                    f"SQD SBD comm-size product adet*bdet*task = {comm_prod} "
+                    f"({adet_cs}/{bdet_cs}/{task_cs}) must EQUAL nranks = "
+                    f"{layout['nranks']} on GPU (proc_type: 1): the "
+                    f"mem:separate build segfaults for h_comm_size > 1.  See "
+                    f"Documentation/INSTALL_SBD.md.")
             base += (
-                f"--adet_comm_size {cfg.get('sbd_adet_comm_size',1)} "
-                f"--bdet_comm_size {cfg.get('sbd_bdet_comm_size',1)} "
-                f"--task_comm_size {cfg.get('sbd_task_comm_size',1)} "
+                f"--adet_comm_size {adet_cs} "
+                f"--bdet_comm_size {bdet_cs} "
+                f"--task_comm_size {task_cs} "
             )
     else:
         # --- advanced (experimental) GPU RAM/VRAM guardrails ---
@@ -987,14 +1013,31 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
 def _parse_sbd_batch_outputs(workdir, norb, nelec, with_rdm):
     """Read one batch's SBD output and assemble the per-batch dict (mirrors
     ``solver.py`` / ``solver_extSQD.py`` from the original SQD post-processing)."""
-    from pyscf.fci import selected_ci as _selected_ci
-
     log_path = os.path.join(workdir, "sbd_solver_logfile.log")
     mwf_path = os.path.join(workdir, "matrixformwf.txt")
 
     e_tot = sbd_wrapper.extract_energy(log_path)
     if e_tot is None:
         raise RuntimeError(f"SBD did not report an energy in {log_path}")
+
+    # Fail loudly rather than build a degenerate batch.  sbd_wrapper's readers
+    # only print "Error: ... not found" and hand back empty lists, which used
+    # to flow through as a batch with a real energy, an empty wavefunction and
+    # dimension 0 -- indistinguishable from a batch whose SBD job crashed
+    # mid-dump.  A pruned batch must never reach here: the restart path reads
+    # its energy and dimension from iteration_summary.json instead (see
+    # _reparse_iteration_batches), and an iteration with neither a summary nor
+    # a full set of wavefunctions is re-run, not re-parsed.
+    if not os.path.isfile(mwf_path):
+        status = _read_status(os.path.join(workdir, "sbd_job.status"))
+        raise RuntimeError(
+            f"SBD reported an energy in {log_path} but wrote no "
+            f"{os.path.basename(mwf_path)} in {workdir} "
+            f"(sbd_job.status: {status or 'missing'}).  Either the dump "
+            f"failed, or the file was removed by prune_scratch and this batch "
+            f"should have been restored from iteration_summary.json.")
+
+    from pyscf.fci import selected_ci as _selected_ci
 
     sci_coeff = np.asarray(sbd_wrapper.extract_sci_coeff(mwf_path), dtype=float)
     # matrixformwf.txt column 4 is the beta bitstring (type=0), column 6 is alpha (type=1)
@@ -1154,9 +1197,18 @@ def _batch_dim(out):
     from ``iteration_summary.json`` (Tier-2 pruning removed its wavefunction),
     so fall back to the recorded value rather than recomputing from strings
     that are no longer on disk.
+
+    The arrays must be non-EMPTY to be believed, not merely present.  A parse
+    of a pruned batch returns empty ``ci_strs_*`` arrays rather than omitting
+    them, so a bare ``"ci_strs_a_unique" in out`` test made this fall-back
+    unreachable and reported ``0`` for every pruned batch -- which is how a
+    restart used to print ``Subspace dimension: 0`` with the true dimension
+    sitting in the summary on disk.
     """
-    if "ci_strs_a_unique" in out:
-        return int(out["ci_strs_a_unique"].size * out["ci_strs_b_unique"].size)
+    a = out.get("ci_strs_a_unique")
+    b = out.get("ci_strs_b_unique")
+    if a is not None and b is not None and a.size and b.size:
+        return int(a.size * b.size)
     return out.get("dim")
 
 
@@ -1302,20 +1354,33 @@ def _write_iteration_summary(iter_dir, it, batch_outputs, best_in_iter,
     lowest-energy-batch info that otherwise lived only in the run log (which a
     restart overwrites).  It also lets the restart re-parse rebuild loop state
     after Tier-2 pruning has removed the non-best batches' wavefunctions.
+
+    Rewriting is NON-DESTRUCTIVE.  A restart re-parses the iteration and lands
+    here again, but a pruned batch can no longer supply its dimension, so a
+    plain overwrite replaced a recorded dimension with ``null`` -- the durable
+    record degrading a little on every restart, which is the opposite of its
+    purpose.  Any value already on disk therefore wins over a missing one.
     """
     _dim = _batch_dim
 
+    dims = [_dim(o) for o in batch_outputs]
+    prior = _read_iteration_summary(iter_dir) or {}
+    prior_dims = prior.get("dims") or []
+    for j, d in enumerate(dims):
+        if not d and j < len(prior_dims) and prior_dims[j]:
+            dims[j] = prior_dims[j]
+
     occ = best_in_iter.get("occupancies")
+    occupancies = ([np.ravel(occ[0]).tolist(), np.ravel(occ[1]).tolist()]
+                   if occ is not None else prior.get("best_occupancies"))
     summary = {
         "iteration": int(it),
         "n_batches": len(batch_outputs),
         "best_batch": int(best_in_iter["batch_idx"]),
         "best_energy": float(best_in_iter["energy"]),
         "energies": [float(o["energy"]) for o in batch_outputs],
-        "dims": [_dim(o) for o in batch_outputs],
-        "best_occupancies": (
-            [np.ravel(occ[0]).tolist(), np.ravel(occ[1]).tolist()]
-            if occ is not None else None),
+        "dims": dims,
+        "best_occupancies": occupancies,
         "converged": bool(converged),
     }
     with open(_iteration_summary_path(iter_dir), "w") as fh:

@@ -250,7 +250,41 @@ def _emit_sub_job_block(a, L, H, gpu, gpu_type, what, slurm_comment):
         a("      #   exclude: node01,node02   # skip nodes that fail mpirun")
 
 
-def _emit_sbd_exec_options(a, advanced, gpu, sqd):
+def _factor_comm_sizes(nranks):
+    """Split ``nranks`` into (adet, bdet, task) whose product EQUALS nranks.
+
+    The ``mem:separate`` GPU build segfaults on SBD's own default split, so a
+    GPU run must always be given one explicitly, and SBD derives
+    ``h_comm_size = nranks / (adet*bdet*task)`` -- so the product has to divide
+    nranks, and we want it to equal nranks (h_comm_size == 1), which is the
+    combination the December 2026 build was verified with (see
+    ``Documentation/INSTALL_SBD.md``: 8 ranks as 2/2/2 or 4/2/1).
+
+    The split is built from nranks' own factors rather than hardcoded, so it
+    stays correct when ``cpus_per_gpu`` or ``gpus_per_batch`` change: the CCF
+    preset ships ``cpus_per_gpu: 8`` today but advanced mode takes it from the
+    site settings, where it has been 16.  Balanced factors first (2/2/2 for 8,
+    4/2/2 for 16), which matches the verified rows most closely.
+    """
+    n = max(1, int(nranks))
+    best = (1, 1, n)
+    for adet in range(1, n + 1):
+        if n % adet:
+            continue
+        rest = n // adet
+        for bdet in range(1, rest + 1):
+            if rest % bdet:
+                continue
+            task = rest // bdet
+            # Prefer the most balanced triple: minimise the largest factor,
+            # then the spread.
+            cand = (adet, bdet, task)
+            if (max(cand), max(cand) - min(cand)) < (max(best), max(best) - min(best)):
+                best = cand
+    return best
+
+
+def _emit_sbd_exec_options(a, advanced, gpu, sqd, nranks=None):
     """Emit the SBD execution / memory-management options (sbd_block, iteration,
     tolerance and -- only in advanced mode -- the GPU VRAM/determinant caps and
     the wavefunction-partition comm sizes).
@@ -287,13 +321,16 @@ def _emit_sbd_exec_options(a, advanced, gpu, sqd):
             a("  sbd_bdet_comm_size: 2")
             a("  sbd_task_comm_size: 2")
         else:
-            # Basic GPU mode always uses 1 GPU x 8 ranks (see the sbd:/sqd:
-            # blocks), so a fixed 2/2/2 split matches.  The product must EQUAL
-            # the rank count: SBD's default split (h_comm_size > 1) segfaults
-            # in the mem:separate GPU build.
-            a("  sbd_adet_comm_size: 2     # adet*bdet*task == gpus_per_batch*cpus_per_gpu = 8")
-            a("  sbd_bdet_comm_size: 2")
-            a("  sbd_task_comm_size: 2")
+            # GPU: the product must EQUAL the rank count, because SBD's own
+            # default split (h_comm_size > 1) segfaults in the mem:separate
+            # build.  Derived from gpus_per_batch * cpus_per_gpu as emitted
+            # just above, NOT hardcoded -- a fixed 2/2/2 is only right while
+            # that product is 8.
+            adet, bdet, task = _factor_comm_sizes(nranks or 8)
+            a(f"  sbd_adet_comm_size: {adet}     # adet*bdet*task == "
+              f"gpus_per_batch*cpus_per_gpu = {adet * bdet * task}")
+            a(f"  sbd_bdet_comm_size: {bdet}")
+            a(f"  sbd_task_comm_size: {task}")
         return
     # --- advanced (experimental) GPU RAM/VRAM guardrails ---
     # Advanced mode keeps its larger GPU allocation, which is what it exists
@@ -664,7 +701,6 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
             _emit_gpu_type(a, H, gpu_type)
         else:
             a("  cpus_per_batch: 96      # MPI ranks (-np / --ntasks) for the CPU run")
-        #omp = hpc_settings.sbd_omp_threads(H) if gpu else 1
         # The GPU (Thrust) SBD build aborts with OMP_NUM_THREADS == 1
         # ("host-side work needs OpenMP threads > 1"), so GPU runs get >= 2.
         omp = max(2, int(hpc_settings.sbd_omp_threads(H) or 1)) if gpu else 1
@@ -672,7 +708,8 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
           f"{' ' * max(1, 7 - len(str(omp)))}"
           "# OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)"
           + ("; GPU build needs >= 2" if gpu else ""))
-        _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=False)
+        _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=False,
+                               nranks=(gpb * cpg if gpu else None))
         a("  sbd_init: 0")
         a("  sbd_shuffle: 0")
         a("  sbd_carryover_ratio: 0.5")
@@ -736,10 +773,12 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a(f"  proc_type: {1 if gpu else 0}            # {'1 = GPU (CPUs as support)' if gpu else '0 = CPU-only'}")
         if gpu:
             if advanced_sbd:
+                gpus_per_batch = 4
                 a(f"  gpus_per_batch: 4       # GPUs per SBD batch -> {gpu_req}")
                 cpus_per_gpu = hpc_settings.cpus_per_gpu(H, gpu_type)
             else:
                 # Basic (stable) SQD default: a light single-GPU footprint.
+                gpus_per_batch = 1
                 a(f"  gpus_per_batch: 1       # GPUs per SBD batch -> {gpu_req}")
                 cpus_per_gpu = 8
             a(f"  cpus_per_gpu: {cpus_per_gpu}"
@@ -748,7 +787,6 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
             _emit_gpu_type(a, H, gpu_type)
         else:
             a("  cpus_per_batch: 96      # MPI ranks (-np / --ntasks) for the CPU run")
-        #omp = hpc_settings.sbd_omp_threads(H) if gpu else 1
         # The GPU (Thrust) SBD build aborts with OMP_NUM_THREADS == 1
         # ("host-side work needs OpenMP threads > 1"), so GPU runs get >= 2.
         omp = max(2, int(hpc_settings.sbd_omp_threads(H) or 1)) if gpu else 1
@@ -756,7 +794,9 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
           f"{' ' * max(1, 7 - len(str(omp)))}"
           "# OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)"
           + ("; GPU build needs >= 2" if gpu else ""))
-        _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=True)
+        _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=True,
+                               nranks=(gpus_per_batch * cpus_per_gpu
+                                       if gpu else None))
         a("  sbd_init: 0")
         a("  sbd_shuffle: 0")
         a("  sbd_carryover_ratio: 0.5")
