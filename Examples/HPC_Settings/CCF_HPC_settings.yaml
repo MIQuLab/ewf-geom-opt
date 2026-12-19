@@ -12,6 +12,9 @@ sbd:
   mpi_launcher_cpu: /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
   mpi_launcher_gpu: /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
   mpi_flavor: mpich
+install:
+  mode: package
+  env_prefix: ''
 python_executable: python
 scheduler:
   use_account: false

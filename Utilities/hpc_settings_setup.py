@@ -19,12 +19,16 @@ run limit (-W) and memory conventions instead of the Slurm ones, and writes
 ``*_HPC_settings.yaml`` files in the working directory and let you pick which
 cluster to target -- so run this ONCE per cluster, then reuse the file.
 
-The questions cover: the SBD executable(s) and MPI launcher(s); whether the
-scheduler uses ``--account`` / ``--time`` / ``--partition`` (and the values per
-job type); one or more GPU models (each with its own SBD build, ``cpus_per_gpu``
-and ``--gpus-per-node`` qualifier); and the CPU / GPU module-load + PATH-export
-environment.  This tool reuses ``Source/calculation_setup.py``'s prompt helpers
-and ``Source/hpc_settings.py``'s schema so the generated file always matches what
+The questions cover: the SBD executable(s) and MPI launcher(s); whether run
+folders use an installed package or flat ``Source/*.py`` copies (and, when
+installed, the environment prefix holding ``ewf-geom-opt`` -- which also
+settles the sub-job interpreter); whether the scheduler uses ``--account`` /
+``--time`` / ``--partition`` (and the values per job type); one or more GPU
+models (each with its own SBD build, ``cpus_per_gpu`` and ``--gpus-per-node``
+qualifier); and the CPU / GPU module-load + PATH-export environment.
+
+This tool reuses ``Source/calculation_setup.py``'s prompt helpers and
+``Source/hpc_settings.py``'s schema so the generated file always matches what
 the setup tools expect.
 
 Run:
@@ -97,6 +101,61 @@ def ask_int(prompt, default):
         return int(default)
 
 
+def ask_install(interp_hint):
+    """Question 3: how run folders on this cluster reach the driver.
+
+    Returns ``(install_dict, python_executable)``.  In PACKAGE mode the
+    interpreter is derived from the environment prefix rather than asked for
+    separately: a console script is installed into the same ``bin/`` as the
+    interpreter that owns it, so one answer pins both, and the submit script
+    then needs no ``conda activate`` at all.  Asking for the two independently
+    -- as this once did -- lets them disagree silently.
+    """
+    print("\n--- How run folders on this cluster reach the driver ---")
+    print("   installed package: 'pip install ewf-geom-opt'; the run folder")
+    print("                      holds inputs only (recommended).")
+    print("   flat source files: 'cp Source/*.py' into every run folder, then")
+    print("                      'python EWF-CI_Geom_Opt_HPC.py'.")
+    mode = ask_choice("3) Which one do runs on this cluster use?",
+                      ["installed package", "flat source files"])
+    if mode == "flat source files":
+        py = ask_text(f"3a) Python interpreter for the sub-jobs?  {interp_hint}",
+                      "python")
+        return {"mode": "source", "env_prefix": ""}, py
+
+    prefix = ask_text(
+        "3a) Environment prefix that holds ewf-geom-opt?\n"
+        "    The directory whose bin/ contains the 'ewf-geom-opt' command --\n"
+        "    e.g. /home/you/miniforge3/envs/ewf  ('conda info --envs' lists\n"
+        "    them).  Giving it makes both the driver and the sub-job\n"
+        "    interpreter absolute, so no activation is needed anywhere.\n"
+        "    Leave blank only if you will activate the env by hand in the\n"
+        "    submit script.", "").strip()
+    if len(prefix) > 1:
+        prefix = prefix.rstrip("/")
+    if not prefix:
+        print("   -> no environment pinned: the generated submit scripts will"
+              " carry a\n      commented 'conda activate' you must complete by"
+              " hand.")
+        return {"mode": "package", "env_prefix": ""}, "python"
+    # Validate rather than trust: a prefix that is wrong here produces a submit
+    # script that dies on its first line, long after the typo.  This tool often
+    # runs on the login node of the very cluster being described, so the check
+    # usually means something; when it does not, it is only a warning.
+    console = os.path.join(prefix, "bin", "ewf-geom-opt")
+    if os.path.isdir(prefix) and not os.path.exists(console):
+        print(f"   WARNING: {prefix} exists but has no bin/ewf-geom-opt.")
+        print("            Install the package into it ('pip install"
+              " ewf-geom-opt'), or")
+        print("            re-check the prefix -- the generated scripts will"
+              " use this path.")
+    elif not os.path.isdir(prefix):
+        print(f"   NOTE: {prefix} is not a directory on THIS machine -- fine if"
+              " you are")
+        print("         describing a remote cluster, wrong if you are on it.")
+    return {"mode": "package", "env_prefix": prefix}, os.path.join(prefix, "bin", "python")
+
+
 def collect_lsf_settings(name):
     """The questions for an LSF cluster; returns a (normalized) settings dict.
 
@@ -116,8 +175,8 @@ def collect_lsf_settings(name):
                         ["openmpi (-x)", "mpich (-env)"]).split()[0]
     omp = ask_int("2e) OpenMP threads per SBD rank?  (the SBD GPU build needs >= 2)", 1)
 
-    py = ask_text("3) Python interpreter for the sub-jobs?  (LSF passes the "
-                  "submitting environment, so 'python' usually works)", "python")
+    install, py = ask_install(
+        "(LSF passes the submitting environment, so 'python' usually works)")
 
     print("\n--- LSF queues (bsub -q) and run limits (bsub -W, minutes) ---")
     labels = {"main": "main EWF driver job", "dump": "fragment DUMP jobs",
@@ -179,6 +238,7 @@ def collect_lsf_settings(name):
             "mpi_flavor": flavor,
             "omp_threads": omp,
         },
+        "install": install,
         "python_executable": py,
         "lsf": {"queue": queue, "time": time, "mem_per": mem_per,
                 "mem_unit": mem_unit, "sub_job_mem": sub_job_mem},
@@ -207,9 +267,9 @@ def collect_settings():
     launcher_gpu = ask_text("2c) Path to the MPI launcher (mpirun) for GPU runs?",
                             launcher_cpu)
 
-    # --- python interpreter ----------------------------------------------
-    py = ask_text("3) Python interpreter for the sub-jobs?  (use an ABSOLUTE "
-                  "path if the compute nodes do not inherit your env)", "python")
+    # --- 3) install layout (+ the interpreter it implies) -----------------
+    install, py = ask_install(
+        "(use an ABSOLUTE path if the compute nodes do not inherit your env)")
 
     # --- 4) account -------------------------------------------------------
     use_account = ask_yesno("4) Does this cluster require '--account' in each "
@@ -284,6 +344,7 @@ def collect_settings():
             "mpi_launcher_cpu": launcher_cpu,
             "mpi_launcher_gpu": launcher_gpu,
         },
+        "install": install,
         "python_executable": py,
         "scheduler": {
             "use_account": use_account, "account": acct,
@@ -305,46 +366,70 @@ def collect_settings():
 def _driver_lines(H):
     """The lines that run the driver, shared by :func:`submit_script` and
     :func:`submit_script_lsf`."""
-    # Two ways to invoke the driver, and the script ships with the installed
-    # one active:
+    # Two ways to invoke the driver, and `install.mode` says which one this
+    # site's run folders use.  The other is kept as a commented one-line switch
+    # rather than deleted, because both stay supported:
     #
-    #   * `ewf-geom-opt` is the console script from `pip install .`.  The run
-    #     folder then holds inputs only, which is the recommended layout.
-    #   * `python EWF-CI_Geom_Opt_HPC.py` needs `cp Source/*.py` into the run
-    #     folder.  Still supported, and what every archived campaign used, so
-    #     it is kept here as a one-line switch rather than deleted.
-    #
-    # A console script takes no -u, so unbuffered output is requested through
-    # the environment instead; without it a killed job loses the tail of its
-    # log, which is the part worth reading.
+    #   * package -- `ewf-geom-opt`, the console script from `pip install .`.
+    #     The run folder then holds inputs only, which is the recommended
+    #     layout.
+    #   * source  -- `python EWF-CI_Geom_Opt_HPC.py`, which needs
+    #     `cp Source/*.py` into the run folder.  What every archived campaign
+    #     used.
     py = hs.python_executable(H)
     lines = []
+    if not hs.is_package_install(H):
+        lines.append("# Flat source files: this site is configured for"
+                     " 'install.mode: source',")
+        lines.append("# so Source/*.py must be copied into this run folder."
+                     "  -u keeps the log")
+        lines.append("# complete if the job is killed.")
+        lines.append(f"{py} -u EWF-CI_Geom_Opt_HPC.py --config config.yaml \\")
+        lines.append("       > EWF-CI_Geom_Opt_HPC.log 2>&1")
+        lines.append("")
+        lines.append("# Installed-package alternative (pip install .): no"
+                     " source files in the folder.")
+        lines.append("# export PYTHONUNBUFFERED=1")
+        lines.append(f"# {hs.console_script(H)} --config config.yaml \\")
+        lines.append("#        > EWF-CI_Geom_Opt_HPC.log 2>&1")
+        return lines
+
+    # Package mode.  A console script takes no -u, so unbuffered output is
+    # requested through the environment instead; without it a killed job loses
+    # the tail of its log, which is the part worth reading.
+    console = hs.console_script(H)
     lines.append("# Unbuffered output: a console script takes no -u.")
     lines.append("export PYTHONUNBUFFERED=1")
     lines.append("")
-    # If the site configured an ABSOLUTE interpreter, honour it: a console
-    # script is installed into the same bin/ as the interpreter that owns it,
-    # so `dirname(python)/ewf-geom-opt` is that environment's driver and needs
-    # no activation and no PATH.  Without this the switch to a console script
-    # would quietly discard the site's explicit interpreter and make the
-    # parent job depend on whatever PATH the compute node happens to give it.
-    if os.path.isabs(py):
-        console = os.path.join(os.path.dirname(py), "ewf-geom-opt")
-        lines.append("# Installed package (pip install .), taken from the same"
-                     " environment as the")
-        lines.append(f"# interpreter this site configures ({py}),")
-        lines.append("# so no activation or PATH setup is needed.")
+    if os.path.isabs(console):
+        # The site pinned its environment, so the driver is addressed by full
+        # path: a console script lives in the same bin/ as the interpreter that
+        # owns it, which is why one env_prefix answer settles both.
+        lines.append("# Installed package (pip install .), addressed by full"
+                     " path so that no")
+        lines.append("# activation and no PATH setup is needed.  It comes from")
+        if hs.env_prefix(H):
+            lines.append(f"# install.env_prefix: {hs.env_prefix(H)}")
+        else:
+            lines.append(f"# the environment owning this site's interpreter"
+                         f" ({py}).")
         lines.append(f"{console} --config config.yaml \\")
     else:
-        console = "ewf-geom-opt"
-        lines.append("# Installed package (pip install .).  This site"
-                     " configures no absolute")
-        lines.append(f"# interpreter (python_executable: {py}), so the"
-                     " environment holding")
-        lines.append("# ewf-geom-opt must already be active by this point --"
-                     " add the activation")
-        lines.append("# to the preamble above, or set an absolute"
-                     " python_executable for this site.")
+        # No prefix and no absolute interpreter: the job inherits whatever PATH
+        # the compute node gives it, so the activation has to be added by hand.
+        # The commented line below puts it in the right place.
+        lines.append("# Installed package (pip install .).  This site pins no"
+                     " environment")
+        lines.append("# (install.env_prefix is empty), so the environment"
+                     " holding ewf-geom-opt")
+        lines.append("# must already be active here.  Uncomment and complete:")
+        lines.append('# . /path/to/conda/etc/profile.d/conda.sh   #'
+                     ' <-- UPDATE')
+        lines.append("# conda activate <env-with-ewf-geom-opt>     #"
+                     " <-- UPDATE")
+        lines.append("#")
+        lines.append("# Setting install.env_prefix for this site removes the"
+                     " need for both lines.")
         lines.append("ewf-geom-opt --config config.yaml \\")
     lines.append("       > EWF-CI_Geom_Opt_HPC.log 2>&1")
     lines.append("")

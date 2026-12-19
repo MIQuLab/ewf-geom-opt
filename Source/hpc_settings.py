@@ -24,6 +24,9 @@ Schema (all keys optional except ``name``; missing keys fall back to
       mpi_launcher_cpu / mpi_launcher_gpu
       mpi_flavor: ""                    # openmpi | mpich | "" (driver default)
       omp_threads: 1                    # sbd_omp_threads of GPU configs (CPU: 1)
+    install:
+      mode: package                     # package (pip install) | source (Source/*.py)
+      env_prefix: ""                    # env holding ewf-geom-opt (package mode)
     python_executable: python           # explicit interpreter for sub-jobs
     scheduler:
       use_account / account
@@ -60,6 +63,25 @@ instead of using ``scheduler`` (which holds the Slurm conventions)::
           gmodel: NVIDIAA100_SXM4_80GB          # -gpu "gmodel=..." (blank: any)
           cpus_per_gpu: 4
 
+``install`` records HOW a run folder on this cluster reaches the driver, which
+is what decides the invocation line of the generated submit scripts:
+
+  * ``mode: package`` -- ``pip install ewf-geom-opt``; the run folder holds only
+    inputs, and the driver is the ``ewf-geom-opt`` console script.  Give
+    ``env_prefix``, the conda/venv prefix that holds it (the directory whose
+    ``bin/`` has ``ewf-geom-opt``).  A console script lives in the same ``bin/``
+    as the interpreter that owns it, so an explicit prefix makes BOTH the driver
+    and ``python_executable`` absolute, and no ``conda activate`` is needed
+    anywhere.  ``env_prefix`` therefore DERIVES ``python_executable`` as
+    ``<env_prefix>/bin/python``, overriding any value set alongside it.
+  * ``mode: source`` -- ``cp Source/*.py`` into the run folder and invoke
+    ``python EWF-CI_Geom_Opt_HPC.py``.  ``python_executable`` is then asked for
+    directly and used as given.
+
+Leaving ``env_prefix`` empty keeps the pre-``install`` behaviour: the console
+script is emitted unqualified and the environment must already be active when
+the job starts.
+
 ``mem_per`` follows the cluster's ``RESOURCE_RESERVE_PER_TASK`` (``bparams
 -a``): ``N``, LSF's default, reserves ``rusage[mem=]`` per host (``host``; jobs
 the templates keep on one host request the whole job's memory), ``Y`` per slot
@@ -89,6 +111,7 @@ TIME_KEYS = ("main", "dump", "fci", "parent", "sbd")
 PARTITION_KEYS = ("dump", "fci", "parent", "gpu")
 QUEUE_KEYS = ("main", "dump", "fci", "parent", "gpu")
 JOB_SCHEDULERS = ("slurm", "lsf")
+INSTALL_MODES = ("package", "source")
 
 SETTINGS_GLOB = "*_HPC_settings.yaml"
 SETTINGS_SUFFIX = "_HPC_settings.yaml"
@@ -110,6 +133,7 @@ DEFAULTS = {
         "mpi_flavor": "",
         "omp_threads": 1,
     },
+    "install": {"mode": "package", "env_prefix": ""},
     "python_executable": "python",
     "scheduler": {
         "use_account": False,
@@ -197,6 +221,27 @@ def normalize(raw):
         }
     H["gpu"] = {"types": norm_types}
     H["python_executable"] = str(H.get("python_executable") or "python")
+    # How a run folder reaches the driver.  In package mode an explicit
+    # env_prefix DERIVES python_executable, so that one answer makes both the
+    # console script and the sub-job interpreter absolute and nothing anywhere
+    # depends on an activated shell.  It therefore overrides a python_executable
+    # given alongside it -- two independent answers that must agree is exactly
+    # the trap this block exists to close.
+    inst = H.get("install") if isinstance(H.get("install"), dict) else {}
+    mode = str(inst.get("mode") or "package").lower()
+    if mode not in INSTALL_MODES:
+        raise ValueError(f"install.mode must be one of {', '.join(INSTALL_MODES)}; "
+                         f"got {mode!r}")
+    prefix = str(inst.get("env_prefix") or "").strip()
+    if len(prefix) > 1:
+        prefix = prefix.rstrip("/")
+    if mode == "source":
+        # A source-mode run folder has no console script, so a prefix would
+        # only be a second, silently-unused answer.
+        prefix = ""
+    H["install"] = {"mode": mode, "env_prefix": prefix}
+    if prefix:
+        H["python_executable"] = os.path.join(prefix, "bin", "python")
     js = str(H.get("job_scheduler") or "slurm").lower()
     if js not in JOB_SCHEDULERS:
         raise ValueError(f"job_scheduler must be one of {', '.join(JOB_SCHEDULERS)}; "
@@ -315,6 +360,41 @@ def gmodel(H, gpu_type=None):
 
 def python_executable(H):
     return H.get("python_executable", "python") or "python"
+
+
+def install_mode(H):
+    """``'package'`` (pip install + console script) or ``'source'``
+    (``Source/*.py`` copied into the run folder)."""
+    inst = H.get("install") or {}
+    return inst.get("mode", "package") or "package"
+
+
+def is_package_install(H):
+    return install_mode(H) == "package"
+
+
+def env_prefix(H):
+    """The environment prefix holding ``ewf-geom-opt``, or '' if unset."""
+    inst = H.get("install") or {}
+    return inst.get("env_prefix", "") or ""
+
+
+def console_script(H, name="ewf-geom-opt"):
+    """Path the submit scripts use to invoke a console script of the package.
+
+    An explicit ``install.env_prefix`` gives ``<prefix>/bin/<name>``.  Failing
+    that, an ABSOLUTE ``python_executable`` still pins the environment -- a
+    console script is installed into the same ``bin/`` as the interpreter that
+    owns it -- so its directory is used.  Otherwise the bare name is returned
+    and the caller must note that the environment has to be active already.
+    """
+    prefix = env_prefix(H)
+    if prefix:
+        return os.path.join(prefix, "bin", name)
+    py = python_executable(H)
+    if os.path.isabs(py):
+        return os.path.join(os.path.dirname(py), name)
+    return name
 
 
 def gpu_type_names(H):

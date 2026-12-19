@@ -350,6 +350,146 @@ class TestGeneratedSubmitScriptInvokesTheInstalledDriver(unittest.TestCase):
                       self._script())
 
 
+class TestInstallLayoutIsAnAnswerNotAGuess(unittest.TestCase):
+    """``install.mode`` / ``install.env_prefix`` decide the driver invocation.
+
+    Before this block existed, the generator inferred install-vs-source from
+    whether ``python_executable`` happened to be an absolute path -- one
+    question doing two jobs.  A site that answered the relative default (every
+    shipped preset did) got a submit script whose active line was a bare
+    ``ewf-geom-opt``, which works only in an already-activated shell, with the
+    activation left as prose for the reader to add.  These tests pin the two
+    properties that fix it: the layout is stated rather than inferred, and in
+    package mode ONE answer (the environment prefix) settles both the console
+    script and the sub-job interpreter, so they cannot drift apart.
+    """
+
+    def _hs(self):
+        return importlib.import_module("ewf_geom_opt.hpc_settings")
+
+    def _script(self, raw, mode="gpu"):
+        hs = self._hs()
+        setup = importlib.import_module(
+            "ewf_geom_opt.utilities.hpc_settings_setup")
+        site = dict(TestGeneratedSubmitScriptInvokesTheInstalledDriver.SITE)
+        site.update(raw)
+        return setup.submit_script(hs.normalize(site), mode)
+
+    # --- the schema ------------------------------------------------------
+    def test_env_prefix_derives_the_interpreter(self):
+        hs = self._hs()
+        H = hs.normalize({"name": "X", "install": {
+            "mode": "package", "env_prefix": "/envs/ewf"}})
+        self.assertEqual(hs.python_executable(H), "/envs/ewf/bin/python")
+        self.assertEqual(hs.console_script(H), "/envs/ewf/bin/ewf-geom-opt")
+
+    def test_env_prefix_wins_over_a_conflicting_interpreter(self):
+        # The whole point of deriving it: two independent answers that must
+        # agree are two answers that can silently disagree.
+        hs = self._hs()
+        H = hs.normalize({"name": "X", "python_executable": "/other/bin/python",
+                          "install": {"mode": "package",
+                                      "env_prefix": "/envs/ewf"}})
+        self.assertEqual(hs.python_executable(H), "/envs/ewf/bin/python")
+
+    def test_trailing_slash_is_tolerated(self):
+        hs = self._hs()
+        H = hs.normalize({"name": "X", "install": {
+            "mode": "package", "env_prefix": "/envs/ewf/"}})
+        self.assertEqual(hs.console_script(H), "/envs/ewf/bin/ewf-geom-opt")
+
+    def test_source_mode_drops_the_prefix_and_keeps_the_interpreter(self):
+        # A source run folder has no console script, so a prefix there would
+        # only be a second answer that nothing reads.
+        hs = self._hs()
+        H = hs.normalize({"name": "X", "python_executable": "/opt/py/bin/python",
+                          "install": {"mode": "source",
+                                      "env_prefix": "/envs/ewf"}})
+        self.assertEqual(H["install"]["env_prefix"], "")
+        self.assertEqual(hs.python_executable(H), "/opt/py/bin/python")
+        self.assertFalse(hs.is_package_install(H))
+
+    def test_unknown_mode_is_rejected(self):
+        hs = self._hs()
+        with self.assertRaises(ValueError):
+            hs.normalize({"name": "X", "install": {"mode": "pipx"}})
+
+    def test_a_settings_file_without_the_block_keeps_the_old_behaviour(self):
+        # Every shipped settings file predates `install`, so the default must
+        # reproduce exactly what those files did before it existed.
+        hs = self._hs()
+        H = hs.normalize({"name": "X"})
+        self.assertEqual(H["install"], {"mode": "package", "env_prefix": ""})
+        self.assertEqual(hs.python_executable(H), "python")
+        self.assertEqual(hs.console_script(H), "ewf-geom-opt")
+
+    def test_normalize_is_idempotent(self):
+        # calculation_setup hands an already-normalized dict back around.
+        hs = self._hs()
+        for raw in ({"name": "A", "install": {"mode": "package",
+                                              "env_prefix": "/e"}},
+                    {"name": "B", "install": {"mode": "source"}},
+                    {"name": "C"}):
+            once = hs.normalize(dict(raw))
+            self.assertEqual(once, hs.normalize(dict(once)), raw)
+
+    # --- what the generated script actually runs --------------------------
+    def _active(self, text):
+        return [ln for ln in text.splitlines()
+                if ln.strip() and not ln.lstrip().startswith("#")]
+
+    def test_package_with_prefix_needs_no_activation(self):
+        text = self._script({"install": {"mode": "package",
+                                         "env_prefix": "/envs/ewf"}})
+        self.assertTrue(
+            any(ln.startswith("/envs/ewf/bin/ewf-geom-opt --config")
+                for ln in self._active(text)), text)
+        # Nothing to activate, so the script must not ask the reader to.
+        self.assertNotIn("conda activate", text)
+        self.assertNotIn("must already be active", text)
+
+    def test_package_without_prefix_carries_a_completable_activation(self):
+        # The fallback is still supported, but the hook belongs in the script
+        # at the right place -- not only in prose telling the reader to find
+        # that place themselves.
+        text = self._script({"install": {"mode": "package", "env_prefix": ""}})
+        self.assertTrue(any(ln.startswith("ewf-geom-opt --config")
+                            for ln in self._active(text)), text)
+        self.assertIn("must already be active", text)
+        self.assertIn("conda activate", text)
+        self.assertIn("<-- UPDATE", text)
+
+    def test_source_mode_runs_the_flat_driver_as_the_active_line(self):
+        text = self._script({"install": {"mode": "source"},
+                             "python_executable": "/opt/py/bin/python"})
+        active = self._active(text)
+        self.assertTrue(
+            any("EWF-CI_Geom_Opt_HPC.py" in ln and "/opt/py/bin/python" in ln
+                for ln in active), text)
+        self.assertFalse(
+            any(ln.startswith("ewf-geom-opt") or "bin/ewf-geom-opt" in ln
+                for ln in active),
+            "source mode still runs the console script:\n%s" % text)
+        # and the installed form stays a one-line switch
+        self.assertTrue(any(ln.lstrip().startswith("#")
+                            and "ewf-geom-opt --config" in ln
+                            for ln in text.splitlines()), text)
+
+    def test_both_schedulers_agree_on_the_layout(self):
+        # submit_script and submit_script_lsf share _driver_lines; a site that
+        # moved to LSF should not quietly change how the driver is invoked.
+        hs = self._hs()
+        setup = importlib.import_module(
+            "ewf_geom_opt.utilities.hpc_settings_setup")
+        site = dict(TestGeneratedSubmitScriptInvokesTheInstalledDriver.SITE)
+        site.update({"job_scheduler": "lsf",
+                     "install": {"mode": "package",
+                                 "env_prefix": "/envs/ewf"}})
+        text = setup.submit_script_lsf(hs.normalize(site), "gpu")
+        self.assertIn("/envs/ewf/bin/ewf-geom-opt --config", text)
+        self.assertNotIn("conda activate", text)
+
+
 @unittest.skipIf(_MISSING_DRIVER_DEPS,
                  "not installed: %s -- the driver imports these at module "
                  "scope, so here there is no import-time parser to hijack "

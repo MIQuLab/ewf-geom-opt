@@ -11,6 +11,9 @@ sbd:
   exe_cpu: /mnt/home/lizhen6/SBD_Solver/executable/diag
   mpi_launcher_cpu: /mnt/home/lizhen6/mpich/bin/mpirun
   mpi_launcher_gpu: /mnt/home/lizhen6/mpich/bin/mpirun
+install:
+  mode: package
+  env_prefix: ''
 python_executable: /mnt/home/k0095864/.conda/envs/ewf/bin/python3.1
 scheduler:
   use_account: true

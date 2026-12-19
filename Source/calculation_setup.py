@@ -122,6 +122,72 @@ def select_hpc_settings(question="Which HPC settings to use?"):
     return hpc_settings.load(path)
 
 
+def confirm_install_mode(H, number="2b"):
+    """Show the site's install layout and allow a per-run override.
+
+    Whether a run folder uses the installed package or flat ``Source/*.py``
+    copies is a property of THAT FOLDER, while ``*_HPC_settings.yaml`` describes
+    a cluster -- and the same cluster hosts both.  So the settings file supplies
+    the default and this confirms it, rather than the run silently inheriting a
+    site-wide verdict.
+
+    Returns a settings dict (a copy when the answer changes anything); the
+    caller passes it to :func:`build_config`, whose ``slurm.python_executable``
+    must agree with however the submit script invokes the driver.
+    """
+    mode = hpc_settings.install_mode(H)
+    prefix = hpc_settings.env_prefix(H)
+    py = hpc_settings.python_executable(H)
+    print(f"\n   HPC '{H.get('name', '')}' is configured for:")
+    if mode == "package":
+        if prefix:
+            print(f"     installed package  ->  {hpc_settings.console_script(H)}")
+            print(f"     sub-job interpreter -> {py}")
+        else:
+            print("     installed package  ->  ewf-geom-opt  (no environment"
+                  " pinned, so it")
+            print("                            must be active when the job"
+                  " runs)")
+    else:
+        print("     flat source files  ->  python EWF-CI_Geom_Opt_HPC.py"
+              "  (needs Source/*.py")
+        print("                            copied into this run folder)")
+        print(f"     sub-job interpreter -> {py}")
+    if ask_yesno(f"{number}) Use that for this run folder?"):
+        return H
+
+    out = dict(H)
+    if mode == "package":
+        out["install"] = {"mode": "source", "env_prefix": ""}
+        out["python_executable"] = ask_text(
+            "   Python interpreter for the sub-jobs?  (absolute path if the "
+            "compute nodes do not inherit your env)",
+            py if os.path.isabs(py) else "python")
+        print("   -> this run uses flat source files: remember to copy "
+              "Source/*.py here.")
+        return out
+    # source -> package: the prefix is what makes the switch complete, since it
+    # pins the console script AND the interpreter in one answer.
+    new_prefix = ask_text(
+        "   Environment prefix that holds ewf-geom-opt?  (the directory whose "
+        "bin/ has\n   the 'ewf-geom-opt' command; blank = activate it by hand "
+        "in the submit script)", "").strip()
+    if len(new_prefix) > 1:
+        new_prefix = new_prefix.rstrip("/")
+    out["install"] = {"mode": "package", "env_prefix": new_prefix}
+    if new_prefix:
+        out["python_executable"] = os.path.join(new_prefix, "bin", "python")
+        console = os.path.join(new_prefix, "bin", "ewf-geom-opt")
+        if os.path.isdir(new_prefix) and not os.path.exists(console):
+            print(f"   WARNING: {new_prefix} has no bin/ewf-geom-opt -- check "
+                  "the prefix.")
+    else:
+        out["python_executable"] = "python"
+    print("   -> this run uses the installed package: no Source/*.py needed "
+          "in this folder.")
+    return out
+
+
 def select_gpu_type(H, question="GPU model?"):
     """Return the GPU-model name to use for a GPU run: the sole model if the
     site defines one, otherwise ask.  Returns None if the site defines none."""
@@ -639,6 +705,11 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         else:
             a("# Slurm resources for the fragmented DUMP + solve waves.")
             a("slurm:")
+        # This interpreter launches the per-fragment DUMP/solve sub-jobs, so it
+        # must be able to import the driver.  Under install.mode: package with
+        # an env_prefix it IS that environment's python (hpc_settings derives
+        # it), which is what keeps it in step with the console script the
+        # submit script runs.
         py = hpc_settings.python_executable(H)
         if py != "python":
             a(f"  python_executable: {py}   # explicit interpreter"
@@ -949,6 +1020,9 @@ def main():
     circuits = (run_task == "circuits")
 
     H = select_hpc_settings("2) Which HPC settings to use?")
+    # Numbered 2b rather than 3 so the questions below keep the numbers they
+    # have had since the docs and READMEs started quoting them.
+    H = confirm_install_mode(H, number="2b")
 
     # Hartree-Fock acceleration.  Independent yes/no answers: "yes" to both
     # runs the initial SCF on GPU (gpu4pyscf) AND density-fits it; the
@@ -1146,14 +1220,25 @@ def main():
         print("     sqd.ext_sqd_dprime_cutoff (final ext-SQD subspace)")
     print("   * the solver choice (FCI / SCI / CCSD / SCI_SBD / SQD) if the "
           "default does not fit")
-    # Both invocations are printed because both are supported, and which one
-    # applies depends on how the user got the code.  Printing only the
-    # flat-file form -- as this did -- tells someone who ran `pip install .`
-    # to copy source files they do not have.
-    print("\nRun it with (installed package):")
-    print(f"   ewf-geom-opt --config {out}")
-    print("or, with Source/*.py copied into this folder:")
-    print(f"   python EWF-CI_Geom_Opt_HPC.py --config {out}")
+    # Both invocations are printed because both are supported, but the one this
+    # run folder is configured for goes first and in full: printing only the
+    # flat-file form -- as this once did -- tells someone who ran
+    # `pip install .` to copy source files they do not have.
+    if hpc_settings.is_package_install(H):
+        print("\nRun it with (installed package -- how this folder is set up):")
+        print(f"   {hpc_settings.console_script(H)} --config {out}")
+        if not hpc_settings.env_prefix(H):
+            print("   (activate the environment holding ewf-geom-opt first)")
+        print("or, with Source/*.py copied into this folder:")
+        print(f"   {hpc_settings.python_executable(H)} "
+              f"EWF-CI_Geom_Opt_HPC.py --config {out}")
+    else:
+        print("\nRun it with (flat source files -- how this folder is set up):")
+        print(f"   {hpc_settings.python_executable(H)} "
+              f"EWF-CI_Geom_Opt_HPC.py --config {out}")
+        print("   NOTE: copy Source/*.py into this folder first.")
+        print("or, with the package installed:")
+        print(f"   {hpc_settings.console_script(H)} --config {out}")
     return 0
 
 

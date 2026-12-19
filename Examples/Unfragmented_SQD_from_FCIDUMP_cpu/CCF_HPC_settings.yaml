@@ -11,6 +11,9 @@ sbd:
   exe_cpu: /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_cpu/apps/chemistry_tpb_selected_basis_diagonalization/diag
   mpi_launcher_cpu: /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
   mpi_launcher_gpu: /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
+install:
+  mode: package
+  env_prefix: ''
 python_executable: python
 scheduler:
   use_account: false
