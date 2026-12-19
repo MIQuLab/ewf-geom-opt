@@ -840,6 +840,19 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("# job augments the recovered subspace with PyCI single excitations and")
         a("# runs SBD with --rdm 1 to produce the per-fragment 1- and 2-RDMs.")
         a("sqd:")
+        # Emitted EXPLICITLY, and first, because the driver's fallback when the
+        # key is absent is `legacy` -- so a generated config that stayed silent
+        # here quietly selected the in-tree loop while the shipped examples ran
+        # the upstream one, and nothing in the config said so.  Writing the
+        # value makes the choice visible and reviewable in every run folder.
+        a("  # --- which SQD implementation runs ---------------------------------")
+        a("  # upstream = qiskit-addon-sqd's diagonalize_fermionic_hamiltonian, with")
+        a("  # the SBD eigensolver injected through its `sci_solver` hook (needs the")
+        a("  # 'sqd' extra: pip install 'ewf-geom-opt[sqd]').  legacy = the in-tree")
+        a("  # loop that produced the published results; it owns its own per-iteration")
+        a("  # state and is what the driver assumes when this key is MISSING.")
+        a("  engine: upstream          # upstream | legacy")
+        a("  batching: standard        # standard | trim  (trim requires engine: upstream)")
         _emit_sbd_exe_paths(a, H, gpu, gpu_type)
         a(f"  proc_type: {1 if gpu else 0}            # {'1 = GPU (CPUs as support)' if gpu else '0 = CPU-only'}")
         if gpu:
@@ -922,7 +935,15 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  # calculation.restart flag (or --restart on the CLI); per-solver")
         a("  # restart knobs are intentionally not exposed here.  See the header of")
         a("  # calculation.restart in the 'calculation:' block above.")
-        a("  # seed: 42                # RNG seed for sub-sampling reproducibility")
+        # ACTIVE, not commented out, because `engine: upstream` above makes it a
+        # hard requirement for restart: an upstream restart REPLAYS
+        # qiskit-addon-sqd's loop and can only rebuild the same subspaces from a
+        # fixed seed, so the driver refuses upstream + --restart without one.
+        # Left commented (as it was) a generated config looked fine until the
+        # first job died and could not be resumed.  It costs nothing with live
+        # sampling, whose hardware draw this does not seed.
+        a("  seed: 42                 # RNG seed for batch sub-sampling"
+          " (REQUIRED by engine: upstream + restart)")
         a("  # max_dim: 200000         # cap on selected determinants per spin sector")
         a("  # --- quantum-sampling source --------------------------------------")
         a("  # EITHER run ffsim + Qiskit SamplerV2 on an IBM backend each time")

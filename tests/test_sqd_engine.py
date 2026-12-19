@@ -59,6 +59,54 @@ class TestEngineSettings(unittest.TestCase):
         self.assertEqual(s["batching"], "standard")
         self.assertEqual(s["trim"], {})
 
+    def test_a_generated_config_never_relies_on_that_default(self):
+        """calculation_setup must STATE the engine, not inherit it.
+
+        The default above is `legacy` and deliberately stays that way, so a
+        generated config that omitted the key silently selected the in-tree
+        loop -- while every shipped example ran the upstream one, with nothing
+        in the run folder saying which was in play.  (That is exactly what the
+        FCIDUMP examples did: no `engine:` key, so their logs read
+        `engine: legacy` while the geometry runs read `upstream`.)
+
+        Writing the value explicitly is what keeps the two readable side by
+        side, so it is pinned here rather than left to review.
+        """
+        try:
+            import yaml
+            from ewf_geom_opt import calculation_setup, hpc_settings
+        except ImportError as exc:  # pragma: no cover - env without yaml
+            self.skipTest("needs yaml + the setup modules: %s" % exc)
+
+        H = hpc_settings.normalize({"name": "T"})
+        shapes = (
+            ("fcidump GPU", dict(run_mode="fcidump", proc="GPU", multi=False,
+                                 run_task="energy", fcidump="x.fcidump")),
+            ("fcidump CPU", dict(run_mode="fcidump", proc="CPU", multi=False,
+                                 run_task="energy", fcidump="x.fcidump")),
+            ("ewf GPU", dict(run_mode="ewf", proc="GPU", multi=False)),
+            ("ewf multi CPU", dict(run_mode="ewf", proc="CPU", multi=True)),
+        )
+        for label, kw in shapes:
+            with self.subTest(shape=label):
+                run_mode = kw.pop("run_mode")
+                proc = kw.pop("proc")
+                multi = kw.pop("multi")
+                text = calculation_setup.build_config(
+                    H, run_mode, multi, "SQD", proc, **kw)
+                sqd_cfg = (yaml.safe_load(text) or {}).get("sqd", {})
+                self.assertIn("engine", sqd_cfg,
+                              "generated config omits sqd.engine, so it falls "
+                              "back to legacy without saying so")
+                # and it must be a value the driver actually accepts
+                settings = sqd_solver.sqd_engine_settings(sqd_cfg)
+                self.assertEqual(settings["engine"], "upstream")
+                # `engine: upstream` + --restart is refused without a seed, so
+                # a generated config that lacked one could not be resumed.
+                self.assertIsNotNone(
+                    sqd_cfg.get("seed"),
+                    "engine: upstream needs sqd.seed for restart to work")
+
     def test_upstream_with_trim_is_accepted(self):
         s = sqd_solver.sqd_engine_settings(
             {"engine": "upstream", "batching": "trim"})

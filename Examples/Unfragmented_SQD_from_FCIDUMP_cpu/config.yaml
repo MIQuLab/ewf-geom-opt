@@ -47,6 +47,15 @@ calculation:
 # job augments the recovered subspace with PyCI single excitations and
 # runs SBD with --rdm 1 to produce the per-fragment 1- and 2-RDMs.
 sqd:
+  # --- which SQD implementation runs ---------------------------------
+  # upstream = qiskit-addon-sqd's diagonalize_fermionic_hamiltonian, with the
+  # SBD eigensolver injected through its `sci_solver` hook.  legacy = the
+  # in-tree loop that produced the published results, and what the driver
+  # assumes when this key is ABSENT -- which is what this example used to do
+  # silently.  Set explicitly so this run matches the geometry-optimization
+  # examples, which ship the upstream engine too.
+  engine: upstream          # upstream | legacy
+  batching: standard        # standard | trim  (trim requires engine: upstream)
   sbd_exe_path_cpu: '/mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_cpu/apps/chemistry_tpb_selected_basis_diagonalization/diag'
   sbd_exe_path_gpu: '/mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_gpu_sep/apps/chemistry_tpb_selected_basis_diagonalization/diag'
   mpi_launcher: '/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun'   # absolute path (PATH-independent)
@@ -111,7 +120,12 @@ sqd:
   # calculation.restart flag (or --restart on the CLI); per-solver
   # restart knobs are intentionally not exposed here.  See the header of
   # calculation.restart in the 'calculation:' block above.
-  # seed: 42                # RNG seed for sub-sampling reproducibility
+  # REQUIRED by engine: upstream, not optional as it was for legacy: an
+  # upstream restart REPLAYS qiskit-addon-sqd's loop and can only rebuild the
+  # same subspaces from a fixed seed, so the driver refuses
+  # `engine: upstream` + --restart without one (and submit_slurm_CCF_*.sh
+  # forwards --restart).  Costs nothing with live sampling.
+  seed: 42                 # RNG seed for batch sub-sampling
   # max_dim: 200000         # cap on selected determinants per spin sector
   # --- quantum-sampling source --------------------------------------
   # EITHER run ffsim + Qiskit SamplerV2 on an IBM backend each time
