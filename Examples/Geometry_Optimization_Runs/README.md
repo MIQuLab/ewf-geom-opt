@@ -19,11 +19,21 @@ and nothing to be gated against; `compare_geomopt.py` ignores it. Its useful
 comparison is against `EWF-FCI_SQD/` on the same geometry, where the only
 difference is the 23-orbital cluster's loop schedule.
 
-Each folder holds **inputs only**. The driver comes from an installed
-`ewf-geom-opt` and is launched through its console script. That is the
-difference from [`Legacy_Code/`](Legacy_Code/), which holds the same three
-runs as they were originally published — each with its own copy of
-`Source/*.py` sitting next to the config, and with their full output.
+The driver comes from an installed `ewf-geom-opt` and is launched through its
+console script. That is the difference from [`Legacy_Code/`](Legacy_Code/),
+which holds the same three runs as they were originally published — each with
+its own copy of `Source/*.py` sitting next to the config, and with their full
+output.
+
+> **`EWF-FCI_SQD/jobs_EWF/` is output from a superseded run.** It reproduced
+> `Legacy_Code/` and `compare_geomopt.py` passes on it, but it predates two
+> changes that matter: it was produced against the previous, personal SBD
+> build rather than the shared December 2026 deployment the inputs now point
+> at, and `run_provenance.txt` shows its driver resolving inside the
+> repository — an **editable** install, which is exactly what §1 says makes
+> the packaging test void. Treat its numbers as a sanity check, not as the
+> gate. It is replaced by the re-run, and the other three folders hold inputs
+> only until then.
 
 ## Why `Legacy_Code/` is still here
 
@@ -113,9 +123,25 @@ needs attention is marked `<-- UPDATE`. There are three:
 2. **`#SBATCH --partition`.** Set to `defq`, which is what the legacy runs
    used. Confirm it still exists; the SQD/SBD test harness currently uses
    `merzk` instead.
-3. **The SBD binaries.** `sbd.sbd_exe_path_gpu` and `mpi_launcher` point into
-   `/home/liz7/...`. Confirm those paths still resolve before submitting —
-   nothing in the driver can tell you they are stale until a sub-job fails.
+3. **The SBD binaries.** All four folders now point at MIQuLab's **shared**
+   December 2026 deployment under `/mnt/isilon/w_ccls/merzklab/Softwares` —
+   `sbd/build_cpu/...` and `sbd/build_gpu_sep/...` for the two `diag` builds,
+   and `miniforge3/envs/sbd/bin/mpirun` for the launcher, with the whole
+   toolchain (MPICH, OpenBLAS) in that one conda environment. Confirm the
+   three paths resolve before submitting — nothing in the driver can tell you
+   they are stale until a sub-job fails. [`Documentation/INSTALL_SBD.md`](../../Documentation/INSTALL_SBD.md)
+   documents the build and every setting it needs.
+
+   Three of those settings are not free parameters, and the configs here carry
+   them already: `mpi_flavor: mpich` (MPICH/hydra rejects OpenMPI's `-x`),
+   `sbd_omp_threads: 2` or more (the GPU build aborts on 1), and an explicit
+   `adet`/`bdet`/`task` split whose **product equals the rank count**
+   (`gpus_per_batch × cpus_per_gpu` — 2/2/2 here for 8 ranks, 4/4/4 for 64).
+   SBD's own default split segfaults the `mem:separate` GPU build, so the
+   driver now refuses to build a GPU command whose product does not match,
+   rather than letting the sub-job crash. The generated preamble also drops
+   the old `cuda12.3` module load, which is itself one of the documented ways
+   to break this build.
 
 `EWF-FCI_SQD` has a fourth: it samples on hardware, so it needs
 `sqd.qiskit_backend` to name a backend your account can reach, and IBM
