@@ -10,10 +10,18 @@
 # job's environment, overriding the -c that job asks for.
 unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK
 
-module load gcc/11.2.0 cuda12.3/toolkit/12.3.2 cudnn8.9-cuda12.3/8.9.7.29 boost/1.85.0
-export PATH="/home/liz7/isilon/Zhen/mpich/bin:$PATH"
-export LD_LIBRARY_PATH="/home/liz7/isilon/Zhen/openblasgpu/lib/:$LD_LIBRARY_PATH"
-export PATH="/home/liz7/isilon/Zhen/openblasgpu/bin:$PATH"
+# MIQuLab's shared SBD environment (MPICH + OpenBLAS); see
+# Documentation/INSTALL_SBD.md.  This job is the DRIVER: it runs no SBD itself
+# and needs no GPU -- each SBD batch is its own Slurm job on the GPU partition
+# and carries its own preamble from `sqd.slurm.preamble` / `sbd.slurm.preamble`
+# in config.yaml.  The environment is still put on the path here so anything
+# the driver resolves is the same build its children will use.
+module purge
+module load slurm/slurm/23.11.10 boost/1.85.0
+unset CPATH CPATH_modshare MPI_HOME MPI_RUN LD_RUN_PATH LD_RUN_PATH_modshare
+export SBDENV="/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd"
+export PATH="$SBDENV/bin:$PATH"
+export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
 
 # Unbuffered output: a console script takes no -u.
 export PYTHONUNBUFFERED=1

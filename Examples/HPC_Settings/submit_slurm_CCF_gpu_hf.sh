@@ -11,10 +11,19 @@
 # job's environment, overriding the -c that job asks for.
 unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK
 
+# This job asks for a GPU because it runs Hartree-Fock on it through
+# GPU4PySCF, so it keeps a CUDA toolkit module.  That is for HF only and has
+# nothing to do with SBD: Documentation/INSTALL_SBD.md says NOT to load
+# cuda12.3 for the SBD GPU build, which is compiled -gpu=cuda12.9 against the
+# nodes' 525 driver -- but SBD never runs in this job.  Each SBD batch is its
+# own Slurm job and brings its own preamble from config.yaml.
 module load gcc/11.2.0 cuda12.3/toolkit/12.3.2 cudnn8.9-cuda12.3/8.9.7.29 boost/1.85.0
-export PATH="/home/liz7/isilon/Zhen/mpich/bin:$PATH"
-export LD_LIBRARY_PATH="/home/liz7/isilon/Zhen/openblasgpu/lib/:$LD_LIBRARY_PATH"
-export PATH="/home/liz7/isilon/Zhen/openblasgpu/bin:$PATH"
+
+# MIQuLab's shared SBD environment (MPICH + OpenBLAS), so anything the driver
+# resolves is the same build its children will use.
+export SBDENV="/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd"
+export PATH="$SBDENV/bin:$PATH"
+export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
 
 # Unbuffered output: a console script takes no -u.
 export PYTHONUNBUFFERED=1
