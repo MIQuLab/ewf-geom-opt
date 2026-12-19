@@ -17,7 +17,7 @@
 # rather than `python EWF-CI_Geom_Opt_HPC.py` (a file in this directory).
 # Everything else here is site setup.
 
-#SBATCH --job-name=g_opt_ewf_sqd
+#SBATCH --job-name=geo_fci_sqd
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=170G          # <-- UPDATE to your node size

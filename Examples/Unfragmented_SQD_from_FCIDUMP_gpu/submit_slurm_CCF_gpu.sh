@@ -1,6 +1,6 @@
 #!/bin/sh
 
-#SBATCH --job-name=g_opt_ewf
+#SBATCH --job-name=fcidump_gpu
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=100G          # <-- UPDATE to your node size
@@ -20,6 +20,15 @@ export HYDRA_LAUNCHER=fork
 
 # Unbuffered output: a console script takes no -u.
 export PYTHONUNBUFFERED=1
+
+# --- the environment ewf-geom-opt is installed into -------------------------
+# <-- UPDATE both lines to your own conda installation and environment name.
+# The driver IS the installed package here, so this environment has to be
+# active before `ewf-geom-opt` resolves -- and before the provenance block
+# below, which calls `python`.  Relying on sbatch inheriting an activated
+# login shell works until someone submits from a fresh one.
+. /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/etc/profile.d/conda.sh
+conda activate ewf-pkg
 
 # Record what actually ran.  The `install` line is the one that matters: it
 # must show a path under site-packages.  A path inside the repository means an

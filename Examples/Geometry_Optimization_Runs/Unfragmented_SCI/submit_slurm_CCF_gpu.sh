@@ -18,7 +18,7 @@
 # rather than `python EWF-CI_Geom_Opt_HPC.py` (a file in this directory).
 # Everything else here is site setup.
 
-#SBATCH --job-name=g_opt_unfrag
+#SBATCH --job-name=geo_unfrag_sci
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=170G          # <-- UPDATE to your node size
