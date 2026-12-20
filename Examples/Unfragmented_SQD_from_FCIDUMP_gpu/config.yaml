@@ -14,11 +14,15 @@
 
 ewf:
   solver: SQD             # full-system solver: FCI / SCI / SCI_SBD / FCI_SBD / SQD
-  # NOTE: SQD from a FCIDUMP is only PARTLY validated.  The sampling
-  # front end works -- a pre-collected sqd.count_dict_path, and reuse
-  # of an existing count_dict.txt under calculation.restart -- but the
-  # recovery loop and the ext-SQD SBD jobs have not been run from this
-  # input.  Cross-check against FCI or FCI_SBD on a small dump.
+  # NOTE: what is validated from a FCIDUMP depends on sqd.engine.
+  # legacy is exercised end to end from this input -- the shipped
+  # Examples/Unfragmented_SQD_from_FCIDUMP_* run the recovery loop
+  # and the ext-SQD SBD job on ethane/sto-3g and land within
+  # ~1.6e-04 Ha of the exact FCI energy in reference_energies.json.
+  # upstream (what this config sets below) has not yet been run from
+  # a FCIDUMP: the engine is well exercised from the fragmented path,
+  # but this entry point is new, so cross-check the total against that
+  # FCI reference or against engine: legacy.
 
 calculation:
   run_task: energy          # energy only -- a FCIDUMP has no nuclei, so no gradient exists and geomopt/gradient are refused

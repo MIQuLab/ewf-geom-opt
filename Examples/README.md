@@ -17,6 +17,8 @@ published results.
 | [`Unfragmented_SQD_from_FCIDUMP_cpu/`](Unfragmented_SQD_from_FCIDUMP_cpu/) | The same run on CPU, so the two SBD builds can be compared on identical input |
 | [`Unfragmented_trimSQD_from_FCIDUMP_gpu/`](Unfragmented_trimSQD_from_FCIDUMP_gpu/) | The GPU run again with **`batching: trim`** — TrimSQD + ext-SQD on the same dump, differing from the pair above by two config keys |
 | [`Unfragmented_trimSQD_from_FCIDUMP_cpu/`](Unfragmented_trimSQD_from_FCIDUMP_cpu/) | The CPU counterpart of that TrimSQD run |
+| [`Unfragmented_SCI_from_FCIDUMP_gpu/`](Unfragmented_SCI_from_FCIDUMP_gpu/) | The same dump solved by **SCI-SBD** instead — selected CI on the SBD eigensolver, no quantum sampling, so it is reproducible from this folder alone and acts as the control for the SQD runs |
+| [`Unfragmented_SCI_from_FCIDUMP_cpu/`](Unfragmented_SCI_from_FCIDUMP_cpu/) | The CPU counterpart of that SCI-SBD run |
 | [`Unfragmented_SQD_from_FCIDUMP_Legacy/`](Unfragmented_SQD_from_FCIDUMP_Legacy/) | The original of those two, kept as a reference point while the new runs are validated — and **deleted once they are** |
 | [`Trp-cage_Single_Point/`](Trp-cage_Single_Point/) | Large-scale single-point energies on folded / unfolded Trp-cage, with reference data from [*JCTC* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein) |
 
@@ -176,11 +178,31 @@ wide/narrow `[SQD/upstream] call` pattern is the only thing that changes.
 `Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/` — has no meaning here and is
 deliberately unset; the driver refuses it alongside `batching: trim`.
 
-Unlike the three runs in `Geometry_Optimization_Runs/`, this directory currently
-holds **inputs and references but no solver output** — an SQD run needs the
-compiled SBD binary, Slurm and real measured samples from quantum hardware, and
-measured bitstring counts are the one thing in these examples that cannot be
-recomputed. Its README lists exactly what to copy back to complete it.
+[`Unfragmented_SCI_from_FCIDUMP_gpu/`](Unfragmented_SCI_from_FCIDUMP_gpu/) and
+[`_cpu/`](Unfragmented_SCI_from_FCIDUMP_cpu/) solve that same dump with
+**SCI-SBD**: PySCF selected-CI growth with the SBD binary doing every
+diagonalization, and no quantum sampling anywhere. They are the **control** for
+the four SQD folders above. All six read one Hamiltonian and diagonalize a
+truncated subspace of it; the difference between their energies is the
+difference between *selecting* determinants by amplitude and *sampling* them.
+
+That difference also decides what can be shipped. An SQD run depends on measured
+bitstring counts, which no repository can regenerate, so those folders can only
+ever be completed on a cluster with samples in hand. Selection is a
+deterministic function of the Hamiltonian and `ewf.sci_select_cutoff`, so the
+SCI pair is reproducible from its own files given SBD and Slurm — which makes it
+the regression test for the FCIDUMP path itself, and a cheap way to prove an SBD
+deployment works before spending QPU time. Its sub-job settings live under
+**`sbd:`** rather than `sqd:`; same binary, same Slurm machinery, different key.
+
+Unlike the completed runs in `Geometry_Optimization_Runs/`, **all six FCIDUMP
+folders currently hold inputs and references but no solver output** — every one
+of them needs the compiled SBD binary and Slurm, which are not available off a
+cluster. For the four SQD folders there is a second, harder blocker: measured
+bitstring counts are the one thing in these examples that cannot be recomputed,
+so no `count_dict.txt` is invented here. The SCI pair has no such blocker, which
+is why it is the one to run first on a new deployment. Each README lists exactly
+what to copy back to complete it.
 
 ---
 
