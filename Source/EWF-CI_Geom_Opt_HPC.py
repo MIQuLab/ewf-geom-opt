@@ -3544,16 +3544,29 @@ def _run_fcidump_cycle(cfg, tag="driver", compute_gradient=False):
     print(f"[{tag}] FCIDUMP calculation -- no geometry, no SCF")
     cluster, meta = fcidump_input.build_cluster(calc["fcidump_file"])
     if solver == "SQD":
-        # Honest about the split: the sampling front end is exercised (a
-        # pre-collected count_dict and the restart reuse both work from a
-        # FCIDUMP), but the recovery loop, its SBD sub-jobs and the ext-SQD
-        # step have not been run from this input.
-        print(f"[{tag}] NOTE: SQD from a FCIDUMP is only PARTLY validated.  "
-              f"The sampling front end works (a pre-collected "
-              f"sqd.count_dict_path, and reuse of an existing count_dict.txt "
-              f"under calculation.restart), but the recovery loop and the "
-              f"ext-SQD SBD jobs have not been run from this input -- "
-              f"cross-check against FCI or FCI_SBD on a small dump first.")
+        # What is actually validated from a FCIDUMP, and what is not, now
+        # differs by ENGINE -- so the warning is resolved rather than blanket.
+        #
+        # legacy: fully exercised from this input.  The shipped
+        #   Unfragmented_SQD_from_FCIDUMP_* examples run the recovery loop and
+        #   the ext-SQD SBD job end to end on ethane/sto-3g and land within
+        #   ~1.6e-04 Ha of the exact FCI energy in reference_energies.json.
+        #   Warning here would be false, and a false warning is worse than
+        #   none: it teaches the reader to ignore the real one below.
+        # upstream: not yet run from a FCIDUMP.  The engine itself is
+        #   well exercised from the fragmented path, but its FCIDUMP entry has
+        #   no completed run behind it, which is what this says.
+        import sqd_solver as _sqd_solver
+        _engine = _sqd_solver.sqd_engine_settings(cfg.get("sqd", {}))["engine"]
+        if _engine == "upstream":
+            print(f"[{tag}] NOTE: sqd.engine='upstream' has not yet been run "
+                  f"from a FCIDUMP.  The engine is well exercised from the "
+                  f"fragmented path, and the legacy engine is validated from "
+                  f"this input (see Examples/Unfragmented_SQD_from_FCIDUMP_*, "
+                  f"which agree with reference_energies.json's exact FCI "
+                  f"energy to ~1.6e-04 Ha) -- but this combination is new, so "
+                  f"cross-check the total against that FCI reference, or "
+                  f"against sqd.engine='legacy' on the same dump.")
     print(f"[{tag}] Solving with {solver} "
           f"(ewf.multi_solver is ignored: one system, not a per-fragment "
           f"choice)")

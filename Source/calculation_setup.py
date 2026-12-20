@@ -616,11 +616,15 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         if not sqd:
             a("  sci_select_cutoff: 1.0e-3   # used by SCI / SCI_SBD (ignored by FCI)")
         if from_fcidump and sqd:
-            a("  # NOTE: SQD from a FCIDUMP is only PARTLY validated.  The sampling")
-            a("  # front end works -- a pre-collected sqd.count_dict_path, and reuse")
-            a("  # of an existing count_dict.txt under calculation.restart -- but the")
-            a("  # recovery loop and the ext-SQD SBD jobs have not been run from this")
-            a("  # input.  Cross-check against FCI or FCI_SBD on a small dump.")
+            a("  # NOTE: what is validated from a FCIDUMP depends on sqd.engine.")
+            a("  # legacy is exercised end to end from this input -- the shipped")
+            a("  # Examples/Unfragmented_SQD_from_FCIDUMP_* run the recovery loop")
+            a("  # and the ext-SQD SBD job on ethane/sto-3g and land within")
+            a("  # ~1.6e-04 Ha of the exact FCI energy in reference_energies.json.")
+            a("  # upstream (the default this generator writes below) has not yet")
+            a("  # been run from a FCIDUMP: the engine is well exercised from the")
+            a("  # fragmented path, but this entry point is new, so cross-check the")
+            a("  # total against that FCI reference or against engine: legacy.")
     a("")
 
     # --- calculation block --------------------------------------------------

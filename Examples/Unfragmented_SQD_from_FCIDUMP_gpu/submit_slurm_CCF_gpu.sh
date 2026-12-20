@@ -49,7 +49,12 @@ conda activate ewf-pkg
   echo "version   : $(python -c 'import ewf_geom_opt;print(ewf_geom_opt.__version__)' 2>&1 | tail -1)"
   echo "args      : ${*:-(none)}"
   echo "fcidump   : $(grep -E '^  fcidump_file:' config.yaml)"
-  echo "engine    : $(grep -E '^  engine:' config.yaml)"
+  # Fall back loudly: a config with no `engine:` key does NOT mean "no engine",
+  # it means the driver silently uses its own default -- which is what produced
+  # a blank line here on the run this example replaces.
+  echo "engine    : $(grep -E '^  engine:' config.yaml || echo '(absent -> driver default: legacy)')"
+  echo "batching  : $(grep -E '^  batching:' config.yaml || echo '(absent -> default: standard)')"
+  echo "seed      : $(grep -E '^  seed:' config.yaml || echo '(absent -> unseeded; upstream+restart will refuse)')"
   echo "prune     : $(grep -E '^  prune_scratch:' config.yaml)"
   echo "backend   : $(grep -E '^  qiskit_backend:' config.yaml)"
   echo "sbdenv    : ${SBDENV:-unset}"
