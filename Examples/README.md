@@ -15,6 +15,8 @@ published results.
 | [`Geometry_Optimization_Results/`](Geometry_Optimization_Results/) | Optimized geometries for all 12 molecules of the geometry-optimization paper, under the same three methods |
 | [`Unfragmented_SQD_from_FCIDUMP_gpu/`](Unfragmented_SQD_from_FCIDUMP_gpu/) | Unfragmented SQD single point on ethane whose Hamiltonian comes from a **FCIDUMP** rather than a geometry (`run_mode: fcidump`), solved on one A100 per batch |
 | [`Unfragmented_SQD_from_FCIDUMP_cpu/`](Unfragmented_SQD_from_FCIDUMP_cpu/) | The same run on CPU, so the two SBD builds can be compared on identical input |
+| [`Unfragmented_trimSQD_from_FCIDUMP_gpu/`](Unfragmented_trimSQD_from_FCIDUMP_gpu/) | The GPU run again with **`batching: trim`** — TrimSQD + ext-SQD on the same dump, differing from the pair above by two config keys |
+| [`Unfragmented_trimSQD_from_FCIDUMP_cpu/`](Unfragmented_trimSQD_from_FCIDUMP_cpu/) | The CPU counterpart of that TrimSQD run |
 | [`Unfragmented_SQD_from_FCIDUMP_Legacy/`](Unfragmented_SQD_from_FCIDUMP_Legacy/) | The original of those two, kept as a reference point while the new runs are validated — and **deleted once they are** |
 | [`Trp-cage_Single_Point/`](Trp-cage_Single_Point/) | Large-scale single-point energies on folded / unfolded Trp-cage, with reference data from [*JCTC* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein) |
 
@@ -162,6 +164,17 @@ grows.
 Because a FCIDUMP has no nuclei, this mode is **energy-only**: no gradient
 exists to compute, and `geomopt` / `gradient` are refused by name. Its output
 goes to `jobs_FCIDUMP/`.
+
+[`Unfragmented_trimSQD_from_FCIDUMP_gpu/`](Unfragmented_trimSQD_from_FCIDUMP_gpu/)
+and [`_cpu/`](Unfragmented_trimSQD_from_FCIDUMP_cpu/) are the same run with
+**`batching: trim`**, so the pair differs from the one above by two config keys
+and nothing else — same dump, same seed, same resources, same ext-SQD
+finalisation. They exist because a FCIDUMP is the simplest place to read the
+TrimSQD schedule: with one Hamiltonian there is one cluster, so the alternating
+wide/narrow `[SQD/upstream] call` pattern is the only thing that changes.
+`sqd.trim_norb_threshold` — the per-cluster promotion used by
+`Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/` — has no meaning here and is
+deliberately unset; the driver refuses it alongside `batching: trim`.
 
 Unlike the three runs in `Geometry_Optimization_Runs/`, this directory currently
 holds **inputs and references but no solver output** — an SQD run needs the

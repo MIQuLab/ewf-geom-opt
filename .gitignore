@@ -58,6 +58,16 @@ slurm-*.out
 !Examples/Geometry_Optimization_Runs/*/jobs_*/**/*.chk
 !Examples/Geometry_Optimization_Runs/*/jobs_*/**/*.npy
 
+# The FCIDUMP examples need the same exemption, for the same reason: a run
+# there writes one sqd_scratch_*/_cluster_full.h5 (~0.5 MB), and without this
+# a later `git add` of that output would drop it SILENTLY -- the failure mode
+# this whole block exists to prevent.  `_Legacy` is matched too and that is
+# harmless: it ships no run output and is deleted once the pair replacing it
+# is validated.
+!Examples/Unfragmented_*_from_FCIDUMP_*/jobs_*/**/*.h5
+!Examples/Unfragmented_*_from_FCIDUMP_*/jobs_*/**/*.chk
+!Examples/Unfragmented_*_from_FCIDUMP_*/jobs_*/**/*.npy
+
 # SBD wavefunction dumps (hundreds of MB each).
 matrixformwf.txt
 

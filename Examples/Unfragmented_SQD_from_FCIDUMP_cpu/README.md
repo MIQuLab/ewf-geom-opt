@@ -15,7 +15,7 @@ else. This example starts from that file.
 |---|---|
 | `run_mode` | `fcidump` |
 | `run_task` | `energy` (the only task this mode supports — see below) |
-| Solver | `SQD` on GPU (`proc_type: 1`, one A100 per batch) |
+| Solver | `SQD` on CPU (`proc_type: 0`, 96 MPI ranks per batch) |
 | System | ethane, STO-3G, **16 orbitals / 18 electrons**, unfragmented |
 | CI space | 1.31 × 10⁸ determinants (`C(16,9)²`) |
 | LUCJ qubits | 32 |
@@ -32,7 +32,7 @@ else. This example starts from that file.
 | [`reference_energies.json`](reference_energies.json) | RHF / MP2 / CCSD / CCSD(T) / exact FCI at this geometry |
 | [`config.yaml`](config.yaml) | Emitted by `calculation_setup.py`, unedited |
 | [`CCF_HPC_settings.yaml`](CCF_HPC_settings.yaml) | The site definition it was rendered from |
-| [`submit_slurm_CCF_gpu.sh`](submit_slurm_CCF_gpu.sh) | Driver submission script |
+| [`submit_slurm_CCF_cpu.sh`](submit_slurm_CCF_cpu.sh) | Driver submission script |
 | [`run_provenance.txt`](run_provenance.txt) | Written by the submit script: which install, driver and SBD binaries actually ran |
 
 **This folder carries no source.** The driver comes from an installed
@@ -96,7 +96,7 @@ produced this geometry, not as an accuracy reference.
 ## Running it
 
 ```bash
-sbatch submit_slurm_CCF_gpu.sh
+sbatch submit_slurm_CCF_cpu.sh
 ```
 
 `run_provenance.txt` is written first; check that its `install` line points
