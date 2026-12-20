@@ -19,6 +19,23 @@ and nothing to be gated against; `compare_geomopt.py` ignores it. Its useful
 comparison is against `EWF-FCI_SQD/` on the same geometry, where the only
 difference is the 23-orbital cluster's loop schedule.
 
+That comparison has been made, and the folder now ships its output. The two
+schedules are visible side by side in one run: the `norb = 16` clusters log
+`batching: standard` and `upstream StandardPolicy`, taking five uniform calls
+of four ~1600-dimensional subspaces, while the `norb = 23` cluster logs
+`batching: trim  (norb=23 >= sqd.trim_norb_threshold=20)` and
+`TrimPolicy(carryover_ratio=0.1, carryover_threshold=0.0001, trim_ratio=0.1)`,
+taking ten calls that alternate four ~3450-dimensional subspaces with a single
+trimmed one of ~710. Against `EWF-FCI_SQD/` the final energies differ by
+2.7e-06 Ha and the Kabsch-aligned geometries by 1.4e-05 Å RMSD; against
+`Legacy_Code/EWF-FCI_SQD/`, by 1.2e-06 Ha and 9e-06 Å. Both sit three orders
+of magnitude inside the loose thresholds `compare_geomopt.py` documents, and
+all four runs converge in the same four cycles. The run's offset from
+`Legacy_Code/EWF-FCI_SCI/` — 6.0e-04 Å — reproduces the 6.1e-04 Å that the
+same header quotes for legacy SCI against legacy SQD, so the TrimSQD geometry
+sits where an SQD geometry should relative to SCI rather than somewhere of its
+own.
+
 The driver comes from an installed `ewf-geom-opt` and is launched through its
 console script. That is the difference from [`Legacy_Code/`](Legacy_Code/),
 which holds the same three runs as they were originally published — each with
@@ -32,8 +49,13 @@ output.
 > at, and `run_provenance.txt` shows its driver resolving inside the
 > repository — an **editable** install, which is exactly what §1 says makes
 > the packaging test void. Treat its numbers as a sanity check, not as the
-> gate. It is replaced by the re-run, and the other three folders hold inputs
-> only until then.
+> gate. It is replaced by the re-run.
+>
+> `EWF-FCI_SQD_trimSQD/jobs_EWF/` carries neither defect and is the current
+> reference: its `run_provenance.txt` resolves the driver to a **non-editable**
+> install in the `ewf-pkg` environment, and it ran against the shared December
+> 2026 SBD deployment. `EWF-FCI_SCI/` and `Unfragmented_SCI/` hold inputs only
+> until their re-runs land.
 
 ## Why `Legacy_Code/` is still here
 
@@ -286,6 +308,13 @@ specifically — see the note in `.gitignore` — so they need no `git add -f`.
 
 The one thing to cull by hand after an `rsync -a` is `vlog.txt`, Vayesta's own
 log; it is gitignored repo-wide and no example tracks it.
+
+`EWF-FCI_SQD_trimSQD` was pulled with the same four patterns and lands in the
+same place: **115 GB across 3469 files reduces to 188.5 MB in 2979 files**,
+largest file 8.7 MB. The proportions are if anything more extreme there — one
+`ext_sqd_iter/matrixformwf.txt` alone is 3.1 GB, because the trimmed cluster
+has 23 orbitals — which is the clearest argument that these four patterns are
+the right cut.
 
 ### What the output tree looks like
 

@@ -145,18 +145,18 @@ slurm:
   # starve their own SBD children (which otherwise sit queued forever).
   max_concurrent_solve: 0
   dump:                        # integral / cluster dump wave
-    partition: defq
+    partition: xtreme
     ntasks: 2
     mem: 100G
   # Per-solver solve-wave blocks (one job per fragment uses the block named
   # after the solver that runs in it).  FCI / plain SCI are light; the
   # SCI_SBD / SQD orchestrator jobs use the 'parent' partition/time.
   FCI:
-    partition: defq
+    partition: xtreme
     ntasks: 2
     mem: 10G
   SQD:
-    partition: defq
+    partition: xtreme
     ntasks: 2
     mem: 170G
 

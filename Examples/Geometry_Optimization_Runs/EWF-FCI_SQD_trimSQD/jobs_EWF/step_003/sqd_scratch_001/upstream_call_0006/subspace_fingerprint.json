@@ -1,0 +1,12 @@
+{
+ "sha256": "540858a293912dbf1f1a3d50bf137ea0cee1215a0e5b8e54538a2c6f4df6e661",
+ "call": 6,
+ "n_batches": 1,
+ "dims": [
+  [
+   680,
+   680
+  ]
+ ],
+ "seed": 42
+}

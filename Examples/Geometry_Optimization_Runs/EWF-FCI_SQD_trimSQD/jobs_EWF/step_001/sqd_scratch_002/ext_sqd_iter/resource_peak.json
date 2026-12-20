@@ -1,0 +1,18 @@
+{
+ "n_samples": 40,
+ "first_sample": "2026-12-19T07:06:18.647Z",
+ "last_sample": "2026-12-19T07:06:38.226Z",
+ "peak_vram_mib": {
+  "0": 5243
+ },
+ "gpu_total_mib": {
+  "0": 40960
+ },
+ "peak_vram_gib": 5.1201171875,
+ "peak_vram_own_gib": null,
+ "n_gpus": 1,
+ "peak_host_rss_gib": 424.75138092041016,
+ "host_source": "cgroup",
+ "label": "extsqd",
+ "slurm_job_id": "7536101"
+}
