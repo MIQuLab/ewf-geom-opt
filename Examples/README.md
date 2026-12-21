@@ -204,14 +204,11 @@ far more tightly than either agrees with FCI — which is the point of shipping
 both, since the two SBD builds are independent implementations of the same
 eigensolve:
 
-| run | total energy (Ha) | vs FCI | CPU/GPU agreement |
-|---|---|---|---|
-| `Unfragmented_SQD_from_FCIDUMP_cpu` | `-78.4551784079` | +0.160 mHa | 8.6 × 10⁻⁹ Ha |
-| `Unfragmented_SQD_from_FCIDUMP_gpu` | `-78.4551784165` | +0.160 mHa | " |
-| `Unfragmented_trimSQD_from_FCIDUMP_cpu` | `-78.4551702955` | +0.168 mHa | identical to all 10 digits |
-| `Unfragmented_trimSQD_from_FCIDUMP_gpu` | `-78.4551702955` | +0.168 mHa | " |
-| `Unfragmented_SCI_from_FCIDUMP_cpu` | `-78.4537718656` | +1.567 mHa | identical to all 10 digits |
-| `Unfragmented_SCI_from_FCIDUMP_gpu` | `-78.4537718656` | +1.567 mHa | " |
+| pair | CPU total (Ha) | GPU total (Ha) | vs FCI | CPU/GPU agreement |
+|---|---|---|---|---|
+| `Unfragmented_SQD_from_FCIDUMP_*` | `-78.4551784079` | `-78.4551784165` | +0.160 mHa | 8.6 × 10⁻⁹ Ha |
+| `Unfragmented_trimSQD_from_FCIDUMP_*` | `-78.4551702955` | `-78.4551702955` | +0.168 mHa | identical to all 10 digits |
+| `Unfragmented_SCI_from_FCIDUMP_*` | `-78.4537718656` | `-78.4537718656` | +1.567 mHa | identical to all 10 digits |
 
 Three things those numbers settle. **Trimming is nearly free here**: TrimSQD
 costs 8 × 10⁻⁶ Ha against standard batching while halving the wide-call work.
