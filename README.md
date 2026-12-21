@@ -76,10 +76,12 @@ ewf-geom-opt --help | head -3
 
 ### Which extras
 
-| install | cluster solvers you can run | what `sqd` adds |
-|---|---|---|
-| `".[sella]"` | `FCI`, `SCI`, `SCI_SBD`, `FCI_SBD`, `CCSD` | — |
-| `".[sella,sqd]"` | all of the above **+ `SQD`** | Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd` (pinned), `ffsim`, `rustworkx`, `qc-pyci` |
+| install | cluster solvers you can run |
+|---|---|
+| `".[sella]"` | `FCI`, `SCI`, `SCI_SBD`, `FCI_SBD`, `CCSD` |
+| `".[sella,sqd]"` | all of the above **+ `SQD`** |
+
+The `sqd` extra is what pulls in Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd` (pinned), `ffsim`, `rustworkx` and `qc-pyci`.
 
 `sella` is the default geometry optimizer; swap it for `geometric` or `berny` if you set `geomopt.optimizer` to one of those.
 
