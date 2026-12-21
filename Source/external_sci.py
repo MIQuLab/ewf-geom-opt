@@ -463,14 +463,51 @@ def _build_sbd_command(cfg, fcidump_path, adet_path, bdet_path, rdm=0,
     # SBD memory management is gated by ``sbd_advanced_memory`` (set from the
     # interactive "advanced SBD memory management" question).  When it is off
     # (the stable default; absent == off for older configs) we reproduce the
-    # pre-guardrail behaviour of commit 0000c598: comm sizes are passed on CPU
-    # only, and no GPU determinant-cache / auto-split flags are emitted.
+    # pre-guardrail behaviour of commit 0000c598, EXCEPT that the comm sizes are
+    # passed on GPU too -- see below.
     if not bool(cfg.get('sbd_advanced_memory', False)):
-        if proc_type == 0:  # the comm_size options are ignored in GPU runs
+        # This branch used to read ``if proc_type == 0``, on the belief recorded
+        # in its own comment that "the comm_size options are ignored in GPU
+        # runs".  They are not: the advanced branch below says so explicitly
+        # ("VERIFIED that the SBD_THRUST (GPU) build honours these"), and
+        # omitting them does not mean "no split" -- it means SBD falls back to
+        # 1/1/1, so h_comm_size = nranks / 1 = nranks.  The mem:separate GPU
+        # build (build_gpu_sep) SEGFAULTS for h_comm_size > 1, which is exactly
+        # what every SCI_SBD GPU run did: signal 11 immediately after
+        # makeQChamDiagTerms, reported by Slurm as FAILED 139.  sqd_solver.py
+        # already carried this fix, which is why SQD GPU runs succeeded on the
+        # same node, same binary and same footprint while SCI GPU runs died --
+        # the two command builders had silently diverged.
+        if proc_type == 0 or 'sbd_adet_comm_size' in cfg:
+            # Defaulting a missing factor to 1 would silently shrink the
+            # product -- e.g. adet alone gives 2 where 8 ranks need 8 -- and
+            # SBD then runs with h_comm_size > 1.  A partially specified split
+            # is a config error, not something to paper over, so validate the
+            # product the same way the advanced branch below does.
+            adet_cs = int(cfg.get('sbd_adet_comm_size', 1))
+            bdet_cs = int(cfg.get('sbd_bdet_comm_size', 1))
+            task_cs = int(cfg.get('sbd_task_comm_size', 1))
+            comm_prod = adet_cs * bdet_cs * task_cs
+            if comm_prod < 1 or layout['nranks'] % comm_prod != 0:
+                raise ValueError(
+                    f"SBD comm-size product adet*bdet*task = {comm_prod} "
+                    f"({adet_cs}/{bdet_cs}/{task_cs}) must be a positive "
+                    f"divisor of nranks = {layout['nranks']} (SBD sets "
+                    f"h_comm_size = nranks / product). Set all three of "
+                    f"sbd.sbd_adet_comm_size / sbd_bdet_comm_size / "
+                    f"sbd_task_comm_size, or adjust gpus_per_batch / "
+                    f"cpus_per_gpu.")
+            if proc_type == 1 and comm_prod != layout['nranks']:
+                raise ValueError(
+                    f"SBD comm-size product adet*bdet*task = {comm_prod} "
+                    f"({adet_cs}/{bdet_cs}/{task_cs}) must EQUAL nranks = "
+                    f"{layout['nranks']} on GPU (proc_type: 1): the "
+                    f"mem:separate build segfaults for h_comm_size > 1.  See "
+                    f"Documentation/INSTALL_SBD.md.")
             base += (
-                f"--adet_comm_size {cfg['sbd_adet_comm_size']} "
-                f"--bdet_comm_size {cfg['sbd_bdet_comm_size']} "
-                f"--task_comm_size {cfg['sbd_task_comm_size']} "
+                f"--adet_comm_size {adet_cs} "
+                f"--bdet_comm_size {bdet_cs} "
+                f"--task_comm_size {task_cs} "
             )
     else:
         # --- advanced (experimental) GPU RAM/VRAM guardrails ---

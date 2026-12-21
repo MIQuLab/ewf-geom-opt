@@ -210,13 +210,17 @@ GPU  8   2    4/2/1        0      3.8       -78.0608169231791      ok
 Two kinds of failure in this table are expected and mean the build is fine:
 
 - **GPU with 1 OpenMP thread** (`EXIT 1`, `omp_get_max_threads() == 1`): the GPU build refuses to run with a single thread per rank, because its host-side work needs at least 2. This row checks that the guard works; in MIQuLab, set `sbd_omp_threads` to 2 or more.
-- **GPU with 2, 4 or 8 ranks and the default split** (`EXIT 139`, `SEGFAULT`): with no `--adet/--bdet/--task_comm_size`, SBD uses a split that crashes the `mem:separate` GPU build. The same rank counts pass with an explicit split, and the patched MIQuLab always passes one on GPU.
+- **GPU with 2, 4 or 8 ranks and the default split** (`EXIT 139`, `SEGFAULT`): with no `--adet/--bdet/--task_comm_size`, SBD uses a split that crashes the `mem:separate` GPU build. The same rank counts pass with an explicit split, and MIQuLab now always passes one on GPU — from **both** solver paths. This is the single most likely cause of an `EXIT 139` in a real run, not just in this table: see the note below.
 
 Every other row must show `ok` with an energy of -78.0608169231790x. Any other failure means something in the build or environment is wrong; see Troubleshooting.
 
 ## 6. Get the MIQuLab changes
 
-MIQuLab needs the GPU-SBD changes in `Source/sqd_solver.py` (always pass a rank split on GPU) and `Source/calculation_setup.py` (GPU threads >= 2, `mpi_flavor` hint, GPU comm-size lines). Use a version of `ewf-geom-opt` that includes them: branch `gpu-sbd-separate-mem`, or `packaging` once that branch is merged.
+MIQuLab needs the GPU-SBD changes in `Source/sqd_solver.py` **and `Source/external_sci.py`** (both must always pass a rank split on GPU) and `Source/calculation_setup.py` (GPU threads >= 2, `mpi_flavor` hint, GPU comm-size lines). Use a version of `ewf-geom-opt` that includes them: branch `gpu-sbd-separate-mem`, or `packaging` once that branch is merged.
+
+> **`external_sci.py` was fixed later than `sqd_solver.py`, and the gap had teeth.** There are two SBD command builders — `sqd_solver.py` for `SQD`, `external_sci.py` for `SCI_SBD` and `FCI_SBD` — and only the first originally passed the split on GPU. The second gated it on `proc_type == 0`, on the belief that "the comm_size options are ignored in GPU runs". They are not ignored: omitting them makes SBD fall back to `1/1/1`, so `h_comm_size = nranks`, and `build_gpu_sep` segfaults.
+>
+> The symptom was that **`SQD` GPU runs succeeded while every `SCI_SBD` GPU run died**, on the same node, the same binary and the same footprint — which looks like a broken environment and is not. If you are on a version without the `external_sci.py` fix, any GPU `SCI_SBD` or `FCI_SBD` job fails with signal 11 right after `makeQChamDiagTerms`, reported by Slurm as `FAILED 139`. The CPU path is unaffected, and older personal SBD builds that are not `mem:separate` are unaffected too, which is why this stayed hidden until the shared `build_gpu_sep` deployment.
 
 If you run `ewf-geom-opt` from an editable install (`pip install -e .`), the code in the repository's `Source/` is what runs. The copies of `sqd_solver.py` etc. inside `Examples/` folders are only used when you run `python EWF-CI_Geom_Opt_HPC.py` from that folder.
 
@@ -279,7 +283,9 @@ grep -rh --include="*.sh" "mpirun.*diag" jobs*/ | head -1
 | `unsupported display driver / cuda driver combination` | A `.../cuda/*/compat` path in `LD_LIBRARY_PATH` | Remove it |
 | `compiled with -gpu=unified, but this platform does not support Unified Memory` | Unified-memory build | Rebuild with `-Dsbd_memory_mode=separate` |
 | `omp_get_max_threads() == 1` | `sbd_omp_threads: 1` | Set it to 2 |
-| `Segmentation fault` right after `makeQChamDiagTerms`, 2+ ranks | No comm sizes in the command | Set the three comm sizes; use the patched `sqd_solver.py` |
+| `Segmentation fault` right after `makeQChamDiagTerms`, 2+ ranks | No comm sizes in the command | Set the three comm sizes; use patched `sqd_solver.py` **and `external_sci.py`** |
+| `FAILED 139` from `SCI_SBD`/`FCI_SBD` on GPU while `SQD` on GPU works | `external_sci.py` predates the GPU rank-split fix, so it emits no comm sizes | Update `ewf-geom-opt`; check the job's `sbd_job.sh` for `--adet_comm_size` |
+| `comm-size product ... must EQUAL nranks` | GPU split does not give `h_comm_size = 1` | Make `adet*bdet*task == gpus_per_batch * cpus_per_gpu` (e.g. `2/2/2` for 8 ranks) — and re-check it after changing the footprint |
 | `execvp error on file srun` | Hydra tried to launch through srun | `export HYDRA_LAUNCHER=fork` in the GPU preamble |
 | `unrecognized argument x` | OpenMPI-style `-x` sent to MPICH | `mpi_flavor: mpich` |
 | `control_cb ... assert (!closed) failed` plus `oom_kill` in `slurm.err` | Out of memory | Raise `mem` |
