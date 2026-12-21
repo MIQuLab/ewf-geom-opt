@@ -108,7 +108,7 @@ deviation** within the group. **Lower is better** — a positive ΔE means the S
 energy has not come all the way down to CCSD.
 
 - **Red, dashed** — published results (*JCTC* **2026**, *22* (12), 6041–6056)
-- **Blue, solid** — `GPU_SBD_Tight_Davidson_July_2026/`
+- **Blue, solid** — `GPU_SBD_Tight_Davidson_July_2026/`, legended *GPU SBD, tight Davidson (July 2026)*
 
 Both curves are ext-SQD data and share the same published per-cluster CCSD
 reference, so the *reference* is held fixed. The two runs themselves differ in
@@ -117,9 +117,12 @@ eigensolver-only measurement — tolerance, the pinned HF determinant and the
 thinner sampling all contribute, and the data here does not separate
 them.
 
-> **The figure legends still read "Latest Implementation".** They were rendered
-> before the folder was renamed and have not been regenerated; the blue curve is
-> `GPU_SBD_Tight_Davidson_July_2026/` in both plots.
+Both figures are regenerated from the tracked data by
+[`JCTC_2026_Reproduction/scripts/plot_deltaE_vs_MO.py`](JCTC_2026_Reproduction/scripts/plot_deltaE_vs_MO.py)
+(`--check` prints the grouped table and writes nothing). Each point averages
+only the clusters that **both** runs solved with ext-SQD — 151 of the folded
+and 153 of the unfolded, out of the 154 the re-run sent to SQD — so the two
+curves rest on an identical cluster set at every size.
 
 ### Folded conformer — the more stable one
 
