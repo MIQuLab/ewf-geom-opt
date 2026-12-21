@@ -1,0 +1,111 @@
+ewf:
+  bath_threshold: 1.0e-05
+  solver: SCI
+  sci_select_cutoff: 0.001
+  multi_solver:
+    enabled: true
+    norb_threshold: 13
+    high_accuracy_solver: FCI
+    approximate_solver: SCI_SBD
+  assembly: rdm_t_lambda
+  pinned_bath: null
+  lambda_conv_tol_normt: null
+  lambda_max_cycle: null
+calculation:
+  run_task: geomopt
+  run_mode: ewf
+  geometry_file: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SCI/jobs_EWF/step_000/geometry.txt
+  basis: sto-3g
+  charge: 0
+  spin: 0
+  symmetry: false
+  workdir: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SCI/jobs_EWF/step_000
+  fci_conv_tol: 1.0e-12
+  restart: false
+hf:
+  gpu: false
+  density_fit: false
+slurm:
+  python_executable: /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/python
+  preamble: '. /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/etc/profile.d/conda.sh
+
+    conda activate ewf-pkg
+
+    '
+  poll_interval: 15
+  max_concurrent_solve: 0
+  dump:
+    partition: xtreme
+    ntasks: 2
+    mem: 100G
+  FCI:
+    partition: xtreme
+    ntasks: 2
+    mem: 10G
+  SCI_SBD:
+    partition: xtreme
+    ntasks: 2
+    mem: 170G
+  SCI: {}
+  FCI_SBD: {}
+  SQD: {}
+  CCSD: {}
+sbd:
+  sbd_exe_path_cpu: /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_cpu/apps/chemistry_tpb_selected_basis_diagonalization/diag
+  sbd_exe_path_gpu: /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_gpu_sep/apps/chemistry_tpb_selected_basis_diagonalization/diag
+  mpi_launcher: /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
+  mpi_flavor: mpich
+  proc_type: 1
+  gpus_per_batch: 1
+  cpus_per_gpu: 8
+  sbd_omp_threads: 2
+  sbd_advanced_memory: false
+  sbd_block: 20
+  sbd_dav_iteration: 100
+  sbd_tolerance: 1.0e-08
+  sbd_adet_comm_size: 2
+  sbd_bdet_comm_size: 2
+  sbd_task_comm_size: 2
+  sbd_init: 0
+  sbd_shuffle: 0
+  sbd_carryover_ratio: 0.5
+  rdm_from_sbd: true
+  rdm_warm_start: true
+  slurm:
+    poll_interval: 15
+    max_node_retries: 5
+    preamble: 'module purge
+
+      module load slurm/slurm/23.11.10 nvidia/hpc_sdk/2025/25.9 boost/1.85.0
+
+      unset CPATH CPATH_modshare MPI_HOME MPI_RUN LD_RUN_PATH LD_RUN_PATH_modshare
+
+      export SBDENV="/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd"
+
+      export PATH="$SBDENV/bin:$PATH"
+
+      export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
+
+      export HYDRA_LAUNCHER=fork
+
+      '
+    sbatch:
+      partition: merzk-a100
+      mem: 500G
+      extra:
+        exclude: m002
+geomopt:
+  enabled: true
+  optimizer: sella
+  prefix: ewf_geomopt
+  step_subdir_fmt: step_{step:03d}
+  sella:
+    fmax: 0.1
+    steps: 25
+    order: 0
+    internal: true
+  geometric:
+    maxiter: 100
+    coordsys: tric
+    convergence_set: GAU
+  berny: {}

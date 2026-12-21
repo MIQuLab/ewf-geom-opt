@@ -1,0 +1,27 @@
+          |  Vayesta version 1.0.1
+No module named 'dyson'
+Dyson required for self-energy calculations
+[driver] FCIDUMP calculation -- no geometry, no SCF
+[fcidump] Hamiltonian from /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Unfragmented_SCI_from_FCIDUMP_gpu/ethane_sto3g.fcidump
+[fcidump]   norb=16  nelec=18 (nocc=9, nvir=7)  MS2=0
+[fcidump]   full CI space: 1.308736e+08 determinants; dense ERI tensor 0.000 GiB
+[fcidump]   ECORE = 41.4504486310 Ha -- added to the eigenvalue as given.
+[fcidump]   (ECORE is the file's scalar constant: nuclear repulsion for a full-space dump,
+[fcidump]    nuclear repulsion + frozen-core energy for an active-space dump.  It is taken on
+[fcidump]    trust and sets the absolute energy.)
+[fcidump]   reference determinant (orbitals 0..8 doubly occupied):
+[fcidump]     E_elec = -119.7532412581 Ha   E_total = -78.3027926271 Ha
+[fcidump]   orbital order: aufbau for this Hamiltonian -- no single occupied/virtual
+[fcidump]     swap lowers the reference determinant.  SCI / SCI_SBD / SQD start from a
+[fcidump]     sensible reference.
+[driver] Solving with SCI_SBD (ewf.multi_solver is ignored: one system, not a per-fragment choice)
+  SBD cycle 1 (dim 244 x 244): peak VRAM 3.28 GiB, peak host 250.77 GiB (cgroup), 6 samples
+  SBD cycle 2 (dim 667 x 667): peak VRAM 3.47 GiB, peak host 250.77 GiB (cgroup), 8 samples
+  SBD cycle 3 (dim 676 x 676): peak VRAM 3.47 GiB, peak host 250.77 GiB (cgroup), 8 samples
+  SBD cycle 4 (dim 676 x 676): peak VRAM 3.47 GiB, peak host 250.77 GiB (cgroup), 8 samples
+[driver] eigenvalue(H1,H2) = -119.9042204966 Ha   + ECORE 41.4504486310 Ha
+[driver] FCIDUMP-SCI_SBD total energy (eigenvalue + ECORE): -78.4537718656 Ha
+[driver] Tr(dm1) = 18.000000 (expected: nelec = 18)
+[driver] correlation energy vs the reference determinant: -0.1509792385 Ha
+
+FCIDUMP-SCI_SBD energy (energy-only task): -78.4537718656 Ha

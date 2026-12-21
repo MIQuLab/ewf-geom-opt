@@ -22,8 +22,9 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=170G          # <-- UPDATE to your node size
-#SBATCH --partition=defq    # <-- CONFIRM: what the legacy run used; the test
-                            #     harness currently uses merzk instead
+#SBATCH --partition=xtreme  # what the shipped run used (2026-12-21).  This is the
+                            #     PARENT orchestrator job only; the SBD sub-jobs take
+                            #     their partition from config.yaml, not from here.
 
 # Never pass --nodes on this cluster.
 #

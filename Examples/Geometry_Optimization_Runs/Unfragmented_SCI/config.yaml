@@ -68,8 +68,8 @@ sbd:
   mpi_launcher: '/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun'   # absolute path (PATH-independent)
   mpi_flavor: mpich    # MPICH/hydra takes env vars as '-env VAR val'
   proc_type: 1            # 1 = GPU (CPUs as support)
-  gpus_per_batch: 4       # GPUs per SBD job -> --gpus-per-node
-  cpus_per_gpu: 16      # support MPI ranks PER GPU (>=8; ranks = gpus*cpus_per_gpu)
+  gpus_per_batch: 1       # GPUs per SBD job -> --gpus-per-node
+  cpus_per_gpu: 8      # support MPI ranks PER GPU (>=8; ranks = gpus*cpus_per_gpu)
   sbd_omp_threads: 2      # OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node); GPU build needs >= 2
   sbd_advanced_memory: false   # EXPERIMENTAL when true: GPU RAM/VRAM guardrails (det-cache caps, comm-size split, tuned block). false = stable defaults (commit 0000c598)
   sbd_block: 20
@@ -82,16 +82,17 @@ sbd:
   # makeQChamDiagTerms, which Slurm reports as FAILED 139.  So if you change
   # gpus_per_batch or cpus_per_gpu, you MUST change these three to match:
   #
-  #   4 GPUs x 16 ranks = 64  ->  4/4/4   (what is set below)
-  #   1 GPU  x  8 ranks =  8  ->  2/2/2   (the FCIDUMP examples' footprint)
+  #   4 GPUs x 16 ranks = 64  ->  4/4/4
+  #   1 GPU  x  8 ranks =  8  ->  2/2/2   (what is set below -- this run's
+  #                                        footprint, and the FCIDUMP examples')
   #
   # Leaving 4/4/4 against an 8-rank footprint is the specific mistake to avoid;
   # 64 does not even divide 8.  The driver now refuses a mismatch by name
   # before queueing a job, so this fails fast rather than segfaulting -- but it
   # is still a config error you have to fix, not one it can fix for you.
-  sbd_adet_comm_size: 4     # adet*bdet*task == gpus_per_batch*cpus_per_gpu = 64
-  sbd_bdet_comm_size: 4
-  sbd_task_comm_size: 4
+  sbd_adet_comm_size: 2    # adet*bdet*task == gpus_per_batch*cpus_per_gpu = 8
+  sbd_bdet_comm_size: 2
+  sbd_task_comm_size: 2
   sbd_init: 0
   sbd_shuffle: 0
   sbd_carryover_ratio: 0.5

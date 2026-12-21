@@ -296,6 +296,16 @@ The dimensions tell the same story from the other side: the subspace stops
 growing at cycle 3 (`676` twice), so the selection converged rather than
 running out of iterations.
 
+### The GPU twin now confirms it independently
+
+[`../Unfragmented_SCI_from_FCIDUMP_gpu/`](../Unfragmented_SCI_from_FCIDUMP_gpu/)
+ran on 2026-12-21, once the driver bug that had been killing every `SCI_SBD` GPU
+job was fixed (commit `9c37004a`), and returned **the same ten digits**:
+`-78.4537718656 Ha`, from the same eigenvalue `-119.9042204966 Ha` and the same
+cycle dimensions `244 → 667 → 676 → 676`. That is a cross-check of two
+independent SBD builds — `build_cpu` on 96 ranks here, `build_gpu_sep` on one
+A100 and 8 ranks there — against one deterministic selection path.
+
 ### What was left out
 
 The run is 85 MB on disk; what is committed here is **6.8 MB in 67 files**,

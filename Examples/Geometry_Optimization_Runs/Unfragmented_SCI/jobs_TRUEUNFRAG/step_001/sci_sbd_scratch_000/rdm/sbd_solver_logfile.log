@@ -1,0 +1,22 @@
+ Elapsed time for helper construction 0.439248 (sec) 
+# initial vector source: load
+# load name: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/step_001/sci_sbd_scratch_000/sci_converged_wf
+ Elapsed time for init 0.07767499999999999 (sec) 
+ Elapsed time for mult.Init() 0.079429 (sec) 
+ Elapsed time for makeQChamDiagTerms 0.080509 (sec) 
+ Davidson iteration 0.0 (tol=4.365978575737175e-09): -304.6728599709464
+ Elapsed time for davidson 0.8158789999999999 (sec) 
+ Elapsed time for diagonalization 0.9758899999999999 (sec) 
+ Elapsed time for mult 0.648107 (sec) 
+ Energy = -304.6728599709464
+ Elapsed time for measurement 14.290409 (sec) 
+ Sample-based diagonalization: Energy = -304.6728599709464
+ Sample-based diagonalization: density = [1.999997122409188,1.999973225949976,1.999968905860564,1.99996887016686,1.992080502909924,1.986131531377723,1.985034890348037,1.979347493028928,1.979490827035221,1.970766218835462,1.977816650305843,1.975871530008326,1.975903861868062,1.973193803636908,1.880850667519303,1.981007571301256,0.1273666047718173,0.03120016819508642,0.02646170157803557,0.02681760464302795,0.02189633285245674,0.01965059176381946,0.02311005864004364,0.01950777853780626,0.02337409666108643,0.02321138978899229
+ Sample-based diagonalization: carryover bitstrings = [], size = 0
+ Elapse time for dumping one-particle rdm = 0.0008269999999999999
+ Elapse time for dumping two-particle rdm = 0.396835
+ Zero-Body energy = 0
+ One-Body energy = -486.2550404539409
+ Two-Body energy = 181.5821804830588
+ One-Body + Two-Body energy = -304.6728599708821
+ Zero-Body + One-Body + Two-Body energy = -304.6728599708821

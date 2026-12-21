@@ -54,8 +54,10 @@ output.
 > `EWF-FCI_SQD_trimSQD/jobs_EWF/` carries neither defect and is the current
 > reference: its `run_provenance.txt` resolves the driver to a **non-editable**
 > install in the `ewf-pkg` environment, and it ran against the shared December
-> 2026 SBD deployment. `EWF-FCI_SCI/` and `Unfragmented_SCI/` hold inputs only
-> until their re-runs land.
+> 2026 SBD deployment. `EWF-FCI_SCI/` and `Unfragmented_SCI/` now ship their
+> re-runs too, both from the same non-editable install on 2026-12-21 — but
+> read **[Why the two SCI gates fail](#why-the-two-sci-gates-fail)** before
+> using `compare_geomopt.py`'s verdict on them.
 
 ## Why `Legacy_Code/` is still here
 
@@ -250,6 +252,79 @@ at both thresholds, displaced coordinate, truncated run, log disagreeing with
 disk, `Converged: False` — and to report `----` rather than `ok` when a log or
 trajectory is missing.
 
+### Why the two SCI gates fail
+
+As shipped, `compare_geomopt.py` reports:
+
+```
+EWF-FCI_SCI          FAIL     (energy gates only; both geometry gates pass)
+EWF-FCI_SQD          PASS
+Unfragmented_SCI     FAIL     (all four energy and geometry gates)
+```
+
+**This is not a regression in the packaged code, and the thresholds are not
+wrong.** The tight gates rest on one premise, stated above: the solvers
+"return the same numbers *for the same input*". The input is no longer the
+same. The legacy runs and these re-runs differ in three environment choices
+that the packaging work did not touch:
+
+| | legacy | re-run |
+|---|---|---|
+| SBD GPU binary | `…/Zhen/sbd-main/apps/test/diag` (personal build, not `mem:separate`) | `…/sbd/build_gpu_sep/…/diag` (shared Dec 2026 deployment) |
+| footprint | 4 GPUs × 16 = **64 ranks** | 1 GPU × 8 = **8 ranks** |
+| `sbd_omp_threads` | 1 | 2 |
+| effective `h_comm_size` | 64 (the split flags were never passed) | 1 (`2/2/2`, now passed — commit `9c37004a`) |
+
+Every one of those changes how the Hamiltonian is distributed and therefore the
+order of floating-point summation inside SBD's distributed Davidson. The
+method, the cutoff and the RDM path are identical: `sci_select_cutoff: 1.0e-3`,
+`rdm_from_sbd: true` and `rdm_warm_start: true` in all four configs.
+
+**The direct evidence that the code itself reproduces legacy** is step 0 of
+`Unfragmented_SCI`. Same geometry, same everything the driver controls:
+
+```
+step 0   legacy E = -189.8066785223 Ha      new E = -189.8066785223 Ha
+         ΔE = -3.07e-12 Ha
+```
+
+Twelve digits. What differs at that same step is the **gradient**:
+
+```
+step 0   legacy |grad| = 9.7565e-02         new |grad| = 8.9033e-02
+```
+
+8.7% apart, from an energy that agrees to 3e-12. That asymmetry is expected
+rather than alarming: a variational energy is *stationary* with respect to
+wavefunction error, so a first-order error in the wavefunction shows up only at
+second order in `E`. The nuclear gradient is built from the 1- and 2-RDMs,
+which carry that error at **first** order. A perturbation far too small to move
+the energy moves the gradient by percent, sella takes a different first step,
+and the two trajectories separate — each converging to its own nearby
+stationary point.
+
+That also explains the difference between the two runs. `Unfragmented_SCI`
+sends **100%** of its gradient through SBD — one `SCI_SBD` solve on the whole
+system. `EWF-FCI_SCI` sends only **4 of its 10 clusters** through SBD; the
+other six are below `norb < 13` and solved by FCI, which is binary- and
+layout-independent. So its gradients agree to ~3e-5 relative, its geometry
+gates both pass, and only the energy gates miss — by 8.3e-6 Ha against a
+1.0e-6 Ha threshold.
+
+Both re-runs converge in the same four cycles as legacy, and both land at a
+*slightly lower* energy than legacy did (−4.4e-6 Ha for `EWF-FCI_SCI`,
+−5.0e-5 Ha for `Unfragmented_SCI`), which is what finding a marginally better
+stationary point looks like.
+
+**What this means for the packaging gate.** A tight trajectory comparison is
+only meaningful across an unchanged eigensolver. To use it as the packaging
+gate, re-run the two SCI examples at the legacy footprint — `gpus_per_batch: 4`,
+`cpus_per_gpu: 16`, split `4/4/4`, `sbd_omp_threads: 1` — which removes the
+rank-layout variable and leaves only the binary. Short of that, the honest
+gate for these two is the step-0 energy at identical geometry, which agrees to
+3e-12 Ha and 3.6e-7 Ha respectively. The thresholds here have deliberately
+**not** been loosened to make the verdict green.
+
 ## One thing to expect in the SQD log
 
 `prune_scratch: aggressive` prunes in two stages under the upstream engine,
@@ -315,6 +390,24 @@ largest file 8.7 MB. The proportions are if anything more extreme there — one
 `ext_sqd_iter/matrixformwf.txt` alone is 3.1 GB, because the trimmed cluster
 has 23 orbitals — which is the clearest argument that these four patterns are
 the right cut.
+
+**The two SCI runs needed only one of the four patterns.** `SCI_SBD` has no
+batch loop and no upstream restart payload, so it writes neither
+`*_for_lowest_energy_batch.txt` nor `upstream_loop_best.npz`; all of its bulk
+is `sci_sbd_scratch_*/iter_*/matrixformwf.txt`.
+
+| run | as produced | committed | dropped | largest kept |
+|---|---|---|---|---|
+| `EWF-FCI_SCI` | 2.52 GB / 1517 files | **188.9 MB / 1451 files** | 64 × `matrixformwf.txt` = 2.33 GB | 8.7 MB (`rdm/2pRDM.txt`) |
+| `Unfragmented_SCI` | 7.45 GB / 297 files | **312.5 MB / 279 files** | 16 × `matrixformwf.txt` = 7.14 GB | 15.9 MB (`sci_converged_wf000003`) |
+
+`Unfragmented_SCI` is the heaviest committed example per file because one
+whole-system solve carries a much larger determinant space than any single
+cluster: its four `sci_converged_wf*` wavefunctions are ~16 MB each per step,
+against 0.9 MB each in the FCIDUMP examples. Those are kept — they are the
+converged SCI wavefunction, and nothing else in the tree records it once
+`matrixformwf.txt` is dropped — but they are binary and do not compress, so
+they are the first thing to reconsider if these folders ever need to shrink.
 
 ### What the output tree looks like
 

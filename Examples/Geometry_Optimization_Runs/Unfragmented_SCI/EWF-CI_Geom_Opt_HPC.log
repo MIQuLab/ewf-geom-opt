@@ -1,0 +1,111 @@
+          |  Vayesta version 1.0.1
+No module named 'dyson'
+Dyson required for self-energy calculations
+[geomopt] optimizer=sella, 10 atoms, basis=sto-3g, mode=true_unfragmented, solver=SCI_SBD (full system)
+[geomopt] Working directory : /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG
+[geomopt] Per-step subfolder: step_{step:03d}
+[geomopt] Sella params: {'order': 0, 'internal': True}  (fmax=0.1 eV/A, steps=25)
+[geomopt] Trajectory will be written to: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/true_unfragmented_geomopt_optim.xyz
+An NVIDIA GPU may be present on this machine, but a CUDA-enabled jaxlib is not installed. Falling back to cpu.
+
+======================================================================
+[geomopt step=000] Starting TrueUnfrag-SCI_SBD single-point in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/step_000
+======================================================================
+[geomopt step=000] True unfragmented full-system calculation
+[geomopt step=000] HF energy: -189.5319968139
+[geomopt step=000] Full active space: norb=26, nocc=16, nelec=32
+[geomopt step=000] Solving full system with SCI_SBD (PySCF SCI growth + external SBD eigensolver; select_cutoff=0.001; submits per-cycle Slurm jobs)
+  SBD cycle 1 (dim 830 x 830): peak VRAM 4.03 GiB, peak host 250.77 GiB (cgroup), 12 samples
+  SBD cycle 2 (dim 2736 x 2736): peak VRAM 9.54 GiB, peak host 250.77 GiB (cgroup), 58 samples
+  SBD cycle 3 (dim 2881 x 2881): peak VRAM 9.58 GiB, peak host 250.77 GiB (cgroup), 64 samples
+  SBD cycle 4 (dim 2886 x 2886): peak VRAM 9.58 GiB, peak host 250.77 GiB (cgroup), 66 samples
+[geomopt step=000] Full-system E (SCI_SBD) = -307.7574549105 Ha (electronic); total = -189.8066785223 Ha (eigenvalue + E_nuc)
+[geomopt step=000] Tr(dm1) = 32.000000 (expected: nelec = 32)
+[geomopt step=000] TrueUnfrag-SCI_SBD energy (exact total): -189.8066785223 Ha
+
+WARN: Krylov solver reached subspace convergence but true residual |aop(x)+x-b| = 8.400e-09 exceeds requested tolerance 1.0e-09. The solution may be inaccurate.
+
+[geomopt step=000] E = -189.8066785223 Ha   |grad| = 8.9033e-02
+======================================================================
+
+     Step     Time          Energy         fmax         cmax       rtrust          rho
+Sella   0 22:13:44    -5164.902799       3.7355       0.0000       0.1000       1.0000
+
+======================================================================
+[geomopt step=001] Starting TrueUnfrag-SCI_SBD single-point in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/step_001
+======================================================================
+[geomopt step=001] True unfragmented full-system calculation
+[geomopt step=001] HF energy: -189.5238411858
+[geomopt step=001] Full active space: norb=26, nocc=16, nelec=32
+[geomopt step=001] Solving full system with SCI_SBD (PySCF SCI growth + external SBD eigensolver; select_cutoff=0.001; submits per-cycle Slurm jobs)
+  SBD cycle 1 (dim 811 x 811): peak VRAM 4.03 GiB, peak host 250.77 GiB (cgroup), 10 samples
+  SBD cycle 2 (dim 2712 x 2712): peak VRAM 9.54 GiB, peak host 250.77 GiB (cgroup), 56 samples
+  SBD cycle 3 (dim 2839 x 2839): peak VRAM 9.57 GiB, peak host 250.77 GiB (cgroup), 64 samples
+  SBD cycle 4 (dim 2842 x 2842): peak VRAM 9.57 GiB, peak host 250.77 GiB (cgroup), 64 samples
+[geomopt step=001] Full-system E (SCI_SBD) = -304.6728599709 Ha (electronic); total = -189.8128171968 Ha (eigenvalue + E_nuc)
+[geomopt step=001] Tr(dm1) = 32.000000 (expected: nelec = 32)
+[geomopt step=001] TrueUnfrag-SCI_SBD energy (exact total): -189.8128171968 Ha
+
+WARN: Krylov solver reached subspace convergence but true residual |aop(x)+x-b| = 1.454e-08 exceeds requested tolerance 1.0e-09. The solution may be inaccurate.
+
+[geomopt step=001] E = -189.8128171968 Ha   |grad| = 3.1658e-02
+======================================================================
+
+Sella   1 22:21:42    -5165.069841       3.7355       0.0000       0.1000       0.8223
+
+======================================================================
+[geomopt step=002] Starting TrueUnfrag-SCI_SBD single-point in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/step_002
+======================================================================
+[geomopt step=002] True unfragmented full-system calculation
+[geomopt step=002] HF energy: -189.5268787234
+[geomopt step=002] Full active space: norb=26, nocc=16, nelec=32
+[geomopt step=002] Solving full system with SCI_SBD (PySCF SCI growth + external SBD eigensolver; select_cutoff=0.001; submits per-cycle Slurm jobs)
+  SBD cycle 1 (dim 806 x 806): peak VRAM 4.03 GiB, peak host 250.77 GiB (cgroup), 12 samples
+  SBD cycle 2 (dim 2704 x 2704): peak VRAM 8.80 GiB, peak host 250.77 GiB (cgroup), 56 samples
+  SBD cycle 3 (dim 2812 x 2812): peak VRAM 9.55 GiB, peak host 250.77 GiB (cgroup), 62 samples
+  SBD cycle 4 (dim 2815 x 2815): peak VRAM 9.55 GiB, peak host 250.77 GiB (cgroup), 62 samples
+[geomopt step=002] Full-system E (SCI_SBD) = -305.0986016046 Ha (electronic); total = -189.8133019340 Ha (eigenvalue + E_nuc)
+[geomopt step=002] Tr(dm1) = 32.000000 (expected: nelec = 32)
+[geomopt step=002] TrueUnfrag-SCI_SBD energy (exact total): -189.8133019340 Ha
+
+WARN: Krylov solver reached subspace convergence but true residual |aop(x)+x-b| = 1.282e-08 exceeds requested tolerance 1.0e-09. The solution may be inaccurate.
+
+[geomopt step=002] E = -189.8133019340 Ha   |grad| = 1.0879e-02
+======================================================================
+
+Sella   2 22:27:53    -5165.083031       1.1296       0.0000       0.1000       1.2965
+
+======================================================================
+[geomopt step=003] Starting TrueUnfrag-SCI_SBD single-point in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/step_003
+======================================================================
+[geomopt step=003] True unfragmented full-system calculation
+[geomopt step=003] HF energy: -189.5279763926
+[geomopt step=003] Full active space: norb=26, nocc=16, nelec=32
+[geomopt step=003] Solving full system with SCI_SBD (PySCF SCI growth + external SBD eigensolver; select_cutoff=0.001; submits per-cycle Slurm jobs)
+  SBD cycle 1 (dim 809 x 809): peak VRAM 4.03 GiB, peak host 250.77 GiB (cgroup), 12 samples
+  SBD cycle 2 (dim 2686 x 2686): peak VRAM 8.80 GiB, peak host 341.21 GiB (cgroup), 56 samples
+  SBD cycle 3 (dim 2807 x 2807): peak VRAM 9.55 GiB, peak host 250.77 GiB (cgroup), 64 samples
+  SBD cycle 4 (dim 2811 x 2811): peak VRAM 9.55 GiB, peak host 250.77 GiB (cgroup), 64 samples
+[geomopt step=003] Full-system E (SCI_SBD) = -305.2534801601 Ha (electronic); total = -189.8134175786 Ha (eigenvalue + E_nuc)
+[geomopt step=003] Tr(dm1) = 32.000000 (expected: nelec = 32)
+[geomopt step=003] TrueUnfrag-SCI_SBD energy (exact total): -189.8134175786 Ha
+
+WARN: Krylov solver reached subspace convergence but true residual |aop(x)+x-b| = 1.191e-08 exceeds requested tolerance 1.0e-09. The solution may be inaccurate.
+
+[geomopt step=003] E = -189.8134175786 Ha   |grad| = 1.9467e-03
+======================================================================
+
+Sella   3 22:35:48    -5165.086178       0.4077       0.0000       0.1000       1.1469
+
+######################################################################
+  GEOMETRY OPTIMISATION SUMMARY
+######################################################################
+  Optimizer              : sella
+  Converged              : True
+  Cycles evaluated       : 4
+  Final TrueUnfrag-SCI_SBD energy: -189.8134175786 Ha
+  Final |grad|           : 1.9467e-03 Eh/Bohr
+  Trajectory (multi-XYZ) : /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/true_unfragmented_geomopt_optim.xyz
+  Per-step folders       : /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/<step_subdir_fmt>/
+######################################################################
+

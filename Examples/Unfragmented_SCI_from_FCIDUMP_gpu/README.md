@@ -263,13 +263,35 @@ are unaffected. See
 
 ---
 
-## Status: blocked by a driver bug, now fixed — not yet run
+## Status: ran successfully on 2026-12-21 — output included
 
-**This folder ships inputs and references only.** Its CPU twin,
+**This folder ships a complete run.** It is the GPU half of the SCI-SBD FCIDUMP
+pair, and it agrees with its CPU twin,
 [`../Unfragmented_SCI_from_FCIDUMP_cpu/`](../Unfragmented_SCI_from_FCIDUMP_cpu/),
-ran successfully on 2026-12-20 and reproduced the published SCI-SBD energy to
-1 × 10⁻¹⁰ Ha. **This GPU run was attempted the same day and died**, as did every
-other `SCI_SBD` GPU job, with:
+**to every digit printed**:
+
+| | CPU (`build_cpu`, 96 ranks) | GPU (`build_gpu_sep`, 1×A100, 8 ranks) |
+|---|---|---|
+| eigenvalue(H1,H2) | `-119.9042204966` Ha | `-119.9042204966` Ha |
+| **total (+ ECORE)** | **`-78.4537718656`** Ha | **`-78.4537718656`** Ha |
+| correlation energy | `-0.1509792385` Ha | `-0.1509792385` Ha |
+| `Tr(dm1)` | `18.000000` | `18.000000` |
+| SCI cycle dimensions | 244, 667, 676, 676 | 244, 667, 676, 676 |
+| peak VRAM | — | 3.28 → 3.47 GiB of 40 |
+| SBD sub-jobs | 4 iterations + 1 RDM, all `DONE` | 4 iterations + 1 RDM, all `DONE` |
+
+That the two match exactly is the point of running both. Selection is a
+deterministic function of the Hamiltonian and `sci_select_cutoff`, so both paths
+*select* the same determinants — the cycle dimensions above confirm it — but the
+eigensolve itself is two independent implementations, one CPU-distributed and
+one GPU. Their agreement to 10⁻¹⁰ Ha is a real cross-check of both.
+
+The total also reproduces the published trajectory energy for this geometry to
+1 × 10⁻¹⁰ Ha. See [`reference_energies.json`](reference_energies.json).
+
+### This run is also the regression test for commit `9c37004a`
+
+Every `SCI_SBD` GPU job before that commit died with:
 
 ```
 Elapsed time for makeQChamDiagTerms 0.006225 (sec)
@@ -277,16 +299,11 @@ Elapsed time for makeQChamDiagTerms 0.006225 (sec)
 YOUR APPLICATION TERMINATED WITH THE EXIT STRING: Segmentation fault (signal 11)
 ```
 
-That was **not** an environment problem and not a problem with this config. It
-was a bug in `Source/external_sci.py`, fixed in commit `9c37004a`.
-
-### What the bug was
-
-There are two SBD command builders: `sqd_solver.py` for `SQD`, and
-`external_sci.py` for `SCI_SBD` / `FCI_SBD`. Only the first passed the three
-`--*_comm_size` flags on GPU; the second gated them on `proc_type == 0`, on the
-belief — written in its own comment — that "the comm_size options are ignored in
-GPU runs".
+That was **not** an environment problem and not a problem with this config. There
+are two SBD command builders: `sqd_solver.py` for `SQD`, and `external_sci.py`
+for `SCI_SBD` / `FCI_SBD`. Only the first passed the three `--*_comm_size` flags
+on GPU; the second gated them on `proc_type == 0`, on the belief — written in its
+own comment — that "the comm_size options are ignored in GPU runs".
 
 They are not ignored. Omitting them makes SBD fall back to `1/1/1`, so
 `h_comm_size = nranks / 1 = 8`, and the `mem:separate` GPU build
@@ -299,39 +316,33 @@ The CPU path was unaffected (it always passed them), and older personal SBD
 builds that are not `mem:separate` were unaffected too, which is why this stayed
 hidden until the shared `build_gpu_sep` deployment.
 
-### Before re-running
+You can see the fix in the shipped output. Every iteration's command line now
+carries the split:
 
-The config here is correct as shipped — `2 × 2 × 2 = 8` equals the rank count,
-giving `h_comm_size = 1` — so it needs no change. What it needs is a driver that
-includes the fix:
-
-```bash
-git pull && pip install . --no-deps
+```console
+$ grep -o -- '--adet_comm_size [0-9]* --bdet_comm_size [0-9]* --task_comm_size [0-9]*' \
+      jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/sbd_job.sh
+iter_001/sbd_job.sh:--adet_comm_size 2 --bdet_comm_size 2 --task_comm_size 2
+iter_002/sbd_job.sh:--adet_comm_size 2 --bdet_comm_size 2 --task_comm_size 2
+iter_003/sbd_job.sh:--adet_comm_size 2 --bdet_comm_size 2 --task_comm_size 2
+iter_004/sbd_job.sh:--adet_comm_size 2 --bdet_comm_size 2 --task_comm_size 2
 ```
 
-Then confirm the flags actually reach the command line:
+`2 × 2 × 2 = 8` equals the rank count, so `h_comm_size = 1` and the
+`mem:separate` build is in the only regime it supports. The driver now refuses a
+split that does not satisfy this *before* queueing a job, so a mismatch is a
+`ValueError` at setup rather than a segfault twenty minutes into the queue. See
+[`../../Documentation/INSTALL_SBD.md`](../../Documentation/INSTALL_SBD.md) and
+[`../../tests/test_sbd_comm_size.py`](../../tests/test_sbd_comm_size.py), which
+pins that both builders emit the same flags.
 
-```bash
-grep -o -- '--adet_comm_size [0-9]*' jobs_FCIDUMP/sci_sbd_scratch_000/iter_001/sbd_job.sh
-```
+### What was left out of the committed output
 
-When it completes it should land on the CPU twin's `-78.4537718656 Ha` to within
-the SBD tolerance, which is the check worth making: the two SBD builds are
-independent implementations of the same eigensolve.
-
-### To complete this example
-
-After running on the cluster, copy back:
-
-```
-jobs_FCIDUMP/sci_sbd_scratch_000/fci_dump.txt             # integrals the SBD jobs read
-jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/sbd_solver_logfile.log
-jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/sbd_job.status
-jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/slurm.out
-EWF-CI_Geom_Opt_HPC.log                                   # the driver log
-run_provenance.txt                                        # which install and binaries ran
-```
-
-Leave out `iter_*/matrixformwf.txt` (the SBD wavefunction dumps — ignored by
-name repo-wide, and ~90% of this path's scratch). Nothing else needs excluding:
-this path writes no HDF5, so there is no silently-dropped binary to watch for.
+The run produced 85 MB; this folder ships **6.8 MB in 67 files**, exactly like
+its CPU twin. The only exclusion is
+`iter_*/matrixformwf.txt` — the SBD wavefunction dumps, 78.5 MB across four
+files, ignored by name repo-wide. Everything else is here: the integrals the SBD
+jobs read (`fci_dump.txt`), every iteration's determinant lists, solver log,
+`sbd_job.sh`, status and Slurm output, the 1- and 2-RDMs, the resource probes,
+and the four `sci_converged_wf*` wavefunctions. This path writes no HDF5, so
+there was no silently-dropped binary to watch for.

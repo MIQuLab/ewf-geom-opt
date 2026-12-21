@@ -1,0 +1,12 @@
+No module named 'dyson'
+Dyson required for self-energy calculations
+[solve frag=2] Loaded Cluster(fragment_2, name=C, norb=16, nocc=9)
+[solve frag=2] Multi-solver: cluster norb=16 >= norb_threshold=13 -> SCI_SBD
+[solve frag=2] Solving cluster (norb=16) with SCI_SBD (PySCF SCI growth + external SBD eigensolver; select_cutoff=0.001; submits per-cycle Slurm jobs)
+  SBD cycle 1 (dim 326 x 326): peak VRAM 3.35 GiB, peak host 341.21 GiB (cgroup), 10 samples
+  SBD cycle 2 (dim 657 x 657): peak VRAM 3.65 GiB, peak host 424.75 GiB (cgroup), 10 samples
+  SBD cycle 3 (dim 688 x 688): peak VRAM 3.65 GiB, peak host 341.21 GiB (cgroup), 10 samples
+  SBD cycle 4 (dim 689 x 689): peak VRAM 3.65 GiB, peak host 400.37 GiB (cgroup), 10 samples
+[solve frag=2] E_cluster (SCI_SBD) = -92.2810078515 Ha
+[solve frag=2] Assembly route 'rdm_t_lambda' uses the cluster RDMs directly -- skipping the CISD extraction.
+[solve frag=2] Wrote RDM file /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SCI/jobs_EWF/step_002/rdm_002.h5

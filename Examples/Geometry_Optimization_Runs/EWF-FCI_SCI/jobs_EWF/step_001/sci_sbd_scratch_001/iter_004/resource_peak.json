@@ -1,0 +1,18 @@
+{
+ "n_samples": 18,
+ "first_sample": "2026-12-21T03:29:12.247Z",
+ "last_sample": "2026-12-21T03:29:20.471Z",
+ "peak_vram_mib": {
+  "0": 4943
+ },
+ "gpu_total_mib": {
+  "0": 40960
+ },
+ "peak_vram_gib": 4.8271484375,
+ "peak_vram_own_gib": null,
+ "n_gpus": 1,
+ "peak_host_rss_gib": 424.75138092041016,
+ "host_source": "cgroup",
+ "label": "SBD cycle 4 (dim 1309 x 1309)",
+ "slurm_job_id": "7571331"
+}
