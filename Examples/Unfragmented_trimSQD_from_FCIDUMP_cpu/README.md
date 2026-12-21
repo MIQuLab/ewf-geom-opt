@@ -310,38 +310,62 @@ than silently reordering them. See
 
 ---
 
-## Status: inputs and references, not yet output
+## Status: run on CCF, 2026-12-20
 
-**This example currently ships inputs and reference energies only.** There is no
-`jobs_FCIDUMP/` tree here yet, unlike the three complete runs in
-[`../Geometry_Optimization_Runs/`](../Geometry_Optimization_Runs/).
+**This example ships its complete output.** The run is in
+[`jobs_FCIDUMP/`](jobs_FCIDUMP/), produced on CCF on 2026-12-20 (Slurm job
+`7550569`) from a **non-editable install** — `run_provenance.txt` shows the
+driver resolving to `site-packages/ewf_geom_opt/`, version 0.1.0 — against the
+shared December 2026 SBD deployment (`build_gpu_sep` / `build_cpu`, both dated
+Dec 18, MPICH hydra).
 
-The reason is that an SQD run cannot be produced off-cluster: it needs the
-compiled SBD binary, Slurm, `qiskit_addon_sqd`, and real measured samples from
-quantum hardware. Measured bitstring counts are the one thing in these examples
-that cannot be recomputed, so no `count_dict.txt` is invented here.
+| | |
+|---|---|
+| Total energy | **`-78.4551702955 Ha`** |
+| vs exact FCI (`-78.4553385641`) | **+0.168 mHa** |
+| Upstream schedule | ten calls alternating four wide subspaces with one trimmed (`[4, 1, 4, 1, 4, 1, 4, 1, 4, 1]`) |
+| ext-SQD retained | 99.72% of the loop's best subspace |
+| Resources | peak host RSS reported as 1434.83 GiB, which is the shared node's cgroup ceiling rather than this job's own usage — all three CPU runs report the identical figure |
 
-What **is** verified: the dump reads back correctly (its reference determinant
-reproduces RHF to 10⁻¹⁰ Ha), the config loads, and the SQD sampling front end
-provisions `fci_dump.txt` and `count_dict.txt` from a FCIDUMP for both the
-pre-collected and the restart route. What is **not** yet exercised from this
-input: the configuration-recovery loop, its per-batch SBD sub-jobs, and the
-final ext-SQD step. Cross-check against `FCI` or `FCI_SBD` on a small dump
-before trusting an SQD number from a FCIDUMP.
+**The CPU and GPU runs agree to all ten digits**: this folder's
+`-78.4551702955` against
+[`../Unfragmented_trimSQD_from_FCIDUMP_gpu/`](../Unfragmented_trimSQD_from_FCIDUMP_gpu/)'s
+`-78.4551702955`. That is the point of shipping both — the two SBD builds are
+independent implementations of the same eigensolve, so their agreement on one
+Hamiltonian bounds the build-dependence of every SQD number in this repository.
 
-### To complete this example
+The committed `config.yaml` is **byte-identical** to the one that produced this
+output, so the shipped input reproduces the shipped result.
 
-After running on the cluster, copy back:
+> One cosmetic mismatch to expect in the log: it opens with
+> `[driver] NOTE: SQD from a FCIDUMP is only PARTLY validated...`. That warning
+> was retired in commit `f64c9c85` — these very runs are what retired it — but
+> the installed package predates that commit, so the message still printed.
+> Nothing else in these logs differs from current `Source/`.
 
-```
-jobs_FCIDUMP/sqd_scratch_000/count_dict.txt          # the quantum samples
-jobs_FCIDUMP/sqd_scratch_000/fci_dump.txt            # integrals the SBD jobs read
-jobs_FCIDUMP/sqd_scratch_000/iter_*/iteration_summary.json
-jobs_FCIDUMP/sqd_scratch_000/iter_*/batch_*/sbd_solver_logfile.log
-jobs_FCIDUMP/sqd_scratch_000/ext_sqd/                # final energy + RDMs
-EWF-CI_Geom_Opt_HPC.log                              # the driver log
-```
+### What was left out, and what it held
 
-The bulky derived files (`matrixformwf.txt`, `2pRDM.txt`, the SCI coefficient
-vectors) are excluded by [`../../.gitignore`](../../.gitignore) on the same
-grounds as in the other examples — they are regenerable from what is kept.
+The run is 2.3 GB on disk; what is committed here is **8.5 MB in 190 files**,
+largest file 3.6 MB. Four patterns account for the difference, the same four
+used for the geometry examples in
+[`../Geometry_Optimization_Runs/`](../Geometry_Optimization_Runs/):
+
+| pattern | n | size | what it is |
+|---|---|---|---|
+| `sqd_scratch_*/upstream_call_*/batch_*/matrixformwf.txt` | 25 | 1.98 GB | the SBD wavefunction for one batch of one `qiskit-addon-sqd` call; up to ~195 MB each |
+| `sqd_scratch_*/ext_sqd_iter/matrixformwf.txt` | 1 | 0.15 GB | the same for the final ext-SQD solve, on the PyCI-augmented subspace |
+| `sqd_scratch_*/*_for_lowest_energy_batch.txt` | 6 | 0.19 GB | the winning batch's CI vector and its alpha/beta addresses, plain and `extSQD_`-prefixed |
+| `sqd_scratch_*/upstream_loop_best.npz` | 1 | 0 MB | the restart payload for the upstream loop |
+
+All four are **solver state, not results**: nothing reads them back once the run
+has finished, and every number in the log is derived from them before they are
+dropped. `upstream_loop_complete.json` keeps the per-iteration energies and
+subspace dimensions the `.npz` accompanied, so the loop's history survives it.
+
+What that leaves is the part worth reading: every `sbd_solver_logfile.log` and
+`slurm.out`, all 26 `sbd_job.status` files, the `resource_probe.jsonl`
+samples, the per-call `subspace_fingerprint.json`, the final `1pRDM.txt` /
+`2pRDM.txt`, the LUCJ circuits (`logical_circuit.qpy`, `isa_circuit.qpy`) with
+`circuit_metadata.json` and `qpu_usage.json`, and — the one artifact here that
+could never be regenerated — the measured bitstring counts in
+`sqd_scratch_000/count_dict.txt` (3.63 MB, the largest file committed).

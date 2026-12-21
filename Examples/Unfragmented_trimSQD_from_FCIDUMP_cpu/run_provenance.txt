@@ -1,0 +1,33 @@
+host      : x002
+date      : 2026-12-20T02:49:49Z
+job       : 7550569
+cwd       : /home/kaliakd/beegfs/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Unfragmented_trimSQD_from_FCIDUMP_cpu
+python    : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/python 3.12.16
+console   : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/ewf-geom-opt
+install   : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/ewf_geom_opt/__init__.py
+driver    : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/ewf_geom_opt/EWF-CI_Geom_Opt_HPC.py
+version   : 0.1.0
+args      : (none)
+fcidump   :   fcidump_file: ethane_sto3g.fcidump # <-- UPDATE: the FCIDUMP to solve (its NORB / NELEC / ECORE are used)
+engine    :   engine: upstream          # upstream | legacy
+batching  :   batching: trim            # standard | trim  (trim requires engine: upstream)
+seed      :   seed: 42                 # RNG seed for batch sub-sampling
+prune     :   prune_scratch: safe         # none | safe | aggressive
+backend   :   qiskit_backend: ibm_cleveland   # IBM backend name for SamplerV2
+sbdenv    : /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd
+mpirun    : /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
+sbd_exe_path_cpu: -rwxrwx--x 1 liangf cc domain users 525704 Dec 18 12:43 /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_cpu/apps/chemistry_tpb_selected_basis_diagonalization/diag
+sbd_exe_path_gpu: -rwxrwx--x 1 liangf cc domain users 6579864 Dec 18 12:46 /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_gpu_sep/apps/chemistry_tpb_selected_basis_diagonalization/diag
+mpi_launcher: lrwxrwx--- 1 liangf cc domain users 13 Dec 18 12:28 /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun -> mpiexec.hydra
+ewf-geom-opt: 0.1.0
+numpy: 2.5.5
+scipy: 1.18.1
+pyscf: 2.15.0
+vayesta: 1.0.1
+h5py: 3.16.0
+qiskit: 2.6.3
+qiskit-addon-sqd: 0.14.1
+qiskit-ibm-runtime: 0.52.1
+ffsim: 0.0.87
+rustworkx: 0.18.1
+pyci: 0.6.1 /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/pyci

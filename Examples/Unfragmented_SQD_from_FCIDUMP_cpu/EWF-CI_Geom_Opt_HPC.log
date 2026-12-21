@@ -1,0 +1,174 @@
+          |  Vayesta version 1.0.1
+No module named 'dyson'
+Dyson required for self-energy calculations
+[driver] FCIDUMP calculation -- no geometry, no SCF
+[fcidump] Hamiltonian from /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Unfragmented_SQD_from_FCIDUMP_cpu/ethane_sto3g.fcidump
+[fcidump]   norb=16  nelec=18 (nocc=9, nvir=7)  MS2=0
+[fcidump]   full CI space: 1.308736e+08 determinants; dense ERI tensor 0.000 GiB
+[fcidump]   ECORE = 41.4504486310 Ha -- added to the eigenvalue as given.
+[fcidump]   (ECORE is the file's scalar constant: nuclear repulsion for a full-space dump,
+[fcidump]    nuclear repulsion + frozen-core energy for an active-space dump.  It is taken on
+[fcidump]    trust and sets the absolute energy.)
+[fcidump]   reference determinant (orbitals 0..8 doubly occupied):
+[fcidump]     E_elec = -119.7532412581 Ha   E_total = -78.3027926271 Ha
+[fcidump]   orbital order: aufbau for this Hamiltonian -- no single occupied/virtual
+[fcidump]     swap lowers the reference determinant.  SCI / SCI_SBD / SQD start from a
+[fcidump]     sensible reference.
+[driver] NOTE: SQD from a FCIDUMP is only PARTLY validated.  The sampling front end works (a pre-collected sqd.count_dict_path, and reuse of an existing count_dict.txt under calculation.restart), but the recovery loop and the ext-SQD SBD jobs have not been run from this input -- cross-check against FCI or FCI_SBD on a small dump first.
+[driver] Solving with SQD (ewf.multi_solver is ignored: one system, not a per-fragment choice)
+  SQD: wrote FCIDUMP /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Unfragmented_SQD_from_FCIDUMP_cpu/jobs_FCIDUMP/sqd_scratch_000/fci_dump.txt (norb=16, nocc=9)
+Parsing /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Unfragmented_SQD_from_FCIDUMP_cpu/jobs_FCIDUMP/sqd_scratch_000/fci_dump.txt
+Overwritten attributes  get_ovlp get_hcore  of <class 'pyscf.scf.hf_symm.SymAdaptedRHF'>
+/home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/pyscf/gto/mole.py:1334: UserWarning: Function mol.dumps drops attribute energy_nuc because it is not JSON-serializable
+  warnings.warn(msg)
+/home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/pyscf/gto/mole.py:1334: UserWarning: Function mol.dumps drops attribute intor_symmetric because it is not JSON-serializable
+  warnings.warn(msg)
+converged SCF energy = -119.753241258147
+E(CCSD) = -119.9049436141601  E_corr = -0.1517023560132951
+An NVIDIA GPU may be present on this machine, but a CUDA-enabled jaxlib is not installed. Falling back to cpu.
+  SQD: optimised LUCJ operator in 5.0s
+  >> removing node: 36 | Readout err: 0.2026
+  >> removing node: 87 | Readout err: 0.1742
+  >> removing node: 114 | Readout err: 0.3964
+  >> removing node: 134 | Readout err: 0.4314
+num edges after node removal: 167
+num edges before: 167
+num edges after: 166
+The best layout has a total error of: 0.4225397084999938
+  SQD: zigzag layout uses 4 alpha-beta connections
+  SQD: saved circuit QPY -> jobs_FCIDUMP/sqd_scratch_000/logical_circuit.qpy , jobs_FCIDUMP/sqd_scratch_000/isa_circuit.qpy
+  SQD: submitted IBM Runtime job dcjlvt4s3rfc73bb7re0 on ibm_cleveland
+  SQD: job dcjlvt4s3rfc73bb7re0 used 0.000 s of QPU time (100000 shots)
+  SQD: wrote 99166 unique bitstrings -> /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Unfragmented_SQD_from_FCIDUMP_cpu/jobs_FCIDUMP/sqd_scratch_000/count_dict.txt
+  SQD: wrote circuit metadata (job dcjlvt4s3rfc73bb7re0) -> /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Unfragmented_SQD_from_FCIDUMP_cpu/jobs_FCIDUMP/sqd_scratch_000/circuit_metadata.json
+[SQD] engine: upstream  batching: standard
+[SQD/upstream] 100000 shots over 99166 distinct configurations
+[SQD/upstream] batching: upstream StandardPolicy
+[SQD/upstream] prune_scratch: safe (Tier 1 after each call; the per-batch wavefunctions are kept)
+[SQD/upstream] call 1: 4 subspace(s), dims 1819x1819, 1763x1763, 1822x1822, 1837x1837
+  SQD batch[0]: submitted Slurm job 7551899 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0001/batch_0
+  SQD batch[1]: submitted Slurm job 7551900 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0001/batch_1
+  SQD batch[2]: submitted Slurm job 7551901 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0001/batch_2
+  SQD batch[3]: submitted Slurm job 7551902 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0001/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0001 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 1/5: 4 batch(es)
+                Subsample 0
+                Energy: -119.9027944617041
+                Subspace dimension: 3308761
+                Subsample 1
+                Energy: -119.90264751395
+                Subspace dimension: 3108169
+                Subsample 2
+                Energy: -119.9025877184667
+                Subspace dimension: 3319684
+                Subsample 3
+                Energy: -119.902999239533
+                Subspace dimension: 3374569
+Lowest total energy value: -119.902999239533
+[SQD/upstream] iteration 1: best -119.9029992395 Ha over 4 subspace(s)
+[SQD/upstream] call 2: 4 subspace(s), dims 1531x1531, 1542x1542, 1562x1562, 1557x1557
+  SQD batch[0]: submitted Slurm job 7551913 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0002/batch_0
+  SQD batch[1]: submitted Slurm job 7551914 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0002/batch_1
+  SQD batch[2]: submitted Slurm job 7551915 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0002/batch_2
+  SQD batch[3]: submitted Slurm job 7551916 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0002/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0002 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 2/5: 4 batch(es)
+                Subsample 0
+                Energy: -119.9047263452764
+                Subspace dimension: 2343961
+                Subsample 1
+                Energy: -119.9048513300427
+                Subspace dimension: 2377764
+                Subsample 2
+                Energy: -119.904761848001
+                Subspace dimension: 2439844
+                Subsample 3
+                Energy: -119.9046068967071
+                Subspace dimension: 2424249
+Lowest total energy value: -119.9048513300427
+[SQD/upstream] iteration 2: best -119.9048513300 Ha over 4 subspace(s)
+[SQD/upstream] call 3: 4 subspace(s), dims 1601x1601, 1606x1606, 1616x1616, 1600x1600
+  SQD batch[0]: submitted Slurm job 7551952 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0003/batch_0
+  SQD batch[1]: submitted Slurm job 7551953 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0003/batch_1
+  SQD batch[2]: submitted Slurm job 7551954 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0003/batch_2
+  SQD batch[3]: submitted Slurm job 7551955 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0003/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0003 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 3/5: 4 batch(es)
+                Subsample 0
+                Energy: -119.9052161975105
+                Subspace dimension: 2563201
+                Subsample 1
+                Energy: -119.9052282377329
+                Subspace dimension: 2579236
+                Subsample 2
+                Energy: -119.9050916153449
+                Subspace dimension: 2611456
+                Subsample 3
+                Energy: -119.9052186548566
+                Subspace dimension: 2560000
+Lowest total energy value: -119.9052282377329
+[SQD/upstream] iteration 3: best -119.9052282377 Ha over 4 subspace(s)
+[SQD/upstream] call 4: 4 subspace(s), dims 1567x1567, 1612x1612, 1602x1602, 1615x1615
+  SQD batch[0]: submitted Slurm job 7552335 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0004/batch_0
+  SQD batch[1]: submitted Slurm job 7552336 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0004/batch_1
+  SQD batch[2]: submitted Slurm job 7552337 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0004/batch_2
+  SQD batch[3]: submitted Slurm job 7552338 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0004/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0004 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 4/5: 4 batch(es)
+                Subsample 0
+                Energy: -119.9053243423313
+                Subspace dimension: 2455489
+                Subsample 1
+                Energy: -119.9052778748728
+                Subspace dimension: 2598544
+                Subsample 2
+                Energy: -119.9053493169694
+                Subspace dimension: 2566404
+                Subsample 3
+                Energy: -119.9053134045405
+                Subspace dimension: 2608225
+Lowest total energy value: -119.9053493169694
+[SQD/upstream] iteration 4: best -119.9053493170 Ha over 4 subspace(s)
+[SQD/upstream] call 5: 4 subspace(s), dims 1646x1646, 1670x1670, 1620x1620, 1655x1655
+  SQD batch[0]: submitted Slurm job 7552349 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0005/batch_0
+  SQD batch[1]: submitted Slurm job 7552350 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0005/batch_1
+  SQD batch[2]: submitted Slurm job 7552351 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0005/batch_2
+  SQD batch[3]: submitted Slurm job 7552352 in jobs_FCIDUMP/sqd_scratch_000/upstream_call_0005/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0005 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 5/5: 4 batch(es)
+                Subsample 0
+                Energy: -119.9053899002492
+                Subspace dimension: 2709316
+                Subsample 1
+                Energy: -119.9053851618861
+                Subspace dimension: 2788900
+                Subsample 2
+                Energy: -119.905394727326
+                Subspace dimension: 2624400
+                Subsample 3
+                Energy: -119.9053834399022
+                Subspace dimension: 2739025
+Lowest total energy value: -119.905394727326
+[SQD/upstream] iteration 5: best -119.9053947273 Ha over 4 subspace(s)
+[SQD] best-iteration energy: -119.9053947273 Ha (over 5 iter)
+[ext-SQD] retained SQD weight: 99.57% (dprime_cutoff=1e-05)
+[ext-SQD] augmented subspace dimension: 1656 x 1656 = 2742336
+  SQD extsqd: submitted Slurm job 7552405 in jobs_FCIDUMP/sqd_scratch_000/ext_sqd_iter
+  extsqd: peak host 1434.83 GiB (cgroup), 59 samples
+[driver] eigenvalue(H1,H2) = -119.9056270390 Ha   + ECORE 41.4504486310 Ha
+[driver] FCIDUMP-SQD total energy (eigenvalue + ECORE): -78.4551784079 Ha
+[driver] Tr(dm1) = 18.000000 (expected: nelec = 18)
+[driver] correlation energy vs the reference determinant: -0.1523857808 Ha
+
+[driver] SQD batch history (jobs_FCIDUMP/sqd_scratch_000)
+  iter  batches          lowest E (Ha)   best batch      dim(best)  spread (mHa)
+  ------------------------------------------------------------------------------
+     1        4      -119.902999239533            3        3374569      0.411521
+     2        4      -119.904851330043            1        2377764      0.244433
+     3        4      -119.905228237733            1        2579236      0.136622
+     4        4      -119.905349316969            2        2566404      0.071442
+     5        4      -119.905394727326            2        2624400      0.011287
+  lowest over all iterations: -119.905394727326 Ha (iteration 5, batch 2)
+  the loop did NOT report convergence -- it stopped at the iteration cap (sqd.iterations)
+
+FCIDUMP-SQD energy (energy-only task): -78.4551784079 Ha

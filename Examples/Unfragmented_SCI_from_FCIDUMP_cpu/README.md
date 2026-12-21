@@ -262,39 +262,58 @@ are unaffected. See
 
 ---
 
-## Status: inputs and references, not yet output
+## Status: run on CCF, 2026-12-20
 
-**This example currently ships inputs and reference energies only.** There is no
-`jobs_FCIDUMP/` tree here yet.
+**This example ships its complete output.** The run is in
+[`jobs_FCIDUMP/`](jobs_FCIDUMP/), produced on CCF on 2026-12-20 (Slurm job
+`7551956`) from a **non-editable install** — `run_provenance.txt` shows the
+driver resolving to `site-packages/ewf_geom_opt/`, version 0.1.0 — against the
+shared December 2026 `build_cpu` SBD deployment (dated Dec 18, MPICH hydra).
 
-Unlike the SQD folders, nothing here is *unrepeatable* — the blocker is only
-that SBD and Slurm are not available off-cluster. What is already verified: the
-dump reads back correctly (its reference determinant reproduces RHF to
-10⁻¹⁰ Ha), the config loads and validates, and the SBD comm-size split
-is valid for this footprint (`2×2×2 = 8` divides 96 ranks, giving `h_comm_size = 12`).
+| | |
+|---|---|
+| Total energy | **`-78.4537718656 Ha`** |
+| vs exact FCI (`-78.4553385641`) | **+1.567 mHa** (the selection error) |
+| SCI cycles | **4**, subspace dimensions `244 -> 667 -> 676 -> 676` |
+| `Tr(dm1)` | `18.000000`, matching the dump's electron count |
+| Correlation energy | `-0.1509792385 Ha` vs the reference determinant |
+| Resources | peak host RSS reported as 1434.83 GiB, which is the shared node's cgroup ceiling rather than this job's own usage — every CPU run on `xtreme` reports the identical figure |
 
-### To complete this example
+### It reproduced the published number to 1e-10 Ha
 
-After running on the cluster, copy back:
+This is the result the README predicted above. The final frame of
+`ewf_geomopt_optim_SCI-SBD_unfragmented.xyz` carries
+`Energy -78.4537718655 Ha`; this run returned **`-78.4537718656 Ha`**.
 
-```
-jobs_FCIDUMP/sci_sbd_scratch_000/fci_dump.txt             # integrals the SBD jobs read
-jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/sbd_solver_logfile.log
-jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/sbd_job.status
-jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/slurm.out
-EWF-CI_Geom_Opt_HPC.log                               # the driver log
-run_provenance.txt                                    # which install and binaries ran
-```
+The two agree to **1 × 10⁻¹⁰ Ha**, which settles the caveat raised earlier: the
+`sci_select_cutoff` behind the published trajectory is not recorded in this
+repository, but agreement at the tenth decimal place means it was the `1.0e-3`
+shipped here, and that the FCIDUMP route reproduces the geometry-derived route
+exactly on the same Hamiltonian. That is a far stronger statement than the "few
+tenths of a mHa" this example set out to check for.
 
-The bulky derived files are excluded by
-[`../../.gitignore`](../../.gitignore) on the same grounds as in the other
-examples — they are regenerable from what is kept. The one to know about is
-**`matrixformwf.txt`**, the SBD wavefunction dump: it is ignored by name
-globally, and on this path it is roughly 90% of the scratch. `2pRDM.txt` and the
-SCI coefficient vectors go the same way.
+The dimensions tell the same story from the other side: the subspace stops
+growing at cycle 3 (`676` twice), so the selection converged rather than
+running out of iterations.
 
-Unlike the SQD siblings, this path writes **no HDF5 at all** — `_cluster_full.h5`
-comes from the SQD sampler building a synthetic cluster dump for Qiskit, and
-nothing here needs one. So the `*.h5` un-ignore that `.gitignore` extends to
-these FCIDUMP folders is for those siblings' benefit, not this one's; there is
-no silently-dropped binary to watch for when committing this output.
+### What was left out
+
+The run is 85 MB on disk; what is committed here is **6.8 MB in 67 files**,
+largest file 1.99 MB (`rdm/2pRDM.txt`). Only one pattern accounts for the
+difference:
+
+| pattern | n | size | what it is |
+|---|---|---|---|
+| `sci_sbd_scratch_*/iter_*/matrixformwf.txt` | 4 | 78.5 MB | the SBD wavefunction for each SCI cycle; 3.3-25.3 MB each, growing with the subspace |
+
+As predicted above, this path writes **no HDF5 at all** — there is no
+`_cluster_full.h5` here, because that file comes from the SQD sampler building a
+synthetic cluster dump for Qiskit. So unlike the SQD siblings there was no
+`.gitignore` trap to avoid: `matrixformwf.txt` is ignored by name repo-wide and
+is the only thing dropped.
+
+What remains is every `iter_*/sbd_solver_logfile.log` and `sbd_job.sh`, all five
+`sbd_job.status` files, the `resource_probe.jsonl` samples, the four
+`sci_converged_wf*` warm-start wavefunctions (0.9 MB each — small enough to keep,
+and they are what `rdm_warm_start: true` consumes), and the final
+`rdm/1pRDM.txt` / `2pRDM.txt`.

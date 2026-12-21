@@ -263,16 +263,61 @@ are unaffected. See
 
 ---
 
-## Status: inputs and references, not yet output
+## Status: blocked by a driver bug, now fixed — not yet run
 
-**This example currently ships inputs and reference energies only.** There is no
-`jobs_FCIDUMP/` tree here yet.
+**This folder ships inputs and references only.** Its CPU twin,
+[`../Unfragmented_SCI_from_FCIDUMP_cpu/`](../Unfragmented_SCI_from_FCIDUMP_cpu/),
+ran successfully on 2026-12-20 and reproduced the published SCI-SBD energy to
+1 × 10⁻¹⁰ Ha. **This GPU run was attempted the same day and died**, as did every
+other `SCI_SBD` GPU job, with:
 
-Unlike the SQD folders, nothing here is *unrepeatable* — the blocker is only
-that SBD and Slurm are not available off-cluster. What is already verified: the
-dump reads back correctly (its reference determinant reproduces RHF to
-10⁻¹⁰ Ha), the config loads and validates, and the SBD comm-size split
-is valid for this footprint (`2×2×2 = 8` ranks exactly, giving `h_comm_size = 1`, which the separate-memory GPU build requires).
+```
+Elapsed time for makeQChamDiagTerms 0.006225 (sec)
+=   EXIT CODE: 139
+YOUR APPLICATION TERMINATED WITH THE EXIT STRING: Segmentation fault (signal 11)
+```
+
+That was **not** an environment problem and not a problem with this config. It
+was a bug in `Source/external_sci.py`, fixed in commit `9c37004a`.
+
+### What the bug was
+
+There are two SBD command builders: `sqd_solver.py` for `SQD`, and
+`external_sci.py` for `SCI_SBD` / `FCI_SBD`. Only the first passed the three
+`--*_comm_size` flags on GPU; the second gated them on `proc_type == 0`, on the
+belief — written in its own comment — that "the comm_size options are ignored in
+GPU runs".
+
+They are not ignored. Omitting them makes SBD fall back to `1/1/1`, so
+`h_comm_size = nranks / 1 = 8`, and the `mem:separate` GPU build
+(`build_gpu_sep`) segfaults for `h_comm_size > 1`. The two builders had silently
+diverged, which is why **`SQD` on GPU succeeded while `SCI_SBD` on GPU died on
+the same node, the same binary and the same 1-GPU/8-rank footprint** — the only
+difference between the two command lines was those three flags.
+
+The CPU path was unaffected (it always passed them), and older personal SBD
+builds that are not `mem:separate` were unaffected too, which is why this stayed
+hidden until the shared `build_gpu_sep` deployment.
+
+### Before re-running
+
+The config here is correct as shipped — `2 × 2 × 2 = 8` equals the rank count,
+giving `h_comm_size = 1` — so it needs no change. What it needs is a driver that
+includes the fix:
+
+```bash
+git pull && pip install . --no-deps
+```
+
+Then confirm the flags actually reach the command line:
+
+```bash
+grep -o -- '--adet_comm_size [0-9]*' jobs_FCIDUMP/sci_sbd_scratch_000/iter_001/sbd_job.sh
+```
+
+When it completes it should land on the CPU twin's `-78.4537718656 Ha` to within
+the SBD tolerance, which is the check worth making: the two SBD builds are
+independent implementations of the same eigensolve.
 
 ### To complete this example
 
@@ -283,19 +328,10 @@ jobs_FCIDUMP/sci_sbd_scratch_000/fci_dump.txt             # integrals the SBD jo
 jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/sbd_solver_logfile.log
 jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/sbd_job.status
 jobs_FCIDUMP/sci_sbd_scratch_000/iter_*/slurm.out
-EWF-CI_Geom_Opt_HPC.log                               # the driver log
-run_provenance.txt                                    # which install and binaries ran
+EWF-CI_Geom_Opt_HPC.log                                   # the driver log
+run_provenance.txt                                        # which install and binaries ran
 ```
 
-The bulky derived files are excluded by
-[`../../.gitignore`](../../.gitignore) on the same grounds as in the other
-examples — they are regenerable from what is kept. The one to know about is
-**`matrixformwf.txt`**, the SBD wavefunction dump: it is ignored by name
-globally, and on this path it is roughly 90% of the scratch. `2pRDM.txt` and the
-SCI coefficient vectors go the same way.
-
-Unlike the SQD siblings, this path writes **no HDF5 at all** — `_cluster_full.h5`
-comes from the SQD sampler building a synthetic cluster dump for Qiskit, and
-nothing here needs one. So the `*.h5` un-ignore that `.gitignore` extends to
-these FCIDUMP folders is for those siblings' benefit, not this one's; there is
-no silently-dropped binary to watch for when committing this output.
+Leave out `iter_*/matrixformwf.txt` (the SBD wavefunction dumps — ignored by
+name repo-wide, and ~90% of this path's scratch). Nothing else needs excluding:
+this path writes no HDF5, so there is no silently-dropped binary to watch for.

@@ -13,13 +13,13 @@ published results.
 | [`HPC_Settings/`](HPC_Settings/) | Site definitions for two real clusters + Slurm submission templates |
 | [`Geometry_Optimization_Runs/`](Geometry_Optimization_Runs/) | Acetone geometry optimization, worked end to end: EWF-(FCI,SCI), EWF-(FCI,SQD), unfragmented SCI |
 | [`Geometry_Optimization_Results/`](Geometry_Optimization_Results/) | Optimized geometries for all 12 molecules of the geometry-optimization paper, under the same three methods |
-| [`Unfragmented_SQD_from_FCIDUMP_gpu/`](Unfragmented_SQD_from_FCIDUMP_gpu/) | Unfragmented SQD single point on ethane whose Hamiltonian comes from a **FCIDUMP** rather than a geometry (`run_mode: fcidump`), solved on one A100 per batch |
-| [`Unfragmented_SQD_from_FCIDUMP_cpu/`](Unfragmented_SQD_from_FCIDUMP_cpu/) | The same run on CPU, so the two SBD builds can be compared on identical input |
-| [`Unfragmented_trimSQD_from_FCIDUMP_gpu/`](Unfragmented_trimSQD_from_FCIDUMP_gpu/) | The GPU run again with **`batching: trim`** — TrimSQD + ext-SQD on the same dump, differing from the pair above by two config keys |
-| [`Unfragmented_trimSQD_from_FCIDUMP_cpu/`](Unfragmented_trimSQD_from_FCIDUMP_cpu/) | The CPU counterpart of that TrimSQD run |
-| [`Unfragmented_SCI_from_FCIDUMP_gpu/`](Unfragmented_SCI_from_FCIDUMP_gpu/) | The same dump solved by **SCI-SBD** instead — selected CI on the SBD eigensolver, no quantum sampling, so it is reproducible from this folder alone and acts as the control for the SQD runs |
-| [`Unfragmented_SCI_from_FCIDUMP_cpu/`](Unfragmented_SCI_from_FCIDUMP_cpu/) | The CPU counterpart of that SCI-SBD run |
-| [`Unfragmented_SQD_from_FCIDUMP_Legacy/`](Unfragmented_SQD_from_FCIDUMP_Legacy/) | The original of those two, kept as a reference point while the new runs are validated — and **deleted once they are** |
+| [`Unfragmented_SQD_from_FCIDUMP_gpu/`](Unfragmented_SQD_from_FCIDUMP_gpu/) | Unfragmented SQD single point on ethane whose Hamiltonian comes from a **FCIDUMP** rather than a geometry (`run_mode: fcidump`), solved on one A100 per batch. **Ships its full output**: `-78.4551784165 Ha`, +0.160 mHa from exact FCI |
+| [`Unfragmented_SQD_from_FCIDUMP_cpu/`](Unfragmented_SQD_from_FCIDUMP_cpu/) | The same run on CPU, so the two SBD builds can be compared on identical input. **Ships its full output**: `-78.4551784079 Ha`, agreeing with the GPU run to 8.6 × 10⁻⁹ Ha |
+| [`Unfragmented_trimSQD_from_FCIDUMP_gpu/`](Unfragmented_trimSQD_from_FCIDUMP_gpu/) | The GPU run again with **`batching: trim`** — TrimSQD + ext-SQD on the same dump, differing from the pair above by two config keys. **Ships its full output**: `-78.4551702955 Ha`, so trimming costs 8 × 10⁻⁶ Ha |
+| [`Unfragmented_trimSQD_from_FCIDUMP_cpu/`](Unfragmented_trimSQD_from_FCIDUMP_cpu/) | The CPU counterpart of that TrimSQD run. **Ships its full output**, identical to the GPU run to all ten digits |
+| [`Unfragmented_SCI_from_FCIDUMP_gpu/`](Unfragmented_SCI_from_FCIDUMP_gpu/) | The same dump solved by **SCI-SBD** instead — selected CI on the SBD eigensolver, no quantum sampling, so it is reproducible from this folder alone and acts as the control for the SQD runs. **Inputs only** — blocked by a GPU bug fixed in `9c37004a`; see its README |
+| [`Unfragmented_SCI_from_FCIDUMP_cpu/`](Unfragmented_SCI_from_FCIDUMP_cpu/) | The CPU counterpart of that SCI-SBD run. **Ships its full output**: `-78.4537718656 Ha`, reproducing the published SCI-SBD trajectory energy to 1 × 10⁻¹⁰ Ha |
+| [`Unfragmented_SQD_from_FCIDUMP_Legacy/`](Unfragmented_SQD_from_FCIDUMP_Legacy/) | The original of the SQD pair, kept as a reference point while the new runs were validated. They now are, so this folder is **ready to delete** |
 | [`Trp-cage_Single_Point/`](Trp-cage_Single_Point/) | Large-scale single-point energies on folded / unfolded Trp-cage, with reference data from [*JCTC* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein) |
 
 ---
@@ -195,14 +195,42 @@ the regression test for the FCIDUMP path itself, and a cheap way to prove an SBD
 deployment works before spending QPU time. Its sub-job settings live under
 **`sbd:`** rather than `sqd:`; same binary, same Slurm machinery, different key.
 
-Unlike the completed runs in `Geometry_Optimization_Runs/`, **all six FCIDUMP
-folders currently hold inputs and references but no solver output** — every one
-of them needs the compiled SBD binary and Slurm, which are not available off a
-cluster. For the four SQD folders there is a second, harder blocker: measured
-bitstring counts are the one thing in these examples that cannot be recomputed,
-so no `count_dict.txt` is invented here. The SCI pair has no such blocker, which
-is why it is the one to run first on a new deployment. Each README lists exactly
-what to copy back to complete it.
+**Five of the six ship their complete output**, run on CCF on 2026-12-20 from a
+non-editable install against the shared December 2026 SBD deployment. All five
+land within **0.17 mHa of the exact FCI energy**, and each CPU/GPU pair agrees
+far more tightly than either agrees with FCI — which is the point of shipping
+both, since the two SBD builds are independent implementations of the same
+eigensolve:
+
+| run | total energy (Ha) | vs FCI | CPU/GPU agreement |
+|---|---|---|---|
+| `Unfragmented_SQD_from_FCIDUMP_cpu` | `-78.4551784079` | +0.160 mHa | 8.6 × 10⁻⁹ Ha |
+| `Unfragmented_SQD_from_FCIDUMP_gpu` | `-78.4551784165` | +0.160 mHa | " |
+| `Unfragmented_trimSQD_from_FCIDUMP_cpu` | `-78.4551702955` | +0.168 mHa | identical to all 10 digits |
+| `Unfragmented_trimSQD_from_FCIDUMP_gpu` | `-78.4551702955` | +0.168 mHa | " |
+| `Unfragmented_SCI_from_FCIDUMP_cpu` | `-78.4537718656` | +1.567 mHa | — (GPU twin pending) |
+
+Three things those numbers settle. **Trimming is nearly free here**: TrimSQD
+costs 8 × 10⁻⁶ Ha against standard batching while halving the wide-call work.
+**The predicted schedules are what ran**: standard made five uniform calls of
+four subspaces, trim made ten alternating `[4, 1, 4, 1, …]`, exactly as the
+TrimSQD READMEs describe. And **SCI-SBD reproduced the published trajectory
+energy to 1 × 10⁻¹⁰ Ha**, which retires the caveat in its README about the
+unrecorded `sci_select_cutoff`.
+
+The sixth, `Unfragmented_SCI_from_FCIDUMP_gpu`, is the exception: it was
+attempted the same day and segfaulted, along with every other `SCI_SBD` GPU job,
+because `external_sci.py` did not pass the SBD rank split on GPU while
+`sqd_solver.py` did. That is fixed in commit `9c37004a`; its README has the
+diagnosis. Re-running it needs a driver with the fix, not a config change.
+
+Each run is committed with four exclusion patterns applied — the SBD
+wavefunction dumps, the lowest-batch CI vectors and the upstream restart
+payload, all solver state that nothing reads back. Together that takes **12 GB
+across 893 files down to 41 MB in 762 files**, largest file 3.7 MB, so the
+folders show what the driver actually produces rather than a summary of it. The
+one artifact that could never be regenerated — the measured bitstring counts in
+`count_dict.txt` — is kept in full.
 
 ---
 
