@@ -248,19 +248,24 @@ quantum-sampled solvers on the larger fragments.
 
 | Path | Contents |
 |---|---|
-| [`Latest_Implementation/`](Trp-cage_Single_Point/Latest_Implementation/) | Current code: `Folded_Conformer/` and `Unfolded_Conformer/`, 154 SQD fragments each |
+| [`GPU_SBD_Tight_Davidson_July_2026/`](Trp-cage_Single_Point/GPU_SBD_Tight_Davidson_July_2026/) | Re-run of 2026-07-31: `Folded_Conformer/` and `Unfolded_Conformer/`, 154 SQD fragments each |
 | [`JCTC_2026/EWF-SQD_FCI_Data/`](Trp-cage_Single_Point/JCTC_2026/EWF-SQD_FCI_Data/) | EWF-(FCI,SQD) data as published |
 | [`JCTC_2026/Reference_EWF-CCSD_Data/`](Trp-cage_Single_Point/JCTC_2026/Reference_EWF-CCSD_Data/) | EWF-CCSD reference from the same paper — per-cluster `fci_dump.txt`, `solver.py`, `solver_frag_*.out` |
 | [`JCTC_2026_Reproduction/`](Trp-cage_Single_Point/JCTC_2026_Reproduction/) | The JCTC 2026 data reproduced from the stored files: scripts, per-cluster and per-fragment results, published and converged ΔE |
+| [`T1_Diagnostic_November_2026/`](Trp-cage_Single_Point/T1_Diagnostic_November_2026/) | CCSD on all 303 clusters of both conformers: per-cluster T1/D1 multireference diagnostics and an EWF-CCSD reference energy |
 
 The physical target is the **relative energy of the folded and unfolded
 conformers**, which is why both are provided: the quantity of interest is a
 difference, and each conformer's absolute energy is only meaningful alongside
 the other.
 
-`Latest_Implementation/` and `JCTC_2026/` describe the same chemistry through
-two generations of the code, so the published numbers serve as a regression
-benchmark for the current implementation.
+`GPU_SBD_Tight_Davidson_July_2026/` and `JCTC_2026/` describe the same chemistry
+through two generations of the code. **Every directory here is a dated snapshot,
+not the current `Source/`** — the July 2026 re-run differs from the published one
+in five respects (GPU SBD, Davidson `1e-5`, HF pinned into every subspace, a
+3.75× smaller sampling budget, and a different assembly route), so the pair
+measures the combined effect of those changes rather than any one of them. See
+[`Trp-cage_Single_Point/README.md`](Trp-cage_Single_Point/README.md).
 
 ### Reference
 

@@ -3,7 +3,7 @@
 This diagnostic analyzes the degree of **multireference** character in 303 EWF clusters of Trp-cage model.
 
 Both conformers, the same fragmentation as the production runs in
-[`../Latest_Implementation/`](../Latest_Implementation/), solved with **CCSD on
+[`../GPU_SBD_Tight_Davidson_July_2026/`](../GPU_SBD_Tight_Davidson_July_2026/), solved with **CCSD on
 every cluster**. One command gives two things: the per-cluster diagnostics, and
 an **EWF-CCSD reference energy** to put beside the EWF-(FCI,SQD) number.
 

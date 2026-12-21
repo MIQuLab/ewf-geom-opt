@@ -3,7 +3,7 @@
 This folder reproduces the published EWF-(FCI,SQD) data of [`../JCTC_2026/`](../JCTC_2026/) from the files
 stored there. The cluster integrals and the mean field, which the stored data do not keep, are rebuilt with the
 repository's own driver ([`Source/`](../../../Source/)) from the conformer's `config.yaml` and structure file in
-[`../Latest_Implementation/`](../Latest_Implementation/). It gives two values of the conformer relative energy:
+[`../GPU_SBD_Tight_Davidson_July_2026/`](../GPU_SBD_Tight_Davidson_July_2026/). It gives two values of the conformer relative energy:
 
 | | ΔE (unfolded − folded), partitioned cumulant | how |
 |---|---|---|
@@ -70,7 +70,7 @@ Caveats of the converged value:
 - With full-precision integrals, d′ and the augmented subspace of three clusters differ from the published ones
   (folded 118: d′ 265 → 267, 102,961 → 103,601; folded 186: 2,391 → 2,389, 401,982 → 401,714; unfolded 15:
   1,033 → 1,035, 86,069 → 86,101), from the 6-digit coefficients at the d′ cutoff.
-- It is converged at the published tolerance (1e-4), not at the tighter one of `Latest_Implementation/`
+- It is converged at the published tolerance (1e-4), not at the tighter one of `GPU_SBD_Tight_Davidson_July_2026/`
   (1e-5), and it uses the published SQD batches and spaces, not the latest run's.
 
 ## Data

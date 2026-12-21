@@ -3,7 +3,7 @@
 
 The stored JCTC 2026 data keeps no cluster integrals and no mean field. This script rebuilds them
 with the repository's own driver (Source/EWF-CI_Geom_Opt_HPC.py, unmodified), from the
-Latest_Implementation config and structure of the conformer:
+GPU_SBD_Tight_Davidson_July_2026 config and structure of the conformer:
 
     python rebuild_clusters.py folded|unfolded <out dir> (--hf gpu|cpu | --hf-from DIR)
         [--hf-only] [--frags 0,111] [--workdir-name jobs_EWF] [--source DIR]
@@ -11,7 +11,7 @@ Latest_Implementation config and structure of the conformer:
 
 Steps:
 
-1. Writes <out dir>/config.yaml: Latest_Implementation/<conf>/config.yaml with
+1. Writes <out dir>/config.yaml: GPU_SBD_Tight_Davidson_July_2026/<conf>/config.yaml with
    calculation.workdir = <out dir>/<workdir name> (absolute), calculation.restart false,
    calculation.geometry_file the absolute path of the structure file, and hf.gpu as given
    (--hf gpu: true; --hf cpu and --hf-from: false). The driver's load_config appends "_EWF" to a
@@ -78,12 +78,12 @@ REUSE_LINE = "[HF] worker: reused converged RHF"
 
 
 def write_config(conf, out, workdir_name, hf_gpu):
-    src = os.path.join(rp.latest_dir(conf), "config.yaml")
+    src = os.path.join(rp.rerun_dir(conf), "config.yaml")
     with open(src) as fh:
         c = yaml.safe_load(fh)
     c["calculation"]["workdir"] = os.path.join(out, workdir_name)
     c["calculation"]["restart"] = False
-    c["calculation"]["geometry_file"] = os.path.join(rp.latest_dir(conf), rp.STRUCTURE[conf])
+    c["calculation"]["geometry_file"] = os.path.join(rp.rerun_dir(conf), rp.STRUCTURE[conf])
     c["hf"]["gpu"] = bool(hf_gpu)
     path = os.path.join(out, "config.yaml")
     with open(path, "w") as fh:

@@ -1,5 +1,5 @@
 # ===========================================================================
-# T1 diagnostic on Trp-cage (folded conformer)
+# T1 diagnostic on Trp-cage (unfolded conformer)
 #
 #   run_task : t1_diagnostic  -- one EWF single point PLUS the per-cluster
 #                               multireference metrics
@@ -7,7 +7,7 @@
 #                               amplitudes
 #
 # The fragmentation is IDENTICAL to the production run in
-# ../../Latest_Implementation/Folded_Conformer (same basis, same
+# ../../GPU_SBD_Tight_Davidson_July_2026/Unfolded_Conformer (same basis, same
 # bath_threshold), so the per-cluster diagnostics map one-to-one onto the
 # clusters whose energies that run reports.  Only the solver differs.
 #
@@ -34,7 +34,7 @@ ewf:
 calculation:
   run_task: t1_diagnostic
   run_mode: ewf
-  geometry_file: folded_structure.txt
+  geometry_file: unfolded_structure.txt
   basis: sto-3g
   charge: 0
   spin: 0

@@ -185,4 +185,4 @@ plus aggregates (max / mean / median, counts flagged and non-converged)
 instead: the fragmented route never forms a whole-system CCSD wavefunction, and
 quoting one number as if it did would overclaim.
 
-Worked example: [`Examples/Trp-cage_Single_Point/t1-diagnostic-run/`](../Examples/Trp-cage_Single_Point/t1-diagnostic-run/).
+Worked example: [`Examples/Trp-cage_Single_Point/T1_Diagnostic_November_2026/`](../Examples/Trp-cage_Single_Point/T1_Diagnostic_November_2026/).

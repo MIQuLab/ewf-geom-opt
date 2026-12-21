@@ -93,13 +93,13 @@ surfaces only in the ext-SQD stage of a real run.
 
 #### Cloning without the Trp-cage archive
 
-A full clone is **~6.9 GB**. One directory accounts for **6.4 GB** of it:
-`Examples/Trp-cage_Single_Point/`, the archived miniprotein campaign
-(`JCTC_2026/` 3.4 GB and `Latest_Implementation/` 3.0 GB). Everything else in
-the repository — all the source, the tests, and the complete acetone
-geometry-optimization examples with their legacy reference runs — comes to
-about **470 MB** of checked-out files, measured, plus roughly **370 MB** of
-git objects under `.git/`: **~840 MB on disk** in total.
+A full clone is **~7.7 GB** of tracked content. One directory accounts for
+**6.7 GB** of it: `Examples/Trp-cage_Single_Point/`, the archived miniprotein
+campaign (`JCTC_2026/` 3.6 GB and `GPU_SBD_Tight_Davidson_July_2026/` 3.1 GB,
+measured). Everything else in the repository — all the source, the tests, and
+the four complete acetone geometry-optimization runs with the six
+FCIDUMP examples — comes to about **960 MB** of checked-out files, measured;
+budget roughly twice that on disk once git objects under `.git/` are counted.
 
 If you are not re-running Trp-cage, leave it out:
 
@@ -119,7 +119,7 @@ git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
   over — `git checkout packaging` in the existing clone is enough, and the
   sparse configuration carries over. Drop `-b packaging` once it is merged.
 - `--filter=blob:none` makes it a *partial* clone: file contents are fetched
-  on demand rather than up front, so the excluded 6.4 GB is never downloaded.
+  on demand rather than up front, so the excluded 6.7 GB is never downloaded.
   GitHub supports this; some other hosts and `file://` paths do not, and git
   prints `filtering not recognized by server` and falls back to a full fetch.
 - `--sparse` starts with only the top-level files checked out; the

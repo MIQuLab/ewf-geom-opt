@@ -6,7 +6,8 @@ Every path is resolved from this file's location in the repository:
 * the stored JCTC 2026 data: ``JCTC_2026/EWF-SQD_FCI_Data/<Folded|Unfolded>_Conformer``
   (``SOLVR_SQD/CLUST_NNNN``, ``SOLVR_FCI/CLUST_NNNN``, ``sum_ene.log``);
 * the stored EWF-CCSD reference: ``JCTC_2026/Reference_EWF-CCSD_Data/<conf>/SOLVR``;
-* the rebuild inputs: ``Latest_Implementation/<conf>/config.yaml`` and the structure file there;
+* the rebuild inputs: ``GPU_SBD_Tight_Davidson_July_2026/<conf>/config.yaml`` and the structure
+  file there;
 * the driver: ``Source/EWF-CI_Geom_Opt_HPC.py`` of the repository root.
 """
 
@@ -36,9 +37,9 @@ def ccsd_dir(conf):
     return os.path.join(EXAMPLE, "JCTC_2026", "Reference_EWF-CCSD_Data", CONFS[conf], "SOLVR")
 
 
-def latest_dir(conf):
-    """Latest_Implementation folder of one conformer (config.yaml, structure file)."""
-    return os.path.join(EXAMPLE, "Latest_Implementation", CONFS[conf])
+def rerun_dir(conf):
+    """GPU_SBD_Tight_Davidson_July_2026 folder of one conformer (config.yaml, structure file)."""
+    return os.path.join(EXAMPLE, "GPU_SBD_Tight_Davidson_July_2026", CONFS[conf])
 
 
 def stored_sqd_clusters(conf):
