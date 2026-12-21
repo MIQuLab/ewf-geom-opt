@@ -199,7 +199,7 @@ If you use the `ewf-geom-opt` in your research, please use the following to cite
   author    = {Kaliakin, Danil and Shajan, Akhil and Liang, Fangchun and
                Li, Zhen and Merz, Jr., Kenneth M.},
   title     = {{ewf-geom-opt}: {EWF}-Based Geometry Optimization with {SQD} Solver},
-  version   = {1.0.0},
+  version   = {0.1.0},
   year      = {2026},
   url       = {https://github.com/MIQuLab/ewf-geom-opt}
 }
