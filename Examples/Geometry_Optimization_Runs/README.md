@@ -354,6 +354,39 @@ geometry differences at the SCI-vs-SQD scale — only the fragmentation-scale
 question it was built for. `EWF-FCI_SCI`, at 4.48e-05 Å, is an order of
 magnitude *below* the solver effect and carries no such caveat.
 
+### The two physical conclusions are reproduced
+
+The gates above compare each run against *its own* legacy twin. The questions
+the paper actually asks are comparisons *between* runs — and those are
+reproduced, which is the acceptance evidence that matters:
+
+**1. Fragmentation error** — unfragmented SCI vs EWF-(FCI,SCI):
+
+| | ΔE (Ha) | RMSD (Å) |
+|---|---|---|
+| legacy (as published) | +2.037e-03 | 2.090e-02 |
+| re-run | +1.992e-03 | 2.087e-02 |
+| agreement | 2.2% | **0.1%** |
+
+**2. Solver comparison** — EWF-(FCI,SQD) vs EWF-(FCI,SCI):
+
+| | ΔE (Ha) | RMSD (Å) |
+|---|---|---|
+| legacy (as published) | +9.980e-05 | 4.899e-04 |
+| re-run | +1.057e-04 | 4.403e-04 |
+| agreement | 5.9% | 10.1% |
+
+Same magnitude and same sign in both, and the ordering that the paper rests on
+is unchanged: the fragmentation error is ~45× the solver difference (42.7× in
+legacy, 47.4× in the re-run). The one figure that moved more than the rest is
+the fragmentation comparison's *max* atom displacement, 2.62e-02 → 3.08e-02 Å
+(+18%), while its RMSD held to 0.1% — a single atom, not a shift of the
+structure.
+
+So although `compare_geomopt.py` reports `FAIL` on the two SCI runs for the
+reasons above, **both conclusions the examples exist to support survive the
+repackaging intact.**
+
 **What this means for the packaging gate.** A tight trajectory comparison is
 only meaningful across an unchanged eigensolver, and these two re-runs did not
 have one. The gate's tight thresholds are therefore mis-specified for
