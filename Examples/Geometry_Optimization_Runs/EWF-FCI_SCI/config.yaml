@@ -120,6 +120,20 @@ sbd:
   sbd_block: 20
   sbd_dav_iteration: 100
   sbd_tolerance: 1.e-8    # keep this exact '1.e-8' notation
+  # THE SPLIT IS TIED TO THE FOOTPRINT ABOVE.  On GPU the product
+  # adet*bdet*task must EQUAL gpus_per_batch*cpus_per_gpu, because SBD sets
+  # h_comm_size = nranks / product and the mem:separate build (build_gpu_sep)
+  # segfaults for h_comm_size > 1 -- signal 11 right after
+  # makeQChamDiagTerms, which Slurm reports as FAILED 139.  So if you change
+  # gpus_per_batch or cpus_per_gpu, you MUST change these three to match:
+  #
+  #   4 GPUs x 16 ranks = 64  ->  4/4/4   (what is set below)
+  #   1 GPU  x  8 ranks =  8  ->  2/2/2   (the FCIDUMP examples' footprint)
+  #
+  # Leaving 4/4/4 against an 8-rank footprint is the specific mistake to avoid;
+  # 64 does not even divide 8.  The driver now refuses a mismatch by name
+  # before queueing a job, so this fails fast rather than segfaulting -- but it
+  # is still a config error you have to fix, not one it can fix for you.
   sbd_adet_comm_size: 4     # adet*bdet*task == gpus_per_batch*cpus_per_gpu = 64
   sbd_bdet_comm_size: 4
   sbd_task_comm_size: 4
