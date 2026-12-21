@@ -60,13 +60,24 @@ jobs:
 
     name: ${{ matrix.install }} / py${{ matrix.python-version }}
     steps:
-      # Sparse checkout on purpose.  Examples/ holds ~3.3 GB of archived
-      # campaign data across ~8800 files and these jobs need none of it;
-      # cloning it four times over would dominate the run. The SQD fixture
-      # tests notice the archive is absent and skip the one assertion that
-      # reads it -- the `archive` job below covers that case.
+      # Sparse checkout on purpose.  Examples/ holds ~6.7 GB of archived
+      # campaign data and these jobs need none of it.
+      #
+      # `filter: blob:none` is what actually keeps it off the runner, and it
+      # is not optional here.  sparse-checkout alone prunes the *working
+      # tree*, not the fetch: the runner still downloaded every blob of the
+      # commit and then wrote out a handful of them.  At this repository's
+      # size that made `actions/checkout` fail outright -- `RPC failed`,
+      # `early EOF`, `fetch-pack: invalid index-pack output` -- which is why
+      # every run on `packaging` failed before the blobs were filtered.  With
+      # the filter the clone is partial and blobs arrive on demand, so only
+      # the sparse paths above are ever transferred.
+      #
+      # The SQD fixture tests notice the archive is absent and skip the one
+      # assertion that reads it -- the `archive` job below covers that case.
       - uses: actions/checkout@v4
         with:
+          filter: blob:none
           sparse-checkout: |
             pyproject.toml
             README.md
@@ -128,9 +139,13 @@ jobs:
       github.event_name == 'pull_request'
     steps:
       # Still sparse, but including the one campaign the fixture asserts
-      # against, so the on-disk input check actually runs.
+      # against, so the on-disk input check actually runs.  Narrowed to
+      # EWF-SQD_FCI_Data, the only subtree any fixture reads (see ARCHIVE in
+      # tests/test_sqd_regression.py): that is 2.7 GB of the campaign's 3.3,
+      # and the Reference_EWF-CCSD_Data half is never opened here.
       - uses: actions/checkout@v4
         with:
+          filter: blob:none
           sparse-checkout: |
             pyproject.toml
             README.md
@@ -138,7 +153,7 @@ jobs:
             Source
             Utilities
             tests
-            Examples/Trp-cage_Single_Point/JCTC_2026
+            Examples/Trp-cage_Single_Point/JCTC_2026/EWF-SQD_FCI_Data
           sparse-checkout-cone-mode: false
 
       - uses: actions/setup-python@v5
@@ -182,6 +197,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          filter: blob:none
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             pyproject.toml
