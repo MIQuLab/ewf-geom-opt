@@ -120,7 +120,8 @@ needs attention is marked `<-- UPDATE`. There are three:
 
 1. **The conda environment.** Every `submit_slurm_CCF_gpu.sh` names
    `.../miniforge3/envs/ewf-pkg`, and so does `slurm.python_executable` in
-   `EWF-FCI_SCI/config.yaml` and `EWF-FCI_SQD/config.yaml`; point them at
+   `EWF-FCI_SCI/config.yaml`, `EWF-FCI_SQD/config.yaml` and
+   `EWF-FCI_SQD_trimSQD/config.yaml`; point them at
    whatever you called it. That setting is deliberately an absolute path
    rather than a bare `python` — the per-fragment workers are launched as
    `<python_executable> <driver path>`, so a bare name resolves only if the
@@ -270,8 +271,8 @@ not come along.
 
 **Everything except four file patterns.** A run of `EWF-FCI_SQD` writes 183 GB
 across 3289 files, but 99.9% of that is four kinds of wavefunction dump. Drop
-exactly those and the complete output comes to **189 MB in 2839 files**, with
-the largest single file at 9.1 MB — so the example can show what the driver
+exactly those and the complete output comes to **180.3 MB in 2843 files**, with
+the largest single file at 8.7 MB — so the example can show what the driver
 actually produces rather than a summary of it.
 
 What is left out, and what it held:
@@ -300,7 +301,7 @@ The one thing to cull by hand after an `rsync -a` is `vlog.txt`, Vayesta's own
 log; it is gitignored repo-wide and no example tracks it.
 
 `EWF-FCI_SQD_trimSQD` was pulled with the same four patterns and lands in the
-same place: **115 GB across 3469 files reduces to 188.5 MB in 2979 files**,
+same place: **115 GB across 3469 files reduces to 179.8 MB in 2983 files**,
 largest file 8.7 MB. The proportions are if anything more extreme there — one
 `ext_sqd_iter/matrixformwf.txt` alone is 3.1 GB, because the trimmed cluster
 has 23 orbitals — which is the clearest argument that these four patterns are
