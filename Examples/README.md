@@ -122,7 +122,10 @@ re-run reproduces the legacy energy to 3 × 10⁻¹² Ha. The two SCI runs were
 re-run on a different SBD binary and an 8-rank rather than 64-rank footprint,
 which perturbs the RDM-derived nuclear gradient by percent while leaving the
 variational energy untouched, so the optimizer walks a slightly different path
-to a slightly lower minimum. See
+to a slightly lower minimum. The geometries it arrives at still agree to
+**4.9 × 10⁻³ Å RMSD**, which is 4.3× smaller than the fragmentation error these
+runs exist to measure (2.1 × 10⁻² Å), so the examples remain fit for purpose.
+See
 [Why the two SCI gates fail](Geometry_Optimization_Runs/README.md#why-the-two-sci-gates-fail)
 for the evidence and what it would take to close the gate, plus
 [`Geometry_Optimization_Runs/README.md`](Geometry_Optimization_Runs/README.md)

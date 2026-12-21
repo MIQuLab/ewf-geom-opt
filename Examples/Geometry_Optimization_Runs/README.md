@@ -316,14 +316,69 @@ Both re-runs converge in the same four cycles as legacy, and both land at a
 −5.0e-5 Ha for `Unfragmented_SCI`), which is what finding a marginally better
 stationary point looks like.
 
+### How big is the geometry difference, really?
+
+Small — and that is what decides whether any of the above matters. Final
+geometries, Kabsch-aligned, against the physical effects these runs exist to
+measure:
+
+| comparison | RMSD (Å) | max atom disp (Å) | ΔE (Ha) |
+|---|---|---|---|
+| `EWF-FCI_SQD` new vs legacy | 1.22e-05 | 1.88e-05 | +1.48e-06 |
+| `EWF-FCI_SCI` new vs legacy | 4.48e-05 | 5.99e-05 | −4.43e-06 |
+| **`Unfragmented_SCI` new vs legacy** | **4.89e-03** | **6.36e-03** | **−4.97e-05** |
+| *scale: solver effect* — legacy SCI vs legacy SQD, both EWF | 4.90e-04 | 6.08e-04 | −9.98e-05 |
+| *scale: fragmentation error* — legacy unfragmented vs legacy EWF-SCI | 2.09e-02 | 2.62e-02 | +2.04e-03 |
+
+The bottom row is the number `Unfragmented_SCI` exists to produce: the
+embedding error, **2.09e-02 Å**. The re-run's scatter against legacy,
+4.89e-03 Å, is **4.3× smaller than that**, so the example still measures what
+it is for. It is also inside the optimizer's own indeterminacy — `sella.fmax`
+leaves the converged geometry defined only to roughly 1e-2 Å — and inside the
+1.0e-2 Å loose threshold this file already accepts for the stochastic SQD run.
+
+In chemical terms the whole difference is two C–C bonds moving by 1.8 mÅ and
+the C=O bond by 0.5 mÅ:
+
+```
+           new        legacy      diff
+ O0-C1     1.26662    1.26711   -4.9e-04     C=O
+ C1-C2     1.56998    1.56818   +1.8e-03     C-C
+ C1-C3     1.56998    1.56818   +1.8e-03     C-C
+ C2-H4     1.10871    1.10899   -2.9e-04     C-H  (all six C-H within 3e-04)
+```
+
+The one real limitation: 4.89e-03 Å is about **10× the solver effect**
+(4.90e-04 Å). So this re-run of `Unfragmented_SCI` cannot be used to resolve
+geometry differences at the SCI-vs-SQD scale — only the fragmentation-scale
+question it was built for. `EWF-FCI_SCI`, at 4.48e-05 Å, is an order of
+magnitude *below* the solver effect and carries no such caveat.
+
 **What this means for the packaging gate.** A tight trajectory comparison is
-only meaningful across an unchanged eigensolver. To use it as the packaging
-gate, re-run the two SCI examples at the legacy footprint — `gpus_per_batch: 4`,
-`cpus_per_gpu: 16`, split `4/4/4`, `sbd_omp_threads: 1` — which removes the
-rank-layout variable and leaves only the binary. Short of that, the honest
-gate for these two is the step-0 energy at identical geometry, which agrees to
-3e-12 Ha and 3.6e-7 Ha respectively. The thresholds here have deliberately
-**not** been loosened to make the verdict green.
+only meaningful across an unchanged eigensolver, and these two re-runs did not
+have one. The gate's tight thresholds are therefore mis-specified for
+SBD-dependent runs rather than being evidence against the packaging: the
+packaged code reproduces legacy to 3e-12 Ha at identical input, and the
+resulting geometries agree far inside the scientific question. Two ways to make
+the verdict mean something again, in order of effort:
+
+1. Re-run the two SCI examples at the legacy footprint — `gpus_per_batch: 4`,
+   `cpus_per_gpu: 16`, split `4/4/4`, `sbd_omp_threads: 1`. This removes the
+   rank-layout variable and leaves only the binary, and is the only way to
+   recover a genuinely tight comparison.
+2. Treat any run whose gradient passes through SBD as non-deterministic across
+   a change of SBD build or footprint, and gate it at the loose thresholds
+   (1.0e-3 Ha, 1.0e-2 Å) that `EWF-FCI_SQD` already uses. `EWF-FCI_SCI` then
+   passes every gate. `Unfragmented_SCI` passes both **final** gates
+   (4.97e-05 Ha, 6.36e-03 Å) but still fails the two **per-step** ones, where
+   step 1 is off by 1.35e-03 Ha and 4.44e-02 Å — the trajectories wander apart
+   in the middle and come back together at the end. Whether a mid-path gate is
+   meaningful at all for a run whose first gradient legitimately differs is
+   itself the question option 2 has to answer.
+
+The thresholds have deliberately **not** been changed in the script; option 2
+is a decision about what the gate should assert, not something to slip in
+alongside a data import.
 
 ## One thing to expect in the SQD log
 
