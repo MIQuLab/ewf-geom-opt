@@ -37,11 +37,10 @@ else. This example starts from that file.
 
 **This folder carries no source.** The driver comes from an installed
 `ewf-geom-opt` and is launched through its `ewf-geom-opt` console script, which
-is what the submit script does. That is deliberate: the earlier
-[`../Unfragmented_SQD_from_FCIDUMP_Legacy/`](../Unfragmented_SQD_from_FCIDUMP_Legacy/)
-kept a copy of every `Source/*.py` beside its config, and a copy is a second
-version of the driver that drifts silently from the first. Install the package
-instead — see [Installation](../../Documentation/Installation.md).
+is what the submit script does. That is deliberate: a copy of `Source/*.py`
+beside the config is a second version of the driver that drifts silently from
+the first. Install the package instead — see
+[Installation](../../Documentation/Installation.md).
 
 ---
 
@@ -253,14 +252,13 @@ than silently reordering them. See
 
 ---
 
-## Status: run on CCF, 2026-12-20
+## Status: complete output included
 
-**This example ships its complete output.** The run is in
-[`jobs_FCIDUMP/`](jobs_FCIDUMP/), produced on CCF on 2026-12-20 (Slurm job
-`7551897`) from a **non-editable install** — `run_provenance.txt` shows the
-driver resolving to `site-packages/ewf_geom_opt/`, version 0.1.0 — against the
-shared December 2026 SBD deployment (`build_gpu_sep` / `build_cpu`, both dated
-Dec 18, MPICH hydra).
+The run is in [`jobs_FCIDUMP/`](jobs_FCIDUMP/), produced on CCF on 2026-12-20
+from a non-editable install against the shared December 2026 SBD deployment — see
+[`run_provenance.txt`](run_provenance.txt). The committed `config.yaml` is
+byte-identical to the one that produced it, so the shipped input reproduces the
+shipped result.
 
 | | |
 |---|---|
@@ -268,47 +266,21 @@ Dec 18, MPICH hydra).
 | vs exact FCI (`-78.4553385641`) | **+0.160 mHa** |
 | Upstream schedule | five calls of four subspaces (`[4, 4, 4, 4, 4]`) |
 | ext-SQD retained | 99.57% of the loop's best subspace |
-| Resources | peak host RSS reported as 1434.83 GiB, which is the shared node's cgroup ceiling rather than this job's own usage — all three CPU runs report the identical figure |
+| Resources | peak host RSS reported as 1434.83 GiB — the shared node's cgroup ceiling, not this job's own usage; every CPU run on `xtreme` reports it |
 
-**The CPU and GPU runs agree to 8.6e-09 Ha**: this folder's
-`-78.4551784079` against
-[`../Unfragmented_SQD_from_FCIDUMP_gpu/`](../Unfragmented_SQD_from_FCIDUMP_gpu/)'s
-`-78.4551784165`. That is the point of shipping both — the two SBD builds are
-independent implementations of the same eigensolve, so their agreement on one
-Hamiltonian bounds the build-dependence of every SQD number in this repository.
-
-The committed `config.yaml` is **byte-identical** to the one that produced this
-output, so the shipped input reproduces the shipped result.
+**The CPU and GPU runs agree to 8.6e-09 Ha** — this folder's `-78.4551784079`
+against [`../Unfragmented_SQD_from_FCIDUMP_gpu/`](../Unfragmented_SQD_from_FCIDUMP_gpu/)'s
+`-78.4551784165`. The two SBD builds are independent implementations of the same
+eigensolve, so their agreement bounds the build-dependence of every SQD number here.
 
 > One cosmetic mismatch to expect in the log: it opens with
 > `[driver] NOTE: SQD from a FCIDUMP is only PARTLY validated...`. That warning
-> was retired in commit `f64c9c85` — these very runs are what retired it — but
-> the installed package predates that commit, so the message still printed.
-> Nothing else in these logs differs from current `Source/`.
+> was retired in commit `f64c9c85` — these runs are what retired it — but the
+> installed package predates that commit, so the message still printed.
 
-### What was left out, and what it held
-
-The run is 3.5 GB on disk; what is committed here is **8.6 MB in 155 files**,
-largest file 3.7 MB. Four patterns account for the difference, the same four
-used for the geometry examples in
-[`../Geometry_Optimization_Runs/`](../Geometry_Optimization_Runs/):
-
-| pattern | n | size | what it is |
-|---|---|---|---|
-| `sqd_scratch_*/upstream_call_*/batch_*/matrixformwf.txt` | 20 | 2.97 GB | the SBD wavefunction for one batch of one `qiskit-addon-sqd` call; up to ~195 MB each |
-| `sqd_scratch_*/ext_sqd_iter/matrixformwf.txt` | 1 | 0.15 GB | the same for the final ext-SQD solve, on the PyCI-augmented subspace |
-| `sqd_scratch_*/*_for_lowest_energy_batch.txt` | 6 | 0.38 GB | the winning batch's CI vector and its alpha/beta addresses, plain and `extSQD_`-prefixed |
-| `sqd_scratch_*/upstream_loop_best.npz` | 1 | 20 MB | the restart payload for the upstream loop |
-
-All four are **solver state, not results**: nothing reads them back once the run
-has finished, and every number in the log is derived from them before they are
-dropped. `upstream_loop_complete.json` keeps the per-iteration energies and
-subspace dimensions the `.npz` accompanied, so the loop's history survives it.
-
-What that leaves is the part worth reading: every `sbd_solver_logfile.log` and
-`slurm.out`, all 21 `sbd_job.status` files, the `resource_probe.jsonl`
-samples, the per-call `subspace_fingerprint.json`, the final `1pRDM.txt` /
-`2pRDM.txt`, the LUCJ circuits (`logical_circuit.qpy`, `isa_circuit.qpy`) with
-`circuit_metadata.json` and `qpu_usage.json`, and — the one artifact here that
-could never be regenerated — the measured bitstring counts in
+**Not every file is here.** The run wrote 3.5 GB; this folder ships
+**8.6 MB in 155 files**. The exclusions are four patterns — the SBD wavefunction dumps, the
+lowest-batch CI vectors and the upstream restart payload — all solver state
+that nothing reads back once the run finishes. Everything else is kept, including the LUCJ
+circuits and — the one artifact that could never be regenerated — the measured bitstring counts in
 `sqd_scratch_000/count_dict.txt` (3.69 MB, the largest file committed).

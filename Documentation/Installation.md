@@ -129,8 +129,7 @@ git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
 
 What you keep: `Source/`, `Utilities/`, `tests/`, `Documentation/`,
 `Examples/HPC_Settings/`, `Examples/Unfragmented_SQD_from_FCIDUMP_*/` and the
-whole of `Examples/Geometry_Optimization_Runs/` — including `Legacy_Code/`,
-so the acetone comparison in
+whole of `Examples/Geometry_Optimization_Runs/`, so every acetone example in
 [`Examples/Geometry_Optimization_Runs/README.md`](../Examples/Geometry_Optimization_Runs/README.md)
 still runs. `pip install -e .` is unaffected: it reads `pyproject.toml`,
 `Source/` and `Utilities/`, none of which are sparse-excluded.

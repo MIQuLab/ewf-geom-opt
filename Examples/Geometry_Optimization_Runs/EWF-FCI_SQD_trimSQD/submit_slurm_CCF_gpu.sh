@@ -13,13 +13,12 @@
 # acetone that is 6 / 3 / 1 clusters.  See config.yaml's header.
 #
 # This run samples on quantum hardware and uses the upstream SQD engine, so
-# it reproduces the legacy run only statistically.  It has no Legacy_Code/
-# counterpart at all -- TrimSQD postdates those runs -- so compare_geomopt.py
-# does not check it; it is a demonstration, not a gate.  Its comparison is
-# against ../EWF-FCI_SQD/ on the same geometry.
+# it reproduces the published numbers only statistically.  TrimSQD postdates
+# those runs and has no published counterpart, so it is a demonstration rather
+# than a reproduction.  Its comparison is against ../EWF-FCI_SQD/ on the same
+# geometry.
 #
-# The one structural difference from ../Legacy_Code/EWF-FCI_SQD/'s script is
-# the last line: `ewf-geom-opt` (a console script from the installed package)
+# Note the last line: `ewf-geom-opt` (a console script from the installed package)
 # rather than `python EWF-CI_Geom_Opt_HPC.py` (a file in this directory).
 # Everything else here is site setup.
 
@@ -27,8 +26,9 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=170G          # <-- UPDATE to your node size
-#SBATCH --partition=defq    # <-- CONFIRM: what the legacy run used; the test
-                            #     harness currently uses merzk instead
+#SBATCH --partition=defq    # what this run used.  This is the PARENT orchestrator
+                            #     job only; the SBD sub-jobs take their partition
+                            #     from config.yaml, not from here.
 
 # Never pass --nodes on this cluster.
 #
@@ -43,7 +43,7 @@ unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK
 export PYTHONUNBUFFERED=1
 
 # --- the environment ewf-geom-opt is installed into -------------------------
-# <-- UPDATE both lines.  The legacy scripts needed nothing here: they ran a
+# <-- UPDATE both lines.  The published runs' scripts needed nothing here: they ran a
 # driver file sitting in the run folder, so any interpreter carrying the
 # dependencies would do.  Here the driver IS the installed package, so the
 # right environment has to be active before `ewf-geom-opt` resolves at all.
@@ -58,12 +58,12 @@ export PATH="$SBDENV/bin:$PATH"
 export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
 export HYDRA_LAUNCHER=fork
 
-# Record what actually ran, so a surprising comparison against Legacy_Code/
-# can be traced to an environment rather than to the code.  The `install`
+# Record what actually ran, so a surprising number can be traced to an
+# environment rather than to the code.  The `install`
 # line is the point of this whole exercise: it must show a path under
 # site-packages.  A path inside the repository means the environment carries
 # an EDITABLE install, which tests almost nothing about packaging -- the
-# driver would then be the same working-tree file the legacy runs used.
+# driver would then be the same working-tree file the published runs used.
 {
   echo "host      : $(hostname)"
   echo "date      : $(date -u +%Y-%m-%dT%H:%M:%SZ)"

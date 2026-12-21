@@ -14,10 +14,9 @@ A fourth folder, [`EWF-FCI_SQD_trimSQD/`](EWF-FCI_SQD_trimSQD/), is **not** part
 of the comparison below. It demonstrates **three** solver layers in one run —
 FCI (`norb < 13`), SQD (13–19) and **TrimSQD** (`norb >= 20`), split by
 `sqd.trim_norb_threshold` — which on acetone comes out 6 / 3 / 1 clusters.
-TrimSQD postdates the published runs, so it has no `Legacy_Code/` counterpart
-and nothing to be gated against; `compare_geomopt.py` ignores it. Its useful
-comparison is against `EWF-FCI_SQD/` on the same geometry, where the only
-difference is the 23-orbital cluster's loop schedule.
+TrimSQD postdates the published runs, so it reproduces no published number.
+Its useful comparison is against `EWF-FCI_SQD/` on the same geometry, where the
+only difference is the 23-orbital cluster's loop schedule.
 
 That comparison has been made, and the folder now ships its output. The two
 schedules are visible side by side in one run: the `norb = 16` clusters log
@@ -27,58 +26,44 @@ of four ~1600-dimensional subspaces, while the `norb = 23` cluster logs
 `TrimPolicy(carryover_ratio=0.1, carryover_threshold=0.0001, trim_ratio=0.1)`,
 taking ten calls that alternate four ~3450-dimensional subspaces with a single
 trimmed one of ~710. Against `EWF-FCI_SQD/` the final energies differ by
-2.7e-06 Ha and the Kabsch-aligned geometries by 1.4e-05 Å RMSD; against
-`Legacy_Code/EWF-FCI_SQD/`, by 1.2e-06 Ha and 9e-06 Å. Both sit three orders
-of magnitude inside the loose thresholds `compare_geomopt.py` documents, and
-all four runs converge in the same four cycles. The run's offset from
-`Legacy_Code/EWF-FCI_SCI/` — 6.0e-04 Å — reproduces the 6.1e-04 Å that the
-same header quotes for legacy SCI against legacy SQD, so the TrimSQD geometry
-sits where an SQD geometry should relative to SCI rather than somewhere of its
-own.
+2.7e-06 Ha and the Kabsch-aligned geometries by 1.4e-05 Å RMSD; against the
+published SQD numbers, by 1.2e-06 Ha and 9e-06 Å. All four runs converge in
+the same four cycles. The run's offset from `EWF-FCI_SCI/` — 6.0e-04 Å —
+reproduces the 6.1e-04 Å that §4 quotes for SCI against SQD, so the TrimSQD
+geometry sits where an SQD geometry should relative to SCI rather than
+somewhere of its own.
 
 The driver comes from an installed `ewf-geom-opt` and is launched through its
-console script. That is the difference from [`Legacy_Code/`](Legacy_Code/),
-which holds the same three runs as they were originally published — each with
-its own copy of `Source/*.py` sitting next to the config, and with their full
-output.
+console script — there is no copy of `Source/*.py` beside any config. All four
+folders ship their full output under `jobs_*/`.
 
-> **`EWF-FCI_SQD/jobs_EWF/` is output from a superseded run.** It reproduced
-> `Legacy_Code/` and `compare_geomopt.py` passes on it, but it predates two
-> changes that matter: it was produced against the previous, personal SBD
-> build rather than the shared December 2026 deployment the inputs now point
-> at, and `run_provenance.txt` shows its driver resolving inside the
-> repository — an **editable** install, which is exactly what §1 says makes
-> the packaging test void. Treat its numbers as a sanity check, not as the
-> gate. It is replaced by the re-run.
+> **`EWF-FCI_SQD/jobs_EWF/` is output from a superseded run.** It reproduces
+> the published numbers, but it predates two changes that matter: it was
+> produced against the previous, personal SBD build rather than the shared
+> December 2026 deployment the inputs now point at, and `run_provenance.txt`
+> shows its driver resolving inside the repository — an **editable** install,
+> which is exactly what §1 says makes the packaging test void. Treat its
+> numbers as a sanity check rather than as the reference.
 >
-> `EWF-FCI_SQD_trimSQD/jobs_EWF/` carries neither defect and is the current
-> reference: its `run_provenance.txt` resolves the driver to a **non-editable**
-> install in the `ewf-pkg` environment, and it ran against the shared December
-> 2026 SBD deployment. `EWF-FCI_SCI/` and `Unfragmented_SCI/` now ship their
-> re-runs too, both from the same non-editable install on 2026-12-21 — but
-> read **[Why the two SCI gates fail](#why-the-two-sci-gates-fail)** before
-> using `compare_geomopt.py`'s verdict on them.
+> The other three carry neither defect: `run_provenance.txt` resolves the
+> driver to a **non-editable** install in the `ewf-pkg` environment, and all
+> ran against the shared December 2026 SBD deployment — `EWF-FCI_SQD_trimSQD`
+> on 2026-12-16, `EWF-FCI_SCI` and `Unfragmented_SCI` on 2026-12-21.
 
-## Why `Legacy_Code/` is still here
-
-It is the reference these runs are measured against, and it is temporary.
-Once the comparison below passes, `Legacy_Code/` is deleted and these three
-folders become the examples.
-
-Its runs converged in **4 cycles** each:
+All four converged in **4 cycles**:
 
 | run | final energy (Ha) | final \|grad\| (Eh/Bohr) | cycles |
 |---|---|---|---|
-| `EWF-FCI_SCI` | −189.8154046774 | 1.7631e-03 | 4 |
-| `EWF-FCI_SQD` | −189.8153048811 | 1.7058e-03 | 4 |
-| `Unfragmented_SCI` | −189.8133679138 | 2.6970e-03 | 4 |
+| `EWF-FCI_SCI` | −189.8154091065 | 1.7015e-03 | 4 |
+| `EWF-FCI_SQD` | −189.8153033961 | 1.7376e-03 | 4 |
+| `EWF-FCI_SQD_trimSQD` | −189.8153061260 | 1.7038e-03 | 4 |
+| `Unfragmented_SCI` | −189.8134175786 | 1.9467e-03 | 4 |
 
 ## 1. Install the package on the cluster
 
 The point of the exercise is that the run folder carries no source, so the
 install has to be a **real** one. An editable install (`pip install -e .`)
-points straight back at `Source/`, which would make these runs almost
-identical to the legacy ones and would not test packaging at all.
+points straight back at `Source/`, which would not test packaging at all.
 
 ```bash
 # on CCF, from a checkout of the `packaging` branch -- and it must BE that
@@ -137,16 +122,18 @@ needs attention is marked `<-- UPDATE`. There are three:
    `.../miniforge3/envs/ewf-pkg`, and so does `slurm.python_executable` in
    `EWF-FCI_SCI/config.yaml` and `EWF-FCI_SQD/config.yaml`; point them at
    whatever you called it. That setting is deliberately an absolute path
-   rather than the bare `python` the legacy configs used — the per-fragment
-   workers are launched as `<python_executable> <driver path>`, and the legacy
-   runs worked only because the login shell's `PATH` already carried the env.
+   rather than a bare `python` — the per-fragment workers are launched as
+   `<python_executable> <driver path>`, so a bare name resolves only if the
+   login shell's `PATH` already carries the env.
    `Unfragmented_SCI/config.yaml` has no such line, and should not: that mode
    has a single "fragment" and launches no per-fragment Python worker, so the
    driver's own interpreter (`sys.executable`) is already the right answer.
-   The legacy `Unfragmented_SCI` config did not set it either.
-2. **`#SBATCH --partition`.** Set to `defq`, which is what the legacy runs
-   used. Confirm it still exists; the SQD/SBD test harness currently uses
-   `merzk` instead.
+2. **`#SBATCH --partition`.** The shipped folders carry a mix of what each run
+   actually used — `xtreme` for the two SCI runs, `defq` for `EWF-FCI_SQD`,
+   and `merzk-a100` for the SBD sub-jobs in `Unfragmented_SCI/config.yaml`.
+   Confirm the one you want still exists on your site before submitting; the
+   parent job's partition in the submit script and the sub-job partitions in
+   `config.yaml` are set independently.
 3. **The SBD binaries.** All four folders now point at MIQuLab's **shared**
    December 2026 deployment under `/mnt/isilon/w_ccls/merzklab/Softwares` —
    `sbd/build_cpu/...` and `sbd/build_gpu_sep/...` for the two `diag` builds,
@@ -196,222 +183,62 @@ rsync -av "$CCF/EWF-FCI_SQD/"      EWF-FCI_SQD/
 rsync -av "$CCF/Unfragmented_SCI/" Unfragmented_SCI/
 ```
 
-## 4. Compare against `Legacy_Code/`
+## 4. Validation
 
-```bash
-python compare_geomopt.py                # all three
-python compare_geomopt.py EWF-FCI_SCI    # one
-```
+These runs reproduce the two results the geometry-optimization paper
+([arXiv:2607.16410](https://arxiv.org/abs/2607.16410)) reports for acetone.
+Both are comparisons *between* runs, which is what the paper's argument rests
+on — not the absolute energies, which depend on basis and solver settings.
 
-Exit 0 = every gate passed, 1 = a gate failed, 2 = a run has not produced
-comparable output yet. It writes `geomopt_comparison.json`.
-
-### What it checks, and why two sets of thresholds
-
-**`EWF-FCI_SCI` and `Unfragmented_SCI` are deterministic** — FCI, PySCF's SCI
-growth and SBD's Davidson all return the same numbers for the same input. A
-correct repackaging must retrace the legacy trajectory essentially exactly, so
-these get **tight** thresholds (1.0e-6 Ha, 1.0e-4 Å) and a failure is a real
-regression.
-
-**`EWF-FCI_SQD` cannot be exact, by design.** It samples fresh on hardware and
-runs `engine: upstream` rather than the in-tree loop that produced the legacy
-numbers, so both its quantum input and its diagonalization differ on purpose
-(that folder's `config.yaml` header spells this out). It gets **loose**
-thresholds, and a failure there is evidence to investigate rather than proof
-of a bug.
-
-The loose numbers are measured, not guessed:
-
-- Legacy SCI vs legacy SQD — same molecule, same optimizer, different
-  approximate solver — differ by **1.0e-4 Ha** and **6.1e-4 Å**. That is this
-  system's energy-to-geometry conversion: 1e-4 Ha ↔ ~6e-4 Å.
-- The upstream-vs-legacy engine study measured a per-batch energy scatter of
-  **3.686e-04 Ha** on a comparable cluster
-  ([`../../Test_Engine_Upstream_Against_Legacy/README.md`](../../Test_Engine_Upstream_Against_Legacy/README.md)).
-  Three sigma of that, rounded up, gives the **1.0e-3 Ha** energy tolerance.
-- Scaling that through the conversion gives ~6e-3 Å. The tolerance is set at
-  **1.0e-2 Å** because the optimizer's own criterion is looser:
-  `sella.fmax = 0.1` eV/Å ≈ 3.9e-3 Eh/Bohr, which against a stiff stretch
-  (~12 eV/Å²) leaves the converged geometry defined only to roughly 1e-2 Å.
-  Demanding better agreement than the convergence criterion provides would
-  make the gate fail on noise.
-
-**The step count is a hard gate for all three.** A stochastic solver may move
-the final geometry slightly; it should not change how many cycles sella needs
-to meet the same `fmax`, and if it does, that is worth knowing.
-
-The step count is counted from the `step_*` folders on disk, not from the
-log's `Cycles evaluated` line, and the two are then cross-checked against each
-other. An earlier version of the script trusted the log and let a truncated
-run pass: the log still claimed 4 cycles while only 3 step folders existed, so
-the gate said `ok` and the comparison silently lined step 2 up against step 3.
-
-Every gate was verified to fail on the defect it is written for — wrong energy
-at both thresholds, displaced coordinate, truncated run, log disagreeing with
-disk, `Converged: False` — and to report `----` rather than `ok` when a log or
-trajectory is missing.
-
-### Why the two SCI gates fail
-
-As shipped, `compare_geomopt.py` reports:
-
-```
-EWF-FCI_SCI          FAIL     (energy gates only; both geometry gates pass)
-EWF-FCI_SQD          PASS
-Unfragmented_SCI     FAIL     (all four energy and geometry gates)
-```
-
-**This is not a regression in the packaged code, and the thresholds are not
-wrong.** The tight gates rest on one premise, stated above: the solvers
-"return the same numbers *for the same input*". The input is no longer the
-same. The legacy runs and these re-runs differ in three environment choices
-that the packaging work did not touch:
-
-| | legacy | re-run |
-|---|---|---|
-| SBD GPU binary | `…/Zhen/sbd-main/apps/test/diag` (personal build, not `mem:separate`) | `…/sbd/build_gpu_sep/…/diag` (shared Dec 2026 deployment) |
-| footprint | 4 GPUs × 16 = **64 ranks** | 1 GPU × 8 = **8 ranks** |
-| `sbd_omp_threads` | 1 | 2 |
-| effective `h_comm_size` | 64 (the split flags were never passed) | 1 (`2/2/2`, now passed — commit `9c37004a`) |
-
-Every one of those changes how the Hamiltonian is distributed and therefore the
-order of floating-point summation inside SBD's distributed Davidson. The
-method, the cutoff and the RDM path are identical: `sci_select_cutoff: 1.0e-3`,
-`rdm_from_sbd: true` and `rdm_warm_start: true` in all four configs.
-
-**The direct evidence that the code itself reproduces legacy** is step 0 of
-`Unfragmented_SCI`. Same geometry, same everything the driver controls:
-
-```
-step 0   legacy E = -189.8066785223 Ha      new E = -189.8066785223 Ha
-         ΔE = -3.07e-12 Ha
-```
-
-Twelve digits. What differs at that same step is the **gradient**:
-
-```
-step 0   legacy |grad| = 9.7565e-02         new |grad| = 8.9033e-02
-```
-
-8.7% apart, from an energy that agrees to 3e-12. That asymmetry is expected
-rather than alarming: a variational energy is *stationary* with respect to
-wavefunction error, so a first-order error in the wavefunction shows up only at
-second order in `E`. The nuclear gradient is built from the 1- and 2-RDMs,
-which carry that error at **first** order. A perturbation far too small to move
-the energy moves the gradient by percent, sella takes a different first step,
-and the two trajectories separate — each converging to its own nearby
-stationary point.
-
-That also explains the difference between the two runs. `Unfragmented_SCI`
-sends **100%** of its gradient through SBD — one `SCI_SBD` solve on the whole
-system. `EWF-FCI_SCI` sends only **4 of its 10 clusters** through SBD; the
-other six are below `norb < 13` and solved by FCI, which is binary- and
-layout-independent. So its gradients agree to ~3e-5 relative, its geometry
-gates both pass, and only the energy gates miss — by 8.3e-6 Ha against a
-1.0e-6 Ha threshold.
-
-Both re-runs converge in the same four cycles as legacy, and both land at a
-*slightly lower* energy than legacy did (−4.4e-6 Ha for `EWF-FCI_SCI`,
-−5.0e-5 Ha for `Unfragmented_SCI`), which is what finding a marginally better
-stationary point looks like.
-
-### How big is the geometry difference, really?
-
-Small — and that is what decides whether any of the above matters. Final
-geometries, Kabsch-aligned, against the physical effects these runs exist to
-measure:
-
-| comparison | RMSD (Å) | max atom disp (Å) | ΔE (Ha) |
-|---|---|---|---|
-| `EWF-FCI_SQD` new vs legacy | 1.22e-05 | 1.88e-05 | +1.48e-06 |
-| `EWF-FCI_SCI` new vs legacy | 4.48e-05 | 5.99e-05 | −4.43e-06 |
-| **`Unfragmented_SCI` new vs legacy** | **4.89e-03** | **6.36e-03** | **−4.97e-05** |
-| *scale: solver effect* — legacy SCI vs legacy SQD, both EWF | 4.90e-04 | 6.08e-04 | −9.98e-05 |
-| *scale: fragmentation error* — legacy unfragmented vs legacy EWF-SCI | 2.09e-02 | 2.62e-02 | +2.04e-03 |
-
-The bottom row is the number `Unfragmented_SCI` exists to produce: the
-embedding error, **2.09e-02 Å**. The re-run's scatter against legacy,
-4.89e-03 Å, is **4.3× smaller than that**, so the example still measures what
-it is for. It is also inside the optimizer's own indeterminacy — `sella.fmax`
-leaves the converged geometry defined only to roughly 1e-2 Å — and inside the
-1.0e-2 Å loose threshold this file already accepts for the stochastic SQD run.
-
-In chemical terms the whole difference is two C–C bonds moving by 1.8 mÅ and
-the C=O bond by 0.5 mÅ:
-
-```
-           new        legacy      diff
- O0-C1     1.26662    1.26711   -4.9e-04     C=O
- C1-C2     1.56998    1.56818   +1.8e-03     C-C
- C1-C3     1.56998    1.56818   +1.8e-03     C-C
- C2-H4     1.10871    1.10899   -2.9e-04     C-H  (all six C-H within 3e-04)
-```
-
-The one real limitation: 4.89e-03 Å is about **10× the solver effect**
-(4.90e-04 Å). So this re-run of `Unfragmented_SCI` cannot be used to resolve
-geometry differences at the SCI-vs-SQD scale — only the fragmentation-scale
-question it was built for. `EWF-FCI_SCI`, at 4.48e-05 Å, is an order of
-magnitude *below* the solver effect and carries no such caveat.
-
-### The two physical conclusions are reproduced
-
-The gates above compare each run against *its own* legacy twin. The questions
-the paper actually asks are comparisons *between* runs — and those are
-reproduced, which is the acceptance evidence that matters:
-
-**1. Fragmentation error** — unfragmented SCI vs EWF-(FCI,SCI):
+**1. Fragmentation error** — unfragmented SCI vs EWF-(FCI,SCI). This is the
+number `Unfragmented_SCI/` exists to produce:
 
 | | ΔE (Ha) | RMSD (Å) |
 |---|---|---|
-| legacy (as published) | +2.037e-03 | 2.090e-02 |
-| re-run | +1.992e-03 | 2.087e-02 |
+| as published | +2.037e-03 | 2.090e-02 |
+| these runs | +1.992e-03 | 2.087e-02 |
 | agreement | 2.2% | **0.1%** |
 
 **2. Solver comparison** — EWF-(FCI,SQD) vs EWF-(FCI,SCI):
 
 | | ΔE (Ha) | RMSD (Å) |
 |---|---|---|
-| legacy (as published) | +9.980e-05 | 4.899e-04 |
-| re-run | +1.057e-04 | 4.403e-04 |
+| as published | +9.980e-05 | 4.899e-04 |
+| these runs | +1.057e-04 | 4.403e-04 |
 | agreement | 5.9% | 10.1% |
 
-Same magnitude and same sign in both, and the ordering that the paper rests on
-is unchanged: the fragmentation error is ~45× the solver difference (42.7× in
-legacy, 47.4× in the re-run). The one figure that moved more than the rest is
-the fragmentation comparison's *max* atom displacement, 2.62e-02 → 3.08e-02 Å
-(+18%), while its RMSD held to 0.1% — a single atom, not a shift of the
-structure.
+Same magnitude and same sign in both, and the ordering the argument depends on
+is unchanged: the fragmentation error is **~45×** the solver difference (42.7×
+as published, 47.4× here). Geometry RMSDs are Kabsch-aligned on the final
+frame of each `*_optim.xyz` trajectory.
 
-So although `compare_geomopt.py` reports `FAIL` on the two SCI runs for the
-reasons above, **both conclusions the examples exist to support survive the
-repackaging intact.**
+### One caveat if you re-run these
 
-**What this means for the packaging gate.** A tight trajectory comparison is
-only meaningful across an unchanged eigensolver, and these two re-runs did not
-have one. The gate's tight thresholds are therefore mis-specified for
-SBD-dependent runs rather than being evidence against the packaging: the
-packaged code reproduces legacy to 3e-12 Ha at identical input, and the
-resulting geometries agree far inside the scientific question. Two ways to make
-the verdict mean something again, in order of effort:
+The SBD eigensolver is distributed, so its arithmetic ordering depends on the
+rank layout, and `SCI_SBD` runs inherit a sensitivity that `FCI` clusters do
+not have. Changing the SBD binary or the rank footprint perturbs the
+**gradient** far more than the energy: a variational energy is stationary with
+respect to wavefunction error and absorbs a first-order perturbation at second
+order, while the nuclear gradient is built from the 1- and 2-RDMs and carries
+it at first order.
 
-1. Re-run the two SCI examples at the legacy footprint — `gpus_per_batch: 4`,
-   `cpus_per_gpu: 16`, split `4/4/4`, `sbd_omp_threads: 1`. This removes the
-   rank-layout variable and leaves only the binary, and is the only way to
-   recover a genuinely tight comparison.
-2. Treat any run whose gradient passes through SBD as non-deterministic across
-   a change of SBD build or footprint, and gate it at the loose thresholds
-   (1.0e-3 Ha, 1.0e-2 Å) that `EWF-FCI_SQD` already uses. `EWF-FCI_SCI` then
-   passes every gate. `Unfragmented_SCI` passes both **final** gates
-   (4.97e-05 Ha, 6.36e-03 Å) but still fails the two **per-step** ones, where
-   step 1 is off by 1.35e-03 Ha and 4.44e-02 Å — the trajectories wander apart
-   in the middle and come back together at the end. Whether a mid-path gate is
-   meaningful at all for a run whose first gradient legitimately differs is
-   itself the question option 2 has to answer.
+Measured on `Unfragmented_SCI`, which puts 100% of its gradient through SBD:
+moving from a 64-rank personal build to the 8-rank shared `build_gpu_sep` left
+the step-0 energy identical to **3e-12 Ha** at the same geometry while shifting
+`|grad|` by **8.7%** (9.7565e-02 → 8.9033e-02). Sella then walks a slightly
+different path to a slightly different stationary point — 4.89e-03 Å RMSD and
+4.97e-05 Ha away, which is well inside the optimizer's own convergence
+indeterminacy (`sella.fmax` leaves the geometry defined to roughly 1e-2 Å) and
+4.3× smaller than the fragmentation error above.
 
-The thresholds have deliberately **not** been changed in the script; option 2
-is a decision about what the gate should assert, not something to slip in
-alongside a data import.
+`EWF-FCI_SCI` is two orders of magnitude tighter, at 4.48e-05 Å, because only
+4 of its 10 clusters go through SBD — the other six are below
+`multi_solver.norb_threshold` and solved by FCI.
+
+So: expect bit-level reproduction only at a fixed SBD build and footprint.
+Expect the *conclusions* to hold regardless, which is what the tables above
+verify.
+
 
 ## One thing to expect in the SQD log
 

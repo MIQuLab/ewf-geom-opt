@@ -13,8 +13,7 @@
 # system per geometry.  That makes this the most deterministic of the three
 # and the sharpest test of the packaging change.
 #
-# The one structural difference from ../Legacy_Code/Unfragmented_SCI/'s is
-# the last line: `ewf-geom-opt` (a console script from the installed package)
+# Note the last line: `ewf-geom-opt` (a console script from the installed package)
 # rather than `python EWF-CI_Geom_Opt_HPC.py` (a file in this directory).
 # Everything else here is site setup.
 
@@ -39,7 +38,7 @@ unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK
 export PYTHONUNBUFFERED=1
 
 # --- the environment ewf-geom-opt is installed into -------------------------
-# <-- UPDATE both lines.  The legacy scripts needed nothing here: they ran a
+# <-- UPDATE both lines.  The published runs' scripts needed nothing here: they ran a
 # driver file sitting in the run folder, so any interpreter carrying the
 # dependencies would do.  Here the driver IS the installed package, so the
 # right environment has to be active before `ewf-geom-opt` resolves at all.
@@ -54,12 +53,12 @@ export PATH="$SBDENV/bin:$PATH"
 export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
 export HYDRA_LAUNCHER=fork
 
-# Record what actually ran, so a surprising comparison against Legacy_Code/
-# can be traced to an environment rather than to the code.  The `install`
+# Record what actually ran, so a surprising number can be traced to an
+# environment rather than to the code.  The `install`
 # line is the point of this whole exercise: it must show a path under
 # site-packages.  A path inside the repository means the environment carries
 # an EDITABLE install, which tests almost nothing about packaging -- the
-# driver would then be the same working-tree file the legacy runs used.
+# driver would then be the same working-tree file the published runs used.
 {
   echo "host      : $(hostname)"
   echo "date      : $(date -u +%Y-%m-%dT%H:%M:%SZ)"

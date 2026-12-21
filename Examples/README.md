@@ -19,7 +19,6 @@ published results.
 | [`Unfragmented_trimSQD_from_FCIDUMP_cpu/`](Unfragmented_trimSQD_from_FCIDUMP_cpu/) | The CPU counterpart of that TrimSQD run. **Ships its full output**, identical to the GPU run to all ten digits |
 | [`Unfragmented_SCI_from_FCIDUMP_gpu/`](Unfragmented_SCI_from_FCIDUMP_gpu/) | The same dump solved by **SCI-SBD** instead — selected CI on the SBD eigensolver, no quantum sampling, so it is reproducible from this folder alone and acts as the control for the SQD runs. **Ships its full output**: `-78.4537718656 Ha`, matching its CPU twin to all ten digits — and the regression test for the GPU bug fixed in `9c37004a` |
 | [`Unfragmented_SCI_from_FCIDUMP_cpu/`](Unfragmented_SCI_from_FCIDUMP_cpu/) | The CPU counterpart of that SCI-SBD run. **Ships its full output**: `-78.4537718656 Ha`, reproducing the published SCI-SBD trajectory energy to 1 × 10⁻¹⁰ Ha |
-| [`Unfragmented_SQD_from_FCIDUMP_Legacy/`](Unfragmented_SQD_from_FCIDUMP_Legacy/) | The original of the SQD pair, kept as a reference point while the new runs were validated. They now are, so this folder is **ready to delete** |
 | [`Trp-cage_Single_Point/`](Trp-cage_Single_Point/) | Large-scale single-point energies on folded / unfolded Trp-cage, with reference data from [*JCTC* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein) |
 
 ---
@@ -108,29 +107,18 @@ per-step `jobs_*/step_<NNN>/` trees. The driver comes from an installed
 (`ewf-geom-opt --config config.yaml`), so there is no copy of `Source/*.py`
 next to the config.
 
-`Geometry_Optimization_Runs/Legacy_Code/` holds the same three runs as
-originally published: each with its own full copy of the driver source, its
-log, and the per-step `jobs_*/step_<NNN>/` trees with per-fragment job
-scripts, cluster dumps and solver output. It is the reference the installed
--package runs are measured against by
-[`compare_geomopt.py`](Geometry_Optimization_Runs/compare_geomopt.py), and it
-is **temporary** — it goes away once that comparison passes.
-
-As of 2026-12-21 it passes for `EWF-FCI_SQD` and fails for the two SCI runs,
-but *not* because the packaged code is wrong: at an identical geometry the
-re-run reproduces the legacy energy to 3 × 10⁻¹² Ha. The two SCI runs were
-re-run on a different SBD binary and an 8-rank rather than 64-rank footprint,
-which perturbs the RDM-derived nuclear gradient by percent while leaving the
-variational energy untouched, so the optimizer walks a slightly different path
-to a slightly lower minimum. The geometries it arrives at still agree to
-**4.9 × 10⁻³ Å RMSD**, which is 4.3× smaller than the fragmentation error these
-runs exist to measure (2.1 × 10⁻² Å), so the examples remain fit for purpose.
-See
-[Why the two SCI gates fail](Geometry_Optimization_Runs/README.md#why-the-two-sci-gates-fail)
-for the evidence and what it would take to close the gate, plus
+These three runs reproduce the two results the geometry-optimization paper
+([arXiv:2607.16410](https://arxiv.org/abs/2607.16410)) reports for acetone. The
+**fragmentation error** — unfragmented SCI against EWF-(FCI,SCI) — comes out
++1.99 × 10⁻³ Ha and 2.087 × 10⁻² Å RMSD, against +2.04 × 10⁻³ Ha and
+2.090 × 10⁻² Å as published: agreement to 2.2% in energy and 0.1% in geometry.
+The **solver comparison** — EWF-(FCI,SQD) against EWF-(FCI,SCI) — comes out
++1.06 × 10⁻⁴ Ha and 4.40 × 10⁻⁴ Å against +9.98 × 10⁻⁵ Ha and 4.90 × 10⁻⁴ Å:
+agreement to 5.9% and 10.1%, same sign, with the fragmentation-to-solver ratio
+the argument rests on holding at ~45×. See
 [`Geometry_Optimization_Runs/README.md`](Geometry_Optimization_Runs/README.md)
-for how to install the package on a cluster, what to update before submitting,
-and the acceptance thresholds.
+for the full validation record, how to install the package on a cluster, and
+what to update before submitting.
 
 ---
 

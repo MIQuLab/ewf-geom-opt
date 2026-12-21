@@ -106,7 +106,7 @@ cd ewf-geom-opt
 git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
 ```
 
-You still get `Source/`, `Utilities/`, `tests/`, `Documentation/`, `Examples/HPC_Settings/` and the whole of `Examples/Geometry_Optimization_Runs/` (acetone, including `Legacy_Code/`), so `pip install -e .` and every acetone example work normally. Add `--depth 1` if you do not need history. To bring Trp-cage back later, `git sparse-checkout disable`.
+You still get `Source/`, `Utilities/`, `tests/`, `Documentation/`, `Examples/HPC_Settings/` and the whole of `Examples/Geometry_Optimization_Runs/` (acetone), so `pip install -e .` and every acetone example work normally. Add `--depth 1` if you do not need history. To bring Trp-cage back later, `git sparse-checkout disable`.
 
 > **`-b packaging` is required for now.** `pyproject.toml` lives on the `packaging` branch and the default branch is still `main`, so a clone without `-b` checks out `main` — which has no `pyproject.toml`, and `pip install -e .` then fails with *"does not appear to be a Python project"*. Already cloned without it? `git checkout packaging` in place is enough; the sparse configuration carries over. Drop the flag once `packaging` is merged.
 

@@ -35,11 +35,10 @@
 # the driver comes from an installed `ewf-geom-opt` and is launched through
 # its console script (see submit_slurm_CCF_gpu.sh).
 #
-# THIS RUN IS NOT PART OF THE REPRODUCTION GATE
+# THIS RUN REPRODUCES NO PUBLISHED NUMBER
 # ---------------------------------------------------------
-# compare_geomopt.py checks the three folders that have a Legacy_Code/
-# counterpart.  TrimSQD has none -- it did not exist when those runs were
-# published -- so this folder is a DEMONSTRATION, not a gate.  Its useful
+# TrimSQD did not exist when the acetone runs were published, so it has no
+# published counterpart.  This folder is a DEMONSTRATION.  Its useful
 # comparison is against ../EWF-FCI_SQD/ run on the same geometry: same FCI
 # layer, same ext-SQD stage, one cluster's loop schedule changed.
 #
@@ -53,19 +52,17 @@
 #      STATISTICALLY EQUIVALENT on a single point; see
 #      Test_Engine_Upstream_Against_Legacy/README.md.)
 #   2. `sample_on_the_fly: true` -- the bitstrings are measured fresh on
-#      hardware.  The legacy run's samples came off ibm_cleveland on a
+#      hardware.  The published run's samples came off ibm_cleveland on a
 #      particular day and its batch sub-sampling was unseeded, so its
 #      trajectory is one stochastic draw that no rerun can repeat.  The
-#      legacy count_dict.txt files are still archived under
-#      Legacy_Code/EWF-FCI_SQD/jobs_EWF/step_*/sqd_scratch_*/ if a
-#      deterministic replay is ever wanted instead.
+#      a deterministic replay would need the original count_dict.txt files,
+#      which are not shipped with this folder.
 #
 # So the acceptance test here is STATISTICAL, not exact: same step count (4),
 # optimized geometry inside the SQD noise floor, final energy inside the
-# batch scatter.  compare_geomopt.py applies the loose thresholds to this run
-# and the tight ones to the other two.
+# batch scatter.
 # For orientation only (NOT an acceptance threshold for this folder): the
-# legacy two-layer SQD run converged in 4 cycles at E = -189.8153048811 Ha,
+# published two-layer SQD run converged in 4 cycles at E = -189.8153048811 Ha,
 # |grad| = 1.7058e-03.
 #
 # PREREQUISITE: `sample_on_the_fly: true` needs an IBM Quantum account
@@ -95,9 +92,8 @@ calculation:
   charge: 0                      # <-- UPDATE if non-neutral
   spin: 0                        # closed-shell required (esp. true_unfragmented)
   symmetry: false
-  # jobs_EWF, not the template's 'jobs': this is the workdir the legacy run
-  # actually used (see Legacy_Code/EWF-FCI_SQD/jobs_EWF/), and keeping it
-  # identical is what lets compare_geomopt.py line the two up step by step.
+  # jobs_EWF, not the template's 'jobs': this is the workdir the published
+  # acetone run used, and the one the output shipped here sits in.
   workdir: jobs_EWF
   fci_conv_tol: 1.0e-12
   # Workflow-level restart: when true (or when the driver is invoked with
@@ -122,10 +118,10 @@ hf:
 
 # Slurm resources for the fragmented DUMP + solve waves.
 slurm:
-  # ABSOLUTE path, not the bare 'python' the legacy runs used.  Each
+  # ABSOLUTE path, not a bare 'python'.  Each
   # per-fragment worker is launched as `<python_executable> <driver path>`,
   # and with the package installed into its own environment the worker's
-  # PATH is whatever the compute node happens to give it -- the legacy runs
+  # PATH is whatever the compute node happens to give it -- the published runs
   # worked only because the login shell's PATH already carried the env.
   # Naming the interpreter removes that dependency entirely.
   python_executable: /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/python   # <-- UPDATE to the env ewf-geom-opt is installed into
@@ -271,7 +267,7 @@ sqd:
   # calculation.restart flag (or --restart on the CLI); per-solver
   # restart knobs are intentionally not exposed here.  See the header of
   # calculation.restart in the 'calculation:' block above.
-  # REQUIRED here, unlike in the legacy example: restart under the upstream
+  # REQUIRED here, unlike under `engine: legacy`: restart under the upstream
   # engine is a *replay* of qiskit-addon-sqd's loop, which reconstructs the
   # same subspaces only from a fixed seed.  The driver refuses
   # `engine: upstream` + --restart without one.  It costs nothing with live
@@ -290,7 +286,7 @@ sqd:
   # per_fragment_samples:
   #   0: /path/to/cluster_0_count_dict.txt
   #   1: /path/to/cluster_1_count_dict.txt
-  qiskit_backend: ibm_cleveland   # <-- UPDATE/CONFIRM: the backend the legacy run used; check it is still available to your account
+  qiskit_backend: ibm_cleveland   # <-- UPDATE/CONFIRM: the backend the published run used; check it is still available to your account
   default_shots: 100000           # shots per Qiskit SamplerV2 job
   n_reps: 1                       # LUCJ ansatz repetitions
   maximum_alpha_beta_connections: 4   # max LUCJ alpha-beta interaction pairs (placed on orbitals 0,4,8,...); caps the alpha-beta coupling qubits
