@@ -217,9 +217,10 @@ Three things those numbers settle. **Trimming is nearly free here**: TrimSQD
 costs 8 × 10⁻⁶ Ha against standard batching while halving the wide-call work.
 **The predicted schedules are what ran**: standard made five uniform calls of
 four subspaces, trim made ten alternating `[4, 1, 4, 1, …]`, exactly as the
-TrimSQD READMEs describe. And **SCI-SBD reproduced the published trajectory
-energy to 1 × 10⁻¹⁰ Ha**, which retires the caveat in its README about the
-unrecorded `sci_select_cutoff`.
+TrimSQD READMEs describe. And **SCI-SBD reproduces the published trajectory
+energy to 1 × 10⁻¹⁰ Ha** on both CPU and GPU — agreement at the tenth decimal
+place, which also pins down the `sci_select_cutoff` behind the published run as
+the `1.0e-3` shipped here, since that value is recorded nowhere else.
 
 The sixth, `Unfragmented_SCI_from_FCIDUMP_gpu`, is also the **regression test
 for commit `9c37004a`**. On 2026-12-20 it segfaulted, along with every other

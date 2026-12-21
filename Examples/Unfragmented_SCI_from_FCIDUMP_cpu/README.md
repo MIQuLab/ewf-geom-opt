@@ -88,13 +88,16 @@ propagate silently into any single point built on it.
 
 **For this solver that frame is more than a geometry.** `-78.4537718655 Ha` is
 itself an *unfragmented SCI-SBD* energy on this system, at this geometry, in
-this basis — which is to say, the number this run is expected to reproduce. The
-SQD examples have no such prior: nothing in the repository has solved their
-Hamiltonian their way before. One caveat before treating it as a hard gate: the
-`sci_select_cutoff` behind the published trajectory is **not recorded in this
-repository**, and the selected-CI energy is a function of it. Agreement to a few
-tenths of a mHa says the path is sound; an exact match would additionally mean
-the cutoff happened to be the `1.0e-3` shipped here.
+this basis — the same quantity this example computes. **This run reproduces it
+to 1 × 10⁻¹⁰ Ha**, which is what makes this folder the one FCIDUMP example with
+a published number to check against; the SQD examples have no such counterpart,
+because nothing in the repository has solved their Hamiltonian their way before.
+
+That match also settles what the cutoff behind the published run was. The
+`sci_select_cutoff` is not recorded anywhere in this repository, and a
+selected-CI energy is a function of it, so agreement to a few tenths of a mHa
+would have said only that the path is sound. Agreement at the tenth decimal
+place says more: the cutoff was the `1.0e-3` shipped here.
 
 ---
 
@@ -111,13 +114,13 @@ All at the same geometry and basis, so they are directly comparable. Produced by
 | CCSD | `-78.4544949346` | `+0.844` | |
 | CCSD(T) | `-78.4550511852` | `+0.287` | brackets FCI from the single-reference side |
 | **FCI (exact)** | **`-78.4553385641`** | `0` | **the answer SCI-SBD is converging toward** |
-| *prior SCI-SBD* | *`-78.4537718655`* | *`+1.567`* | *not a reference — the number this run should reproduce (see above)* |
+| *published SCI-SBD* | *`-78.4537718655`* | *`+1.567`* | *the same method at the same cutoff, so not an independent check — **reproduced by this run**, see Status* |
 
 Correlation energy is `-0.1525459369` Ha. The FCI solve took 415 s over
 1.31 × 10⁸ determinants, peaking around 22 GiB.
 
-**Read the two bottom rows together.** FCI is the exact answer; the prior
-SCI-SBD value is what *this method at some cutoff* achieved on the way to it.
+**Read the two bottom rows together.** FCI is the exact answer; the published
+SCI-SBD value is what *this method at this cutoff* achieves on the way to it.
 A selected-CI energy is variational, so it must land **above** `-78.4553385641`
 — a result below the FCI line is a bug, not a better answer, and is the single
 most useful check on this run. The gap to FCI is the selection error, and it
