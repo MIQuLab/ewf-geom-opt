@@ -1,0 +1,137 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Entries describe what changed for someone *using* the driver — a new config
+key, a changed default, a fixed failure mode — rather than the commits that
+produced it. Dates are the date the work landed on `main`.
+
+## [Unreleased]
+
+Nothing yet.
+
+## [0.1.0] - 2026-12-21
+
+First packaged release. Before this, the driver ran only as a checkout of
+`Source/` with the working directory set by hand; it is now an installable
+distribution with console scripts, while the flat-file layout keeps working
+unchanged.
+
+The scientific results are unaffected. The acetone and Trp-cage examples
+shipped here reproduce the published numbers, and both conclusions the paper
+rests on were re-measured against the repackaged code:
+
+| | published | re-run | absolute difference |
+|---|---|---|---|
+| Fragmentation error | +2.037e-03 Ha / 2.090e-02 Å | +1.992e-03 Ha / 2.087e-02 Å | **4.5e-05 Ha** / 3.0e-05 Å |
+| SQD-vs-SCI solver comparison | +9.980e-05 Ha / 4.899e-04 Å | +1.057e-04 Ha / 4.403e-04 Å | **5.9e-06 Ha** / 5.0e-05 Å |
+
+Those energy differences are **0.028 and 0.0037 kcal/mol** — 35× and 270×
+below chemical accuracy — and the geometry differences are hundredths of a
+milliångström. The re-run reproduces both conclusions.
+
+Expressed as percentages the same numbers read 2.2% and 5.9%, but that is a
+percentage *of an already-tiny difference*, and it is the expected behaviour
+rather than a discrepancy to explain away: **SQD samples the quantum
+distribution, so a re-run draws a new sample and carries stochastic variation
+by construction.** Agreement at the microhartree level across an independent
+re-sampling is the result worth reading here.
+
+### Added
+
+- **Pip-installable package.** `pyproject.toml` declares the distribution
+  `ewf-geom-opt`, importable as `ewf_geom_opt`, without moving `Source/`. Both
+  layouts work: an installed package and a flat checkout, bridged by
+  `Source/__init__.py`.
+- **Five console scripts**: `ewf-geom-opt`, `ewf-setup`, `ewf-hpc-setup`,
+  `ewf-bulk-setup`, `ewf-jobs-check`. Each is a drop-in substitute for running
+  the corresponding file from a checkout.
+- **`Utilities/` packaged** as `ewf_geom_opt.utilities`, so an installed
+  package alone can bootstrap a cluster.
+- **Upstream SQD engine** (`sqd.engine: upstream`), running
+  `qiskit-addon-sqd`'s own configuration-recovery loop beside the existing
+  `legacy` engine, which remains the default. Supports batching
+  (`sqd.batching: standard | trim`, the latter via `trim.TrimPolicy` from
+  `qiskit-addon-sqd` 0.14.1), pins the Hartree–Fock determinant into every
+  subspace to match the legacy engine, and supports restart as a
+  fingerprint-verified replay.
+- **`sqd.trim_norb_threshold`**, splitting one run's SQD clusters into a
+  standard band and a TrimSQD band by orbital count.
+- **Job-scheduler layer** (`job_scheduler`) separating the scheduler-specific
+  part of a generated job script — resource header, job-id and task-count
+  variables, submit command, transient-error rules — from the common body,
+  with **Slurm and LSF back ends**. `ewf-jobs-check` diagnoses LSF runs as
+  well as Slurm.
+- **`prune_scratch`** extended to the `SCI_SBD` path and the upstream SQD
+  engine through a shared `scratch_pruning` module, so `sqd.prune_scratch` and
+  `sbd.prune_scratch` cannot drift apart. The upstream engine prunes in two
+  stages, because a restart replays the loop and needs the per-batch
+  wavefunctions until a loop-completion record exists.
+- **GPU SBD `mem:separate` support** on nodes without HMM: the rank split is
+  derived from `gpus_per_batch * cpus_per_gpu` rather than hardcoded, OMP
+  threads are forced to ≥ 2, and `mpi_flavor` selects the launcher's argument
+  style.
+- **Opt-in out-of-memory retry** for ext-SQD, resubmitting a failed job on
+  more GPUs; and resubmission of an SBD job after a transient scheduler
+  failure.
+- **Packaging smoke suite** (`tests/`, standard-library `unittest`) and a CI
+  workflow running it on both install modes and on Python 3.10 and 3.14,
+  including an SQD regression fixture built from the published JCTC campaign.
+- **Examples**: four acetone geometry-optimization runs (`EWF-FCI_SQD`,
+  `EWF-FCI_SQD_trimSQD`, `EWF-FCI_SCI`, `Unfragmented_SCI`), six unfragmented
+  FCIDUMP examples covering SQD, TrimSQD and SCI-SBD on CPU and GPU, a
+  reproduction of the JCTC 2026 Trp-cage data from the stored files, and a
+  CCSD T1/D1 multireference diagnostic over all 303 Trp-cage clusters.
+- **Documentation**: `Documentation/INSTALL_SBD.md` (building SBD, CPU and
+  GPU), the two install profiles, how to clone without the archived Trp-cage
+  campaign, and the split-import hazard the flat-mode bridge creates.
+- This `CHANGELOG.md`.
+
+### Changed
+
+- `run_mode: fcidump` examples use `sqd.engine: upstream` rather than relying
+  on the legacy-engine fallback.
+- The shipped CCF inputs point at MIQuLab's **shared December 2026 SBD
+  deployment** under `/mnt/isilon/w_ccls/merzklab/Softwares` instead of
+  individual personal builds.
+- `calculation_setup.py` asks whether a cluster's run folders use the
+  installed package or flat `Source/` copies.
+- The Trp-cage directories are named for **what they are and when they ran**
+  (`GPU_SBD_Tight_Davidson_July_2026/`, `T1_Diagnostic_November_2026/`)
+  rather than `Latest_Implementation/` and `t1-diagnostic-run/`, which stopped
+  being accurate once the code moved on.
+
+### Fixed
+
+- **`SCI_SBD` on GPU failed with a `mem:separate` segfault**, because
+  `external_sci.py` did not pass the SBD rank split that `sqd_solver.py`
+  already passed. Both builders now always pass it on GPU.
+- **`pip install -e .` could not resolve its dependencies.** PyPI's `pyci` is
+  an unrelated CI server — the correct distribution is `qc-pyci` — and
+  `vayesta` is not on PyPI at all, so it is no longer declared as a pip
+  dependency and is installed from git.
+- `.gitignore` patterns with trailing comments matched nothing.
+- `sqd_solver` diagnostics were written to a logger that was never passed, so
+  roughly two dozen messages never reached the log.
+- Vayesta's argument parser intercepted the driver's own command line.
+- CI could not check this repository out at all: `sparse-checkout` prunes the
+  working tree but not the fetch, so every job downloaded all ~6.9 GB of a
+  commit's blobs and `actions/checkout` failed with `early EOF` /
+  `fetch-pack: invalid index-pack output`. The checkout steps now pass
+  `filter: blob:none`.
+
+### Removed
+
+- `Examples/Geometry_Optimization_Runs/Legacy_Code/` (3068 files, 528 MB) and
+  `Examples/Unfragmented_SQD_from_FCIDUMP_Legacy/`. The shipped examples are
+  now the canonical reference; the comparisons those folders existed to
+  support survive as recorded numbers in
+  `Examples/Geometry_Optimization_Runs/README.md`.
+- `Examples/Geometry_Optimization_Runs/compare_geomopt.py`, which existed only
+  to diff against `Legacy_Code/` through a hardcoded path.
+
+[Unreleased]: https://github.com/MIQuLab/ewf-geom-opt/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/MIQuLab/ewf-geom-opt/releases/tag/v0.1.0

@@ -128,6 +128,7 @@ Copying `Source/*.py` into the run folder and calling `python EWF-CI_Geom_Opt_HP
 | [`tests/`](tests/) | Packaging smoke suite — standard-library `unittest`, no framework needed: `python -m unittest discover -s tests` |
 | [`Documentation/`](Documentation/) | Full documentation, split by topic (see *Documentation* below) |
 | [`Documentation/Images/`](Documentation/Images/) | Centralized image folder — every figure referenced from any README in this repository lives here |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes: what changed for users of the driver, newest first |
 
 ### Source files
 
