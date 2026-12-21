@@ -40,7 +40,7 @@ published side from all 304 per-cluster `config.yaml` files under
 | SBD processor | **CPU** (`cpus_per_batch: 24`–`48`) | **GPU** (`proc_type: 1`, 1 GPU + 4 CPU ranks per batch) |
 | Davidson tolerance | **`1e-4`** — the binary's default, set by no config key | **`1e-5`**, set explicitly |
 | HF determinant | **not pinned** — the option did not exist | **pinned into every subspace** (`add_hf_string: true`) |
-| Sampling budget | **10 batches × 3000 samples** | **4 batches × 2000 samples** |
+| Sampling | **3000 samples; 10 batches** | **2000 samples; 4 batches** |
 | Energy assembly | **partitioned cumulant** (as `sum_ene.py`) | **`cluster_energy`** |
 | SBD binary | three *different* personal builds across the 304 clusters | one build, `…/Zhen/sbd-main/apps/test/diag` |
 
@@ -61,11 +61,15 @@ where sampling is thinnest, which is again the large clusters, so its effect and
 the tolerance effect are **confounded** in the comparison below — neither this
 README nor the data separates them.
 
-**3. The sampling budget is smaller, not larger.** 10 × 3000 = 30,000 samples
-per iteration became 4 × 2000 = 8,000, a **3.75× reduction** — and the energies
-still improved. Pinning HF and converging the Davidson evidently bought more
-than three quarters of the samples were worth. This also means the comparison is
-*not* a clean eigensolver-only experiment.
+**3. The sampling is thinner, not richer.** Samples per batch went from
+**3000 to 2000** and the number of batches from **10 to 4**. Each batch is
+diagonalized separately, so these do not multiply into one subspace: the right
+reading is that every diagonalization now sees a third fewer samples, and there
+are fewer independent attempts at it per iteration. By either measure the
+re-run had *less* to work with — and the energies still came out lower. Pinning
+HF and converging the Davidson evidently bought more than the samples they
+replaced. This also means the comparison is *not* a clean eigensolver-only
+experiment.
 
 **4. The energy assembly route differs.** The published ΔE is a partitioned
 cumulant; the re-run reports `assembly: cluster_energy`. That is a different
@@ -110,7 +114,7 @@ Both curves are ext-SQD data and share the same published per-cluster CCSD
 reference, so the *reference* is held fixed. The two runs themselves differ in
 all five respects listed above, so the gap between the curves is **not** an
 eigensolver-only measurement — tolerance, the pinned HF determinant and the
-smaller sampling budget all contribute, and the data here does not separate
+thinner sampling all contribute, and the data here does not separate
 them.
 
 > **The figure legends still read "Latest Implementation".** They were rendered
@@ -198,9 +202,9 @@ early; the other 31 are consistent with it, not confirmed). See the folder's REA
 How this relates to the comparison above: at the published tolerance (1e-4), 272 of the 304 published ext-SQD
 runs had converged, and converging the other 32 changes ΔE from 55.43 to 55.57 kcal/mol (6-digit integrals,
 CLUST_0104 at full precision). `GPU_SBD_Tight_Davidson_July_2026/` differs from the published runs in all five
-respects listed at the top of this README — Davidson tolerance, the pinned HF determinant, a 3.75× smaller
-sampling budget, its own SQD runs and subspaces, and its assembly route; how much of the change from 55.43 to
-52.89 comes from each has not been determined.
+respects listed at the top of this README — Davidson tolerance, the pinned HF determinant, thinner sampling
+(2000 per batch over 4 batches, against 3000 over 10), its own SQD runs and subspaces, and its assembly route;
+how much of the change from 55.43 to 52.89 comes from each has not been determined.
 
 ---
 

@@ -262,9 +262,9 @@ the other.
 `GPU_SBD_Tight_Davidson_July_2026/` and `JCTC_2026/` describe the same chemistry
 through two generations of the code. **Every directory here is a dated snapshot,
 not the current `Source/`** — the July 2026 re-run differs from the published one
-in five respects (GPU SBD, Davidson `1e-5`, HF pinned into every subspace, a
-3.75× smaller sampling budget, and a different assembly route), so the pair
-measures the combined effect of those changes rather than any one of them. See
+in five respects (GPU SBD, Davidson `1e-5`, HF pinned into every subspace,
+thinner sampling, and a different assembly route), so the pair measures the
+combined effect of those changes rather than any one of them. See
 [`Trp-cage_Single_Point/README.md`](Trp-cage_Single_Point/README.md).
 
 ### Reference
