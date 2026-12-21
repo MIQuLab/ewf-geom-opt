@@ -19,9 +19,9 @@ sbatch submit_slurm_CCF_gpu_hf.sh      # in each conformer directory
 |---|---|---|
 | **T1** | ‖t₁‖_F ⁄ √N, N = 2·n_occ correlated electrons | 0.02 |
 | **D1** | largest singular value of t₁ | 0.05 |
-| `max\|t1\|` | largest single amplitude, with its (occ, vir) indices | — |
-| natural occupations | largest deviation of a cluster natural occupation from 0 or 2 | — |
-| `\|c0\|` | reference weight — **CI solvers only**, see below | — |
+| `max\|t1\|` | largest single amplitude, with its (occ, vir) indices | no threshold |
+| natural occupations | largest deviation of a cluster natural occupation from 0 or 2 | no threshold |
+| `\|c0\|` | reference weight — **CI solvers only**, see below | no threshold |
 
 T1 is the Lee–Taylor diagnostic as implemented in
 `vayesta.ewf.EWF.t1_diagnostic`. D1 (Janssen–Nielsen) is reported alongside it
