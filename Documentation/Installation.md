@@ -23,10 +23,8 @@ conda activate ewf
 #    this compiles only Vayesta itself.
 pip install git+https://github.com/BoothGroup/Vayesta.git
 
-# 3. This package.  -b packaging is required until that branch merges:
-#    pyproject.toml is not on main, so a default clone fails with
-#    "does not appear to be a Python project".
-git clone -b packaging https://github.com/MIQuLab/ewf-geom-opt.git
+# 3. This package.
+git clone https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 pip install -e ".[sella]"            # or ".[sella,sqd]" -- see "Which extras" below
 ```
@@ -104,20 +102,12 @@ budget roughly twice that on disk once git objects under `.git/` are counted.
 If you are not re-running Trp-cage, leave it out:
 
 ```bash
-git clone -b packaging --filter=blob:none --sparse \
+git clone --filter=blob:none --sparse \
     https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
 ```
 
-- `-b packaging` is **required for now.** The packaging work — `pyproject.toml`
-  included — lives on the `packaging` branch, and the repository's default
-  branch is still `main`. Clone without `-b` and you get `main`, where there is
-  no `pyproject.toml` at all, so `pip install -e .` fails with
-  `does not appear to be a Python project: neither 'setup.py' nor
-  'pyproject.toml' found`. If you already cloned without it, no need to start
-  over — `git checkout packaging` in the existing clone is enough, and the
-  sparse configuration carries over. Drop `-b packaging` once it is merged.
 - `--filter=blob:none` makes it a *partial* clone: file contents are fetched
   on demand rather than up front, so the excluded 6.7 GB is never downloaded.
   GitHub supports this; some other hosts and `file://` paths do not, and git

@@ -49,9 +49,7 @@ conda activate ewf
 # the repository (scikit-build-core -- hence the compilers above)
 pip install git+https://github.com/BoothGroup/Vayesta.git
 
-# -b packaging is required until that branch merges: pyproject.toml is not on
-# main, so a default clone fails with "does not appear to be a Python project"
-git clone -b packaging https://github.com/MIQuLab/ewf-geom-opt.git
+git clone https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 
 # pick ONE, by which cluster solvers you intend to run:
@@ -97,12 +95,12 @@ The `sqd` extra is what pulls in Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd
 
 > **⚠️ On macOS, `qc-pyci` installs successfully and then cannot be imported.** It ships no macOS wheels, and its sdist contains a *prebuilt Linux `_pyci.so`* instead of compiling its C++ — so pip happily repackages an ELF binary into a `macosx_arm64` wheel and `import pyci` dies with `slice is not valid mach-o file`. Building from the repository does not help (its `setup.py` compiles nothing), and the real `make` build fails against libc++. **ext-SQD is Linux-only.** On macOS set `sqd.ext_sqd: false`; PyCI is imported lazily, so everything else — plain SQD, all classical solvers, the test suite — works without it. [Details](Documentation/Installation.md#-macos-qc-pyci-cannot-be-made-to-work-so-ext-sqd-is-linux-only).
 
-### Cloning without the 6.4 GB Trp-cage archive
+### Cloning without the 6.7 GB Trp-cage archive
 
-A full clone is **~6.9 GB**, of which `Examples/Trp-cage_Single_Point/` is **6.4 GB** — the archived miniprotein campaign. If you are not re-running Trp-cage, skip it and you are down to **~470 MB** of files plus ~370 MB under `.git/` (**~840 MB on disk**):
+A full clone is **~7.7 GB** of tracked content, of which `Examples/Trp-cage_Single_Point/` is **6.7 GB** — the archived miniprotein campaign. If you are not re-running Trp-cage, skip it and you are down to about **960 MB** of checked-out files:
 
 ```bash
-git clone -b packaging --filter=blob:none --sparse \
+git clone --filter=blob:none --sparse \
     https://github.com/MIQuLab/ewf-geom-opt.git
 cd ewf-geom-opt
 git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
@@ -110,7 +108,6 @@ git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
 
 You still get `Source/`, `Utilities/`, `tests/`, `Documentation/`, `Examples/HPC_Settings/` and the whole of `Examples/Geometry_Optimization_Runs/` (acetone), so `pip install -e .` and every acetone example work normally. Add `--depth 1` if you do not need history. To bring Trp-cage back later, `git sparse-checkout disable`.
 
-> **`-b packaging` is required for now.** `pyproject.toml` lives on the `packaging` branch and the default branch is still `main`, so a clone without `-b` checks out `main` — which has no `pyproject.toml`, and `pip install -e .` then fails with *"does not appear to be a Python project"*. Already cloned without it? `git checkout packaging` in place is enough; the sparse configuration carries over. Drop the flag once `packaging` is merged.
 
 ### Without installing at all
 

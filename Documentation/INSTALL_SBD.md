@@ -216,7 +216,7 @@ Every other row must show `ok` with an energy of -78.0608169231790x. Any other f
 
 ## 6. Get the MIQuLab changes
 
-MIQuLab needs the GPU-SBD changes in `Source/sqd_solver.py` **and `Source/external_sci.py`** (both must always pass a rank split on GPU) and `Source/calculation_setup.py` (GPU threads >= 2, `mpi_flavor` hint, GPU comm-size lines). Use a version of `ewf-geom-opt` that includes them: branch `gpu-sbd-separate-mem`, or `packaging` once that branch is merged.
+MIQuLab needs the GPU-SBD changes in `Source/sqd_solver.py` **and `Source/external_sci.py`** (both must always pass a rank split on GPU) and `Source/calculation_setup.py` (GPU threads >= 2, `mpi_flavor` hint, GPU comm-size lines). All of them are on `main`.
 
 > **`external_sci.py` was fixed later than `sqd_solver.py`, and the gap had teeth.** There are two SBD command builders — `sqd_solver.py` for `SQD`, `external_sci.py` for `SCI_SBD` and `FCI_SBD` — and only the first originally passed the split on GPU. The second gated it on `proc_type == 0`, on the belief that "the comm_size options are ignored in GPU runs". They are not ignored: omitting them makes SBD fall back to `1/1/1`, so `h_comm_size = nranks`, and `build_gpu_sep` segfaults.
 >

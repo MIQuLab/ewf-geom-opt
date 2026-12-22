@@ -66,11 +66,7 @@ install has to be a **real** one. An editable install (`pip install -e .`)
 points straight back at `Source/`, which would not test packaging at all.
 
 ```bash
-# on CCF, from a checkout of the `packaging` branch -- and it must BE that
-# branch: pyproject.toml does not exist on main, so a clone without
-# `-b packaging` fails with "does not appear to be a Python project".
-# Already cloned?  `git checkout packaging` in place; sparse config carries over.
-git branch --show-current                  # expect: packaging
+# on CCF, from a checkout of the repository
 cd /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization
 
 conda create -n ewf-pkg --clone ewf        # or build the env from scratch
