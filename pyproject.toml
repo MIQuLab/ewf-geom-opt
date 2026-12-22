@@ -18,6 +18,29 @@ authors = [
 ]
 keywords = ["quantum chemistry", "embedding", "EWF", "SQD", "geometry optimization"]
 
+# Trove classifiers.  No "License ::" classifier: PEP 639 deprecated those in
+# favour of the license field above, and setuptools warns when one is present.
+# The Python list stops at 3.13 deliberately: that is the
+# real ceiling the binary dependencies impose (`qc-pyci` publishes no wheel
+# above cp313, `h5py` none above cp314), not the >=3.10 floor declared above.
+# Both Linux and macOS are listed because the classical route -- FCI / SCI /
+# SCI_SBD / FCI_SBD -- runs on either; only the `sqd` extra is Linux-only,
+# since qc-pyci ships a Linux `.so` inside its macOS wheel.  See
+# Documentation/Installation.md.
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+
 # Core -- always required.  Mirrors Documentation/Installation.md; keep the
 # two in step, since that file is what users actually read.
 dependencies = [
