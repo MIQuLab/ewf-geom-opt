@@ -1,5 +1,9 @@
 [build-system]
-requires = ["setuptools>=64", "wheel"]
+# setuptools>=77 is required for the PEP 639 SPDX `license` string and
+# `license-files` below; the older table form it replaces is deprecated.
+# pip builds in an isolated environment and fetches a current setuptools, so
+# this only matters to someone building with --no-build-isolation.
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +12,8 @@ version = "0.1.0"
 description = "Quantum-centric geometry optimization with wave-function-based embedding (EWF)"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Danil Kaliakin" },
     { name = "Akhil Shajan" },
