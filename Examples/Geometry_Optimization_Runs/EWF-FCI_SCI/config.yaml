@@ -12,7 +12,7 @@
 # submit_slurm_CCF_gpu.sh).  The run this folder ships is in jobs_EWF/.
 #
 # Every numerical setting below reproduces the published acetone run
-# (arXiv:2607.16410).  Result: converged in 4 cycles,
+# (doi:10.1021/acs.jctc.6c01608).  Result: converged in 4 cycles,
 # E = -189.8154091065 Ha, |grad| = 1.7015e-03.
 #
 # Review and UPDATE every line marked '<-- UPDATE' (paths, partitions) before

@@ -108,7 +108,7 @@ per-step `jobs_*/step_<NNN>/` trees. The driver comes from an installed
 next to the config.
 
 These three runs reproduce the two results the geometry-optimization paper
-([arXiv:2607.16410](https://arxiv.org/abs/2607.16410)) reports for acetone. The
+([*J. Chem. Theory Comput.* **2026**, DOI: 10.1021/acs.jctc.6c01608](https://doi.org/10.1021/acs.jctc.6c01608)) reports for acetone. The
 **fragmentation error** — unfragmented SCI against EWF-(FCI,SCI) — comes out
 +1.99 × 10⁻³ Ha and 2.087 × 10⁻² Å RMSD, against +2.04 × 10⁻³ Ha and
 2.090 × 10⁻² Å as published: agreement to 2.2% in energy and 0.1% in geometry.
@@ -126,7 +126,7 @@ what to update before submitting.
 
 [`Geometry_Optimization_Results/`](Geometry_Optimization_Results/) holds the optimized
 geometries for every molecule reported in the geometry-optimization paper
-([arXiv:2607.16410](https://arxiv.org/abs/2607.16410)) — 12 systems spanning water (3
+([*J. Chem. Theory Comput.* **2026**, DOI: 10.1021/acs.jctc.6c01608](https://doi.org/10.1021/acs.jctc.6c01608)) — 12 systems spanning water (3
 atoms) to menthone (29 atoms). Each molecule has its own folder holding one file per
 method: `ewf_geomopt_optim_SCI-SBD.xyz` for EWF-(FCI,SCI), `ewf_geomopt_optim_SQD.xyz` for
 EWF-(FCI,SQD), and `ewf_geomopt_optim_SCI-SBD_unfragmented.xyz` for the unfragmented SCI

@@ -183,7 +183,7 @@ rsync -av "$CCF/Unfragmented_SCI/" Unfragmented_SCI/
 ## 4. Validation
 
 These runs reproduce the two results the geometry-optimization paper
-([arXiv:2607.16410](https://arxiv.org/abs/2607.16410)) reports for acetone.
+([*J. Chem. Theory Comput.* **2026**, DOI: 10.1021/acs.jctc.6c01608](https://doi.org/10.1021/acs.jctc.6c01608)) reports for acetone.
 Both are comparisons *between* runs, which is what the paper's argument rests
 on — not the absolute energies, which depend on basis and solver settings.
 

@@ -13,7 +13,7 @@
 # ships is in jobs_TRUEUNFRAG/.
 #
 # Every numerical setting below reproduces the published acetone run
-# (arXiv:2607.16410), which this folder's output matches in geometry and in
+# (doi:10.1021/acs.jctc.6c01608), which this folder's output matches in geometry and in
 # step count.  One SCI_SBD solve on the whole 26-orbital system, no
 # fragmentation and no sampling, so this is the most deterministic of the
 # three and the sharpest test of the packaging change.

@@ -8,7 +8,7 @@ The same machinery also drives **large-scale single-point energy calculations**.
 
 *Left — a benzidine molecule with translucent colored spheres marking the EWF fragments. Center — the same molecule with red arrows showing nuclear gradients driving the optimization. Right — the Trp-cage protein used for the large-scale single-point demonstration.*
 
-- **This work** — Kaliakin, D.; Shajan, A.; Liang, F.; Li, Z.; Merz, K. M., Jr. *Quantum-Centric Geometry Optimization with Wave-Function-Based Embedding*. [arXiv:2607.16410](https://arxiv.org/abs/2607.16410)
+- **This work** — Kaliakin, D.; Shajan, A.; Liang, F.; Li, Z.; Merz, K. M., Jr. *Quantum-Centric Geometry Optimization with Wave-Function-Based Embedding*. [*J. Chem. Theory Comput.* **2026**, DOI: 10.1021/acs.jctc.6c01608](https://doi.org/10.1021/acs.jctc.6c01608)
 - **Trp-cage single-point simulations** — *Molecular Quantum Computations on a Protein*. [*J. Chem. Theory Comput.* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein)
 
 ---
@@ -212,8 +212,10 @@ This software is based on the methodology described by the developers in:
   title   = {{Quantum-Centric Geometry Optimization with Wave-Function-Based Embedding}},
   author  = {Kaliakin, Danil and Shajan, Akhil and Liang, Fangchun and
              Li, Zhen and Merz, Jr., Kenneth M.},
-  journal = {arXiv preprint arXiv:2607.16410},
+  journal = {Journal of Chemical Theory and Computation},
   year    = {2026},
-  url     = {https://arxiv.org/abs/2607.16410}
+  note    = {Articles ASAP},
+  doi     = {10.1021/acs.jctc.6c01608},
+  url     = {https://doi.org/10.1021/acs.jctc.6c01608}
 }
 ```
