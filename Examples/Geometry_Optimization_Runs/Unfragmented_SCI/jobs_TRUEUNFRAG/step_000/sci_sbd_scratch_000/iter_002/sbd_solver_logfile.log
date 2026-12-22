@@ -1,60 +1,35 @@
-"PluginInterface" error: Failure to initialize device 0: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 0: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 0: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 0: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 0: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 0: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 2: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 2: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 2: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 2: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 3: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 3: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 3: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 3: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 3: Error in cuDevicePrimaryCtxRetain: out of memory
- Elapsed time for helper construction 0.864803 (sec) 
- Elapsed time for init 0.015754 (sec) 
- Elapsed time for makeQChamDiagTerms 0.411103 (sec) 
- Davidson iteration 0.0 (tol=0.7477381074578391): -307.4827732021227
- Davidson iteration 0.1 (tol=0.335725142523957): -307.7154781744445 -305.503905053523
- Davidson iteration 0.2 (tol=0.1503463928776588): -307.749318036485 -305.8493637248664 -304.5892032903487
- Davidson iteration 0.3 (tol=0.05154477118619335): -307.7552849182744 -306.0007766528748 -304.7716599091029 -304.313920215556
- Davidson iteration 0.4 (tol=0.01812260099360865): -307.7560667121864 -306.2327498277394 -304.9270894238184 -304.6510217038482
- Davidson iteration 0.5 (tol=0.007319994620907643): -307.7561584138764 -306.4478880869669 -305.4621334735409 -304.7196734998432
- Davidson iteration 0.6 (tol=0.002659380343924139): -307.7561740477214 -306.5876741518186 -305.6894872394442 -304.9256168702101
- Davidson iteration 0.7 (tol=0.001075331005579306): -307.7561760363998 -306.7174331708459 -305.8188132073823 -305.1161100281034
- Davidson iteration 0.8 (tol=0.0003949679629511966): -307.7561763522002 -306.8349669035264 -306.0040767442188 -305.5534930096734
- Davidson iteration 0.9 (tol=0.0001445169543628311): -307.7561763998266 -306.8931402319267 -306.1457640005249 -305.6000883372259
- Davidson iteration 0.10 (tol=6.368185976042059e-05): -307.7561764064473 -306.9660426454842 -306.3877384936171 -305.7831793352591
- Davidson iteration 0.11 (tol=2.73475524982431e-05): -307.7561764075939 -307.020042152072 -306.5427231458339 -305.8995205493579
- Davidson iteration 0.12 (tol=1.071129588283219e-05): -307.7561764077859 -307.060528112137 -306.6263304155078 -305.9766952001208
- Davidson iteration 0.13 (tol=4.458369423592897e-06): -307.7561764078203 -307.1306509420176 -306.721496459448 -306.0897257309125
- Davidson iteration 0.14 (tol=2.075338161880336e-06): -307.7561764078273 -307.1793849074749 -306.8213060365944 -306.2996277878609
- Davidson iteration 0.15 (tol=1.070845989085001e-06): -307.7561764078292 -307.2232279801764 -306.935249269877 -306.5292103679811
- Davidson iteration 0.16 (tol=6.035216991181616e-07): -307.7561764078293 -307.3068165287513 -307.034059987642 -306.6679142786736
- Davidson iteration 0.17 (tol=3.550479642614437e-07): -307.7561764078292 -307.4107954582518 -307.1263972642806 -306.7883946953049
- Davidson iteration 0.18 (tol=1.817479644887977e-07): -307.7561764078297 -307.476735035152 -307.1779773251821 -306.8507777208982
- Davidson iteration 0.19 (tol=8.805374905612261e-08): -307.7561764078295 -307.5023902155859 -307.1925157880249 -306.8757294719609
- Davidson iteration 1.0 (tol=8.805375038882072e-08): -307.7561764078283
- Davidson iteration 1.1 (tol=4.201039947429334e-08): -307.7561764078283 -304.3974173668177
- Davidson iteration 1.2 (tol=2.079136001905292e-08): -307.7561764078283 -306.4982194130418 -302.2926960222322
- Davidson iteration 1.3 (tol=9.435301568359756e-09): -307.7561764078283 -306.9553061770472 -303.9937749943547 -301.9777514426877
- Elapsed time for davidson 94.035139 (sec) 
- Elapsed time for diagonalization 94.035782 (sec) 
- Elapsed time for mult 1.221249 (sec) 
- Energy = -307.7561764078318
- Elapsed time for measurement 0.076532 (sec) 
- Sample-based diagonalization: Energy = -307.7561764078318
- Sample-based diagonalization: density = [1.99999686248741,1.99997153016154,1.999968247766137,1.999968341079302,1.992504869943939,1.986983520351528,1.985796218156669,1.981185781415947,1.981767966681676,1.970421202909873,1.979605955303809,1.97657940328758,1.976394912284057,1.976350550045696,1.901557722853968,1.982782949175109,0.1079677232440171,0.02628234746086654,0.02592388947501585,0.02357074300961399,0.02141108867756396,0.01912245471323269,0.02223406458170105,0.01904181461246702,0.02232591276524494,0.02028392752884434
+ Elapsed time for helper construction 0.21944 (sec) 
+# initial vector source: default
+ Elapsed time for init 0.002647 (sec) 
+ Elapsed time for mult.Init() 0.05658999999999999 (sec) 
+ Elapsed time for makeQChamDiagTerms 0.019124 (sec) 
+ Davidson iteration 0.0 (tol=0.7488053536059941): -307.4827732021229
+ Davidson iteration 0.1 (tol=0.3388288361769526): -307.7157118672319 -305.4997307914999
+ Davidson iteration 0.2 (tol=0.1532895224392141): -307.7499975963434 -305.8510201225066 -304.5659669393864
+ Davidson iteration 0.3 (tol=0.05294363465959943): -307.75614821267 -306.0031195606957 -304.7602801171442 -304.266033325538
+ Davidson iteration 0.4 (tol=0.01871174594648902): -307.7569611555567 -306.2269749978592 -304.9185026173498 -304.6127194898808
+ Davidson iteration 0.5 (tol=0.007500844852695159): -307.7570579613042 -306.4368724868936 -305.4534048759492 -304.699181783616
+ Davidson iteration 0.6 (tol=0.002723692013574434): -307.7570744549409 -306.5764808809432 -305.6922039676167 -304.9123135561738
+ Davidson iteration 0.7 (tol=0.001104138249352359): -307.7570765393163 -306.7048177285744 -305.8190245995831 -305.1035618032695
+ Davidson iteration 0.8 (tol=0.0004056474466736026): -307.7570768695242 -306.8192874929719 -305.9933596928061 -305.5485387757935
+ Davidson iteration 0.9 (tol=0.0001476147326481394): -307.7570769192598 -306.8761427944509 -306.1316340176755 -305.5962785106653
+ Davidson iteration 0.10 (tol=6.363223664194325e-05): -307.7570769260051 -306.9416818534352 -306.3515381483405 -305.7751443978639
+ Davidson iteration 0.11 (tol=2.695732099927627e-05): -307.7570769271227 -306.9889173608227 -306.4994504803091 -305.8918714192574
+ Davidson iteration 0.12 (tol=1.021090760921766e-05): -307.7570769273017 -307.0233262252004 -306.5806641326141 -305.9640495002362
+ Davidson iteration 0.13 (tol=3.912868078374499e-06): -307.7570769273311 -307.0814179653437 -306.6729910066171 -306.0559187298702
+ Davidson iteration 0.14 (tol=1.62915252785448e-06): -307.7570769273358 -307.1182861370162 -306.7550532646638 -306.1926963451623
+ Davidson iteration 0.15 (tol=7.052980707218583e-07): -307.7570769273368 -307.1405253932587 -306.818785639801 -306.3436492730181
+ Davidson iteration 0.16 (tol=2.862639336615038e-07): -307.7570769273368 -307.1763270426641 -306.8681641172384 -306.4629323968186
+ Davidson iteration 0.17 (tol=1.157066227916818e-07): -307.7570769273368 -307.1990699957072 -306.9000503790822 -306.5778614788886
+ Davidson iteration 0.18 (tol=4.658933160368029e-08): -307.7570769273373 -307.2089328603739 -306.9222480580513 -306.6847947917651
+ Davidson iteration 0.19 (tol=1.889945473523903e-08): -307.7570769273371 -307.2186420731174 -306.940111310554 -306.7437776519739
+ Davidson iteration 1.0 (tol=1.889944883426389e-08): -307.7570769273381
+ Davidson iteration 1.1 (tol=8.402487660897786e-09): -307.7570769273381 -303.9012823446706
+ Elapsed time for davidson 16.545138 (sec) 
+ Elapsed time for diagonalization 16.620896 (sec) 
+ Elapsed time for mult 0.615054 (sec) 
+ Energy = -307.7570769273391
+ Elapsed time for measurement 0.012634 (sec) 
+ Sample-based diagonalization: Energy = -307.7570769273391
+ Sample-based diagonalization: density = [1.999996848850805,1.999971492844853,1.999968131697259,1.999968074797382,1.992466575146084,1.986904475342415,1.9857076132766,1.981113480406049,1.981605031649297,1.970352465915623,1.979445206237315,1.976423526073291,1.976154006898447,1.97611431079796,1.901624206043463,1.982561893125618,0.1078256071302061,0.02634991065890349,0.0260154500381953,0.0239689469921791,0.0214623501904652,0.0192061426987871,0.02248077904357444,0.01907395929045839,0.02268191693792404,0.02055759791532701
  Sample-based diagonalization: carryover bitstrings = [], size = 0

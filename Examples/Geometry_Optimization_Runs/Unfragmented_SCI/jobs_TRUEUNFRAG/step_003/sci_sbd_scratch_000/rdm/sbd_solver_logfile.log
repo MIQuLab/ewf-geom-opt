@@ -1,27 +1,22 @@
-"PluginInterface" error: Failure to initialize device 0: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 0: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 1: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 2: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 2: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 3: Error in cuDevicePrimaryCtxRetain: out of memory
-"PluginInterface" error: Failure to initialize device 3: Error in cuDevicePrimaryCtxRetain: out of memory
- Elapsed time for helper construction 0.9147719999999999 (sec) 
- Elapsed time for init 1.862132 (sec) 
- Elapsed time for makeQChamDiagTerms 0.428714 (sec) 
- Davidson iteration 0.0 (tol=4.098049798002023e-09): -305.3004924181864
- Elapsed time for davidson 5.328698 (sec) 
- Elapsed time for diagonalization 5.328755999999999 (sec) 
- Elapsed time for mult 1.083903 (sec) 
- Energy = -305.3004924181864
- Elapsed time for measurement 12.964571 (sec) 
- Sample-based diagonalization: Energy = -305.3004924181864
- Sample-based diagonalization: density = [1.999997033184833,1.999973028726382,1.999968842547569,1.999968820483207,1.992160887409384,1.986224797010416,1.985109264469522,1.979624427036405,1.979845640505121,1.970865971698358,1.978225634224952,1.976010531402895,1.976247198754401,1.974242874489999,1.888133689554225,1.979946877225528,0.1202977426387264,0.03089855867976949,0.02567599525824811,0.02703228334812032,0.02166544694749072,0.01980350013872556,0.02291826548059674,0.0195163792710249,0.02331407947452909,0.02233223003419746
+ Elapsed time for helper construction 0.319593 (sec) 
+# initial vector source: load
+# load name: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/step_003/sci_sbd_scratch_000/sci_converged_wf
+ Elapsed time for init 0.07729799999999999 (sec) 
+ Elapsed time for mult.Init() 0.084712 (sec) 
+ Elapsed time for makeQChamDiagTerms 0.057258 (sec) 
+ Davidson iteration 0.0 (tol=4.194134121992541e-09): -305.2534801601337
+ Elapsed time for davidson 0.859969 (sec) 
+ Elapsed time for diagonalization 1.002049 (sec) 
+ Elapsed time for mult 0.678611 (sec) 
+ Energy = -305.2534801601337
+ Elapsed time for measurement 13.924311 (sec) 
+ Sample-based diagonalization: Energy = -305.2534801601337
+ Sample-based diagonalization: density = [1.999997030339578,1.999973071083516,1.999968865547275,1.999968801189718,1.992165474257497,1.986196241564735,1.985093464512877,1.979595666888556,1.979805929881191,1.970871523254424,1.978250742481356,1.975992842204596,1.976280566309827,1.974240819885873,1.888372014225988,1.979726853540953,0.1200449278664906,0.03107077179859443,0.02563833781300123,0.02721297520760309,0.02167829634741553,0.01980051966009282,0.02293983897748824,0.01951350813287158,0.02330966572094839,0.02229125130059131
  Sample-based diagonalization: carryover bitstrings = [], size = 0
- Elapse time for dumping one-particle rdm = 0.000861
- Elapse time for dumping two-particle rdm = 0.416267
+ Elapse time for dumping one-particle rdm = 0.000837
+ Elapse time for dumping two-particle rdm = 0.401538
  Zero-Body energy = 0
- One-Body energy = -487.4474045360942
- Two-Body energy = 182.1469121179647
- One-Body + Two-Body energy = -305.3004924181296
- Zero-Body + One-Body + Two-Body energy = -305.3004924181296
+ One-Body energy = -487.3515425748707
+ Two-Body energy = 182.0980624148046
+ One-Body + Two-Body energy = -305.2534801600661
+ Zero-Body + One-Body + Two-Body energy = -305.2534801600661

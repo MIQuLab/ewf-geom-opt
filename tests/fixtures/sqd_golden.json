@@ -1,0 +1,294 @@
+{
+ "schema": 1,
+ "generated_utc": "2026-11-28T21:33:03Z",
+ "generated_by": "tests/fixtures/make_sqd_golden.py",
+ "purpose": "Seeded characterisation of the qiskit-addon-sqd sampling boundary as used by Source/sqd_solver.py:_select_ci_strings.  A mismatch means upstream changed which determinants get selected.",
+ "seed": 20261128,
+ "samples_per_batch": 250,
+ "num_batches": 3,
+ "versions": {
+  "qiskit-addon-sqd": "0.14.1",
+  "qiskit": "2.6.2",
+  "numpy": "2.4.1",
+  "scipy": "1.17.0"
+ },
+ "numpy_bit_generator": "PCG64",
+ "clusters": [
+  {
+   "conformer": "Unfolded",
+   "cluster": 151,
+   "norb": 15,
+   "nelec": [
+    9,
+    9
+   ],
+   "n_unique_bitstrings": 863309,
+   "n_postselected": 32916,
+   "occupancy_digest": "1434b5edc0af7e52251fa77e6a5251d50859ebf3539882368b686a54d8474134",
+   "stages": {
+    "iter1": [
+     {
+      "n_strs_a": 173,
+      "n_strs_b": 167,
+      "sha256_a": "13779d14c491cec7e605c655f892c951cfef0beaed6c8771dbca766c0b943e47",
+      "sha256_b": "dfbb8cdbcfa4badcd01cf6bc9a98cd598b1c4398c218b9ab6be89c1ba5ba8c5e",
+      "head_a": [
+       511,
+       767,
+       959,
+       991,
+       1015
+      ],
+      "head_b": [
+       511,
+       767,
+       895,
+       991,
+       1007
+      ]
+     },
+     {
+      "n_strs_a": 172,
+      "n_strs_b": 170,
+      "sha256_a": "4f9c6043c8962486154b483ad30abe394da22facb9ce86e0d98c558210bb9baa",
+      "sha256_b": "39dab8b718c04dfb493ce058cbcb41d631ceb6ed1d1d22235705fa9ed8de968c",
+      "head_a": [
+       511,
+       895,
+       959,
+       991,
+       1007
+      ],
+      "head_b": [
+       511,
+       767,
+       895,
+       991,
+       1007
+      ]
+     },
+     {
+      "n_strs_a": 169,
+      "n_strs_b": 160,
+      "sha256_a": "06175595b3b16aba00b447738cd99530eda37895b5a9a8de4518d7cd10fd8cdf",
+      "sha256_b": "1cf559203d2a251dba76efe6f8836f042868f986aaed4ad2f2f8ae190e2c8a30",
+      "head_a": [
+       511,
+       767,
+       895,
+       959,
+       991
+      ],
+      "head_b": [
+       511,
+       767,
+       895,
+       959,
+       991
+      ]
+     }
+    ],
+    "recovery": [
+     {
+      "n_strs_a": 222,
+      "n_strs_b": 215,
+      "sha256_a": "0d1e6c38dfd907bc960c2d172c9d8080af63d2a35b7602bbbcdaa4006af71dfc",
+      "sha256_b": "e1c3f0cfed2b1d8c385d908b7f6860dafc7255b2a6bcad4bd110d840737549cb",
+      "head_a": [
+       511,
+       895,
+       959,
+       991,
+       1007
+      ],
+      "head_b": [
+       511,
+       1015,
+       1019,
+       1021,
+       1022
+      ]
+     },
+     {
+      "n_strs_a": 228,
+      "n_strs_b": 213,
+      "sha256_a": "8373350bb74dab945d30dc46f067adb1386a6059fa0516c82dddce38730c8485",
+      "sha256_b": "8910ccfc7f7d34046aa0774d8d12841de0593307738a666fec5aa586acf296c2",
+      "head_a": [
+       511,
+       991,
+       1007,
+       1019,
+       1021
+      ],
+      "head_b": [
+       511,
+       767,
+       895,
+       959,
+       991
+      ]
+     },
+     {
+      "n_strs_a": 229,
+      "n_strs_b": 224,
+      "sha256_a": "e682cbd6937d464f51595f0b9cb5691ab8249e50999aa896f35919ab29486519",
+      "sha256_b": "c2a3a1ca4af9ee39417e9b798b849d7017321d9bb969212fe8285488044568cc",
+      "head_a": [
+       511,
+       767,
+       959,
+       991,
+       1007
+      ],
+      "head_b": [
+       511,
+       767,
+       959,
+       991,
+       1007
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "conformer": "Folded",
+   "cluster": 87,
+   "norb": 15,
+   "nelec": [
+    9,
+    9
+   ],
+   "n_unique_bitstrings": 874548,
+   "n_postselected": 35307,
+   "occupancy_digest": "f19e9b343a60144f7fb0ffef2a6148bfb3a1d57fe3f644427003e97398c44430",
+   "stages": {
+    "iter1": [
+     {
+      "n_strs_a": 156,
+      "n_strs_b": 176,
+      "sha256_a": "5f9d24c2ae50dcfc0e5fbabf3a7ba43e9beca615f109507331e07a5294ff50b3",
+      "sha256_b": "48e336938d8e67705dfdd430238ae18eed0451a0f3ad15350d56345e8ad4a348",
+      "head_a": [
+       511,
+       767,
+       959,
+       1015,
+       1019
+      ],
+      "head_b": [
+       511,
+       767,
+       895,
+       959,
+       991
+      ]
+     },
+     {
+      "n_strs_a": 153,
+      "n_strs_b": 174,
+      "sha256_a": "d8e2b7f8c6afe4e5d1f993f76f86f73fa69a52a31f2a97fbb54dd2ea4fd4cf59",
+      "sha256_b": "988cd4081c9cf21f989ee6540e1fd44800a2b4f06fd3ff48523ff5524b781b66",
+      "head_a": [
+       511,
+       767,
+       895,
+       959,
+       991
+      ],
+      "head_b": [
+       511,
+       767,
+       959,
+       1021,
+       1022
+      ]
+     },
+     {
+      "n_strs_a": 170,
+      "n_strs_b": 180,
+      "sha256_a": "5fdef607ffcebce50a7ab730b9478da487cda81697887d49a98be03141292c2a",
+      "sha256_b": "ff3d1ff88e38c791d45ff8698f072bbb760652c4498bea5d0fd9b158325ae641",
+      "head_a": [
+       511,
+       767,
+       895,
+       959,
+       991
+      ],
+      "head_b": [
+       511,
+       767,
+       895,
+       959,
+       1015
+      ]
+     }
+    ],
+    "recovery": [
+     {
+      "n_strs_a": 219,
+      "n_strs_b": 232,
+      "sha256_a": "5115270cbdcc20ba7325d09231fc472cf30ad2e44d206eb29d19fe26eb318517",
+      "sha256_b": "ffc454c7ca097e3c5e504a198e1ebc964ddaad5e9fac7e5e5ed89e8315fdab82",
+      "head_a": [
+       511,
+       767,
+       959,
+       1021,
+       1022
+      ],
+      "head_b": [
+       511,
+       767,
+       959,
+       991,
+       1021
+      ]
+     },
+     {
+      "n_strs_a": 216,
+      "n_strs_b": 224,
+      "sha256_a": "5bf0540eaf309a1c82a9a4b6c138285b0daa4445353c010a3f7f2858b8b216a4",
+      "sha256_b": "125655e27505bd6ba9bb5e63a9a7fa4c2e7c60981e57ac27dddb5255f63dcde0",
+      "head_a": [
+       511,
+       767,
+       895,
+       959,
+       991
+      ],
+      "head_b": [
+       511,
+       767,
+       1019,
+       1022,
+       1407
+      ]
+     },
+     {
+      "n_strs_a": 218,
+      "n_strs_b": 224,
+      "sha256_a": "d14aa1dfbbb28efed01cc6cda41d43663935a81776b4c097b11a1358b3847696",
+      "sha256_b": "52db2db26402124d3d9c5b3256cc7ed96c196cbdd2c78fcbf2642d7f867486d6",
+      "head_a": [
+       511,
+       767,
+       895,
+       991,
+       1022
+      ],
+      "head_b": [
+       511,
+       767,
+       895,
+       959,
+       991
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

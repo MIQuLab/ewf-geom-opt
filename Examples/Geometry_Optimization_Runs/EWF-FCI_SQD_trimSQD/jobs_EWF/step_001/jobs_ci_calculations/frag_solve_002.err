@@ -1,0 +1,6 @@
+          |  Vayesta version 1.0.1
+Overwritten attributes  get_hcore get_ovlp  of <class 'pyscf.scf.hf_symm.SymAdaptedRHF'>
+/home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/pyscf/gto/mole.py:1334: UserWarning: Function mol.dumps drops attribute energy_nuc because it is not JSON-serializable
+  warnings.warn(msg)
+/home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/pyscf/gto/mole.py:1334: UserWarning: Function mol.dumps drops attribute intor_symmetric because it is not JSON-serializable
+  warnings.warn(msg)

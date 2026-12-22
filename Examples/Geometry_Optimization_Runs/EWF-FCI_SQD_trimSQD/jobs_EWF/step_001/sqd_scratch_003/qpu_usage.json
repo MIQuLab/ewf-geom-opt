@@ -1,0 +1,48 @@
+{
+  "backend": "<IBMBackend('ibm_cleveland')>",
+  "frag_idx": 3,
+  "job_id": "dcj2ddss3rfc73bae7sg",
+  "metrics_raw": {
+    "caller": "qiskit",
+    "circuits_execution_time_ns": 27688523264,
+    "qiskit_version": "qiskit_ibm_runtime-0.52.1,qiskit-2.6.3*,qiskit_addon_sqd-0.14.1",
+    "timestamps": {
+      "created": "2026-12-19T06:39:51.928831Z",
+      "finished": "2026-12-19T06:41:21.60386Z",
+      "running": "2026-12-19T06:39:53.184599Z"
+    },
+    "usage": {
+      "details": [
+        {
+          "metric": {
+            "id": "caffe3ca-729c-5750-8777-df63bbf8bfd9",
+            "value": 30
+          },
+          "unit": "resource_units",
+          "value": 0.496519
+        }
+      ],
+      "qpu_charge_time_seconds": 30,
+      "status": "pending",
+      "unit": "resource_units",
+      "value": 0.496519
+    }
+  },
+  "nelec": [
+    9,
+    9
+  ],
+  "norb": 16,
+  "quantum_seconds": 0.0,
+  "queue_seconds": 1.255768,
+  "session_id": null,
+  "shots": 100000,
+  "tags": [],
+  "timestamps": {
+    "created": "2026-12-19T06:39:51.928831Z",
+    "finished": "2026-12-19T06:41:21.60386Z",
+    "running": "2026-12-19T06:39:53.184599Z"
+  },
+  "usage_seconds": 0.0,
+  "wall_seconds": 88.419261
+}

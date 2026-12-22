@@ -8,9 +8,13 @@
 # ==========================================================================
 name: CCF
 sbd:
-  exe_cpu: /mnt/beegfs/merzk/kaliakd/Software/SBD_Solver/executable/diag
-  mpi_launcher_cpu: /home/kaliakd/beegfs/kaliakd/Software/openmpi-4.1.5/bin/mpirun
-  mpi_launcher_gpu: /home/liz7/isilon/Zhen/mpich/bin/mpirun
+  exe_cpu: /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_cpu/apps/chemistry_tpb_selected_basis_diagonalization/diag
+  mpi_launcher_cpu: /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
+  mpi_launcher_gpu: /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
+  mpi_flavor: mpich
+install:
+  mode: package
+  env_prefix: ''
 python_executable: python
 scheduler:
   use_account: false
@@ -30,21 +34,27 @@ scheduler:
     gpu: merzk-a100
 env:
   cpu:
-    modules: []
+    modules:
+    - module purge
+    - module load slurm/slurm/23.11.10 boost/1.85.0
     paths:
-    - export PATH="/home/kaliakd/beegfs/kaliakd/Software/openmpi-4.1.5/bin:$PATH"
-    - export PATH="/home/liz7/isilon/Zhen/openblas/bin:$PATH"
-    - export LD_LIBRARY_PATH="/home/liz7/isilon/Zhen/openblas/lib/:$LD_LIBRARY_PATH"
+    - unset CPATH CPATH_modshare MPI_HOME MPI_RUN LD_RUN_PATH LD_RUN_PATH_modshare
+    - export SBDENV="/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd"
+    - export PATH="$SBDENV/bin:$PATH"
+    - export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
   gpu:
     modules:
-    - module load gcc/11.2.0 cuda12.3/toolkit/12.3.2 cudnn8.9-cuda12.3/8.9.7.29 boost/1.85.0
+    - module purge
+    - module load slurm/slurm/23.11.10 nvidia/hpc_sdk/2025/25.9 boost/1.85.0
     paths:
-    - export PATH="/home/liz7/isilon/Zhen/mpich/bin:$PATH"
-    - export LD_LIBRARY_PATH="/home/liz7/isilon/Zhen/openblasgpu/lib/:$LD_LIBRARY_PATH"
-    - export PATH="/home/liz7/isilon/Zhen/openblasgpu/bin:$PATH"
+    - unset CPATH CPATH_modshare MPI_HOME MPI_RUN LD_RUN_PATH LD_RUN_PATH_modshare
+    - export SBDENV="/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd"
+    - export PATH="$SBDENV/bin:$PATH"
+    - export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
+    - export HYDRA_LAUNCHER=fork
 gpu:
   types:
     default:
-      exe: /home/liz7/isilon/Zhen/sbd-main/apps/test/diag
+      exe: /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_gpu_sep/apps/chemistry_tpb_selected_basis_diagonalization/diag
       gpus_per_node_type: ''
-      cpus_per_gpu: 16
+      cpus_per_gpu: 8

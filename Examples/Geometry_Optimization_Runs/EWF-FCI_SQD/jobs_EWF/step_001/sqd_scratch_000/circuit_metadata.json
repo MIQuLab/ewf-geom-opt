@@ -2,22 +2,22 @@
   "backend": "ibm_cleveland",
   "count_dict": "count_dict.txt",
   "default_shots": 100000,
-  "depth": 831,
+  "depth": 817,
   "frag_idx": 0,
   "gate_counts": {
     "barrier": 1,
-    "cz": 1097,
+    "cz": 1058,
     "measure": 32,
     "rz": 11958,
-    "sx": 5074,
+    "sx": 4996,
     "x": 20
   },
   "isa_circuit_qpy": "isa_circuit.qpy",
-  "job_id": "d9i88pl0k0jc738j8kug",
+  "job_id": "dcg8h2go52fc7383jmg0",
   "logical_circuit_qpy": "logical_circuit.qpy",
   "n_alpha_beta_connections": 4,
   "n_reps": 1,
-  "n_unique_bitstrings": 99131,
+  "n_unique_bitstrings": 97962,
   "nelec": [
     10,
     10
@@ -26,7 +26,48 @@
   "num_active_qubits": 36,
   "num_qubits": 156,
   "num_qubits_logical": 32,
+  "qpu_usage": {
+    "backend": "<IBMBackend('ibm_cleveland')>",
+    "job_id": "dcg8h2go52fc7383jmg0",
+    "metrics_raw": {
+      "caller": "qiskit",
+      "circuits_execution_time_ns": 27688523008,
+      "qiskit_version": "qiskit_ibm_runtime-0.52.1,qiskit-2.6.3*,qiskit_addon_sqd-0.14.1",
+      "timestamps": {
+        "created": "2026-12-15T00:23:38.321397Z",
+        "finished": "2026-12-15T01:01:07.199002Z",
+        "running": "2026-12-15T01:00:30.583574Z"
+      },
+      "usage": {
+        "details": [
+          {
+            "metric": {
+              "id": "caffe3ca-729c-5750-8777-df63bbf8bfd9",
+              "value": 30
+            },
+            "unit": "resource_units",
+            "value": 0.496519
+          }
+        ],
+        "qpu_charge_time_seconds": 30,
+        "status": "pending",
+        "unit": "resource_units",
+        "value": 0.496519
+      }
+    },
+    "quantum_seconds": 0.0,
+    "queue_seconds": 2212.262177,
+    "session_id": null,
+    "tags": [],
+    "timestamps": {
+      "created": "2026-12-15T00:23:38.321397Z",
+      "finished": "2026-12-15T01:01:07.199002Z",
+      "running": "2026-12-15T01:00:30.583574Z"
+    },
+    "usage_seconds": 0.0,
+    "wall_seconds": 36.615428
+  },
   "submitted": true,
-  "two_qubit_depth": 103,
-  "two_qubit_gate_count": 1097
+  "two_qubit_depth": 80,
+  "two_qubit_gate_count": 1058
 }

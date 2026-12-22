@@ -8,8 +8,8 @@ abstract: "Geometry optimization driven by Embedded Wave Function (EWF) analytic
   a choice of geometry optimizer (geomeTRIC, PyBerny, or Sella)."
 repository-code: "https://github.com/MIQuLab/ewf-geom-opt"
 license: MIT
-version: 1.0.0
-date-released: "2026-07-17"
+version: 0.1.0
+date-released: "2026-12-21"
 
 authors:
   - family-names: Kaliakin
@@ -44,9 +44,9 @@ preferred-citation:
     - family-names: Merz
       given-names: Kenneth M.
       name-suffix: Jr.
+  journal: "Journal of Chemical Theory and Computation"
   year: 2026
-  url: "https://arxiv.org/abs/2607.16410"
-  identifiers:
-    - type: other
-      value: "arXiv:2607.16410"
-      description: "arXiv preprint"
+  month: 12
+  doi: "10.1021/acs.jctc.6c01608"
+  url: "https://doi.org/10.1021/acs.jctc.6c01608"
+  notes: "Articles ASAP; published online 14 December 2026. No volume, issue or page numbers are assigned yet."

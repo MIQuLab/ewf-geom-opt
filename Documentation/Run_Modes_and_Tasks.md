@@ -155,9 +155,9 @@ twice. It then collects what the workers wrote.
 |---|---|---|
 | **T1** | ‖t₁‖_F ⁄ √N, N = 2·n_occ correlated electrons (Lee–Taylor) | 0.02 |
 | **D1** | largest singular value of t₁ (Janssen–Nielsen) | 0.05 |
-| `max\|t1\|` | largest amplitude, with its (occ, vir) indices | — |
-| natural occupations | largest deviation from 0 or 2 | — |
-| `\|c0\|` | reference weight — **CI solvers only** | — |
+| `max\|t1\|` | largest amplitude, with its (occ, vir) indices | no threshold |
+| natural occupations | largest deviation from 0 or 2 | no threshold |
+| `\|c0\|` | reference weight — **CI solvers only** | no threshold |
 
 D1 is reported alongside T1 because the norm averages over the cluster and can
 hide multireference character carried by one or two orbitals.
@@ -185,4 +185,4 @@ plus aggregates (max / mean / median, counts flagged and non-converged)
 instead: the fragmented route never forms a whole-system CCSD wavefunction, and
 quoting one number as if it did would overclaim.
 
-Worked example: [`Examples/Trp-cage_Single_Point/t1-diagnostic-run/`](../Examples/Trp-cage_Single_Point/t1-diagnostic-run/).
+Worked example: [`Examples/Trp-cage_Single_Point/T1_Diagnostic_November_2026/`](../Examples/Trp-cage_Single_Point/T1_Diagnostic_November_2026/).

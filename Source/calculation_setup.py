@@ -15,10 +15,12 @@ you still have to fill in the run-specific values it marks with ``<-- UPDATE``
 
 HPC site definitions
 --------------------
-The Slurm/environment specifics of a cluster (SBD executables, MPI launchers,
-whether it uses ``--account`` / ``--time`` / ``--partition``, per-job-type
-partitions and time limits, and the CPU/GPU module + PATH setup) live in a
-``<name>_HPC_settings.yaml`` file (see :mod:`hpc_settings`).  This script
+The scheduler/environment specifics of a cluster (SBD executables, MPI
+launchers, whether it uses ``--account`` / ``--time`` / ``--partition``, per-job-type
+partitions and time limits -- or, for an LSF cluster, queues, ``-W`` limits and
+memory conventions -- and the CPU/GPU module + PATH setup) live in a
+``<name>_HPC_settings.yaml`` file (see :mod:`hpc_settings`).  An LSF site gives
+``job_scheduler: lsf`` and ``lsf:`` blocks in the generated config.yaml.  This script
 discovers those files in the working directory and asks which cluster to target;
 generate one first with ``Utilities/hpc_settings_setup.py`` if none exist.
 
@@ -71,7 +73,10 @@ def _warn_shipped_fallback(found):
           "in the\n"
           "         generated config.yaml before submitting.\n"
           "         To define your own cluster instead:\n"
-          "             python Utilities/hpc_settings_setup.py\n"
+          "             ewf-hpc-setup                            "
+          "(installed package)\n"
+          "             python Utilities/hpc_settings_setup.py   "
+          "(from a checkout)\n"
           "         or copy one of the presets above here and edit it.",
           file=sys.stderr)
 
@@ -95,9 +100,15 @@ def select_hpc_settings(question="Which HPC settings to use?"):
         if found:
             _warn_shipped_fallback(found)
     if not found:
+        # Both forms are named because neither is always available: an
+        # installed package has no Utilities/ path on disk, and a bare
+        # checkout has no console scripts.
         print("\nERROR: no '*_HPC_settings.yaml' file found in the current "
               "directory.\nGenerate one first with:\n"
-              "   python Utilities/hpc_settings_setup.py\n"
+              "   ewf-hpc-setup                            "
+              "(installed package)\n"
+              "   python Utilities/hpc_settings_setup.py   "
+              "(from a checkout)\n"
               "(or copy an existing <name>_HPC_settings.yaml here).",
               file=sys.stderr)
         sys.exit(1)
@@ -109,6 +120,72 @@ def select_hpc_settings(question="Which HPC settings to use?"):
         chosen = ask_choice(question, labels)
         path = dict(found)[chosen]
     return hpc_settings.load(path)
+
+
+def confirm_install_mode(H, number="2b"):
+    """Show the site's install layout and allow a per-run override.
+
+    Whether a run folder uses the installed package or flat ``Source/*.py``
+    copies is a property of THAT FOLDER, while ``*_HPC_settings.yaml`` describes
+    a cluster -- and the same cluster hosts both.  So the settings file supplies
+    the default and this confirms it, rather than the run silently inheriting a
+    site-wide verdict.
+
+    Returns a settings dict (a copy when the answer changes anything); the
+    caller passes it to :func:`build_config`, whose ``slurm.python_executable``
+    must agree with however the submit script invokes the driver.
+    """
+    mode = hpc_settings.install_mode(H)
+    prefix = hpc_settings.env_prefix(H)
+    py = hpc_settings.python_executable(H)
+    print(f"\n   HPC '{H.get('name', '')}' is configured for:")
+    if mode == "package":
+        if prefix:
+            print(f"     installed package  ->  {hpc_settings.console_script(H)}")
+            print(f"     sub-job interpreter -> {py}")
+        else:
+            print("     installed package  ->  ewf-geom-opt  (no environment"
+                  " pinned, so it")
+            print("                            must be active when the job"
+                  " runs)")
+    else:
+        print("     flat source files  ->  python EWF-CI_Geom_Opt_HPC.py"
+              "  (needs Source/*.py")
+        print("                            copied into this run folder)")
+        print(f"     sub-job interpreter -> {py}")
+    if ask_yesno(f"{number}) Use that for this run folder?"):
+        return H
+
+    out = dict(H)
+    if mode == "package":
+        out["install"] = {"mode": "source", "env_prefix": ""}
+        out["python_executable"] = ask_text(
+            "   Python interpreter for the sub-jobs?  (absolute path if the "
+            "compute nodes do not inherit your env)",
+            py if os.path.isabs(py) else "python")
+        print("   -> this run uses flat source files: remember to copy "
+              "Source/*.py here.")
+        return out
+    # source -> package: the prefix is what makes the switch complete, since it
+    # pins the console script AND the interpreter in one answer.
+    new_prefix = ask_text(
+        "   Environment prefix that holds ewf-geom-opt?  (the directory whose "
+        "bin/ has\n   the 'ewf-geom-opt' command; blank = activate it by hand "
+        "in the submit script)", "").strip()
+    if len(new_prefix) > 1:
+        new_prefix = new_prefix.rstrip("/")
+    out["install"] = {"mode": "package", "env_prefix": new_prefix}
+    if new_prefix:
+        out["python_executable"] = os.path.join(new_prefix, "bin", "python")
+        console = os.path.join(new_prefix, "bin", "ewf-geom-opt")
+        if os.path.isdir(new_prefix) and not os.path.exists(console):
+            print(f"   WARNING: {new_prefix} has no bin/ewf-geom-opt -- check "
+                  "the prefix.")
+    else:
+        out["python_executable"] = "python"
+    print("   -> this run uses the installed package: no Source/*.py needed "
+          "in this folder.")
+    return out
 
 
 def select_gpu_type(H, question="GPU model?"):
@@ -167,11 +244,22 @@ def _emit_sbd_exe_paths(a, H, gpu, gpu_type):
     a(f"  sbd_exe_path_gpu: '{hpc_settings.sbd_exe(H, gpu=True, gpu_type=gpu_type)}'")
     a(f"  mpi_launcher: '{hpc_settings.mpi_launcher(H, gpu)}'   "
       "# absolute path (PATH-independent)")
-
+    flavor = hpc_settings.mpi_flavor(H)
+    if flavor:
+        a(f"  mpi_flavor: {flavor}"
+          f"{' ' * max(1, 9 - len(flavor))}"
+          "# how mpirun passes env vars: openmpi (-x) | mpich (-env)")
+    else:
+        # Without mpi_flavor the CPU command uses OpenMPI's '-x VAR=val', which
+        # an MPICH/hydra mpirun rejects ("unrecognized argument x").
+        a("  mpi_flavor: mpich      # <-- UPDATE: set 'mpich' if mpi_launcher is "
+          "MPICH/hydra (env via -env); default openmpi (-x)")
 
 def _emit_gpu_type(a, H, gpu_type):
     """Emit ``gpu_type`` only when the selected GPU model needs a
     --gpus-per-node type qualifier (e.g. 'a100' -> --gpus-per-node=a100:<n>)."""
+    if hpc_settings.is_lsf(H):
+        return      # LSF: the GPU model goes into the bsub block (gmodel)
     qual = hpc_settings.gpus_per_node_type(H, gpu_type)
     if qual:
         a(f"  gpu_type: {qual}"
@@ -191,7 +279,78 @@ def _emit_slurm_preamble(a, H, gpu):
         a("    # preamble: |             # <-- add module load / PATH exports if needed")
 
 
-def _emit_sbd_exec_options(a, advanced, gpu, sqd):
+def _emit_sub_job_block(a, L, H, gpu, gpu_type, what, slurm_comment):
+    """Emit the scheduler block of the SBD sub-jobs (``sbd.slurm`` /
+    ``sqd.slurm`` or, for an LSF site, ``sbd.lsf`` / ``sqd.lsf``).
+    ``slurm_comment`` holds the comment lines above the Slurm block."""
+    if hpc_settings.is_lsf(H):
+        a(f"  # LSF for each {what}: bsub options without the dash.  The code")
+        a("  # adds -n (ranks x threads), span[ptile], -gpu num=..:mode=shared:")
+        a("  # j_exclusive=yes and the excluded hosts; GPU jobs check the node's")
+        a("  # GPUs before mpirun.")
+        a("  lsf:")
+        a("    poll_interval: 15")
+        a("    max_node_retries: 5       # resubmit elsewhere if mpirun is missing or no GPU is usable")
+        _emit_slurm_preamble(a, H, gpu)
+        a("    # exclude: [host1, host2]   # hosts to skip")
+        a("    bsub:")
+        L.extend(hpc_settings.bsub_lines(
+            H, 6, "gpu" if gpu else "parent", "sbd",
+            gpu_type=gpu_type if gpu else None, sub_job=True))
+        return
+    for ln in slurm_comment:
+        a(ln)
+    a("  slurm:")
+    a("    poll_interval: 15")
+    a("    max_node_retries: 5       # resubmit on another node if mpirun is missing")
+    _emit_slurm_preamble(a, H, gpu)
+    a("    sbatch:")
+    mem = "500G" if gpu else "1T"   # <-- UPDATE to your node size
+    L.extend(hpc_settings.sbatch_lines(
+        H, 6, "gpu" if gpu else "parent", "sbd", ntasks=None, mem=mem))
+    if gpu:
+        a("      extra:")
+        a("        exclude: m003   # skip nodes that fail mpirun")
+    else:
+        a("      # extra:")
+        a("      #   exclude: node01,node02   # skip nodes that fail mpirun")
+
+
+def _factor_comm_sizes(nranks):
+    """Split ``nranks`` into (adet, bdet, task) whose product EQUALS nranks.
+
+    The ``mem:separate`` GPU build segfaults on SBD's own default split, so a
+    GPU run must always be given one explicitly, and SBD derives
+    ``h_comm_size = nranks / (adet*bdet*task)`` -- so the product has to divide
+    nranks, and we want it to equal nranks (h_comm_size == 1), which is the
+    combination the December 2026 build was verified with (see
+    ``Documentation/INSTALL_SBD.md``: 8 ranks as 2/2/2 or 4/2/1).
+
+    The split is built from nranks' own factors rather than hardcoded, so it
+    stays correct when ``cpus_per_gpu`` or ``gpus_per_batch`` change: the CCF
+    preset ships ``cpus_per_gpu: 8`` today but advanced mode takes it from the
+    site settings, where it has been 16.  Balanced factors first (2/2/2 for 8,
+    4/2/2 for 16), which matches the verified rows most closely.
+    """
+    n = max(1, int(nranks))
+    best = (1, 1, n)
+    for adet in range(1, n + 1):
+        if n % adet:
+            continue
+        rest = n // adet
+        for bdet in range(1, rest + 1):
+            if rest % bdet:
+                continue
+            task = rest // bdet
+            # Prefer the most balanced triple: minimise the largest factor,
+            # then the spread.
+            cand = (adet, bdet, task)
+            if (max(cand), max(cand) - min(cand)) < (max(best), max(best) - min(best)):
+                best = cand
+    return best
+
+
+def _emit_sbd_exec_options(a, advanced, gpu, sqd, nranks=None):
     """Emit the SBD execution / memory-management options (sbd_block, iteration,
     tolerance and -- only in advanced mode -- the GPU VRAM/determinant caps and
     the wavefunction-partition comm sizes).
@@ -227,6 +386,17 @@ def _emit_sbd_exec_options(a, advanced, gpu, sqd):
             a("  sbd_adet_comm_size: 2   # 'comm_size' options apply to CPU runs only")
             a("  sbd_bdet_comm_size: 2")
             a("  sbd_task_comm_size: 2")
+        else:
+            # GPU: the product must EQUAL the rank count, because SBD's own
+            # default split (h_comm_size > 1) segfaults in the mem:separate
+            # build.  Derived from gpus_per_batch * cpus_per_gpu as emitted
+            # just above, NOT hardcoded -- a fixed 2/2/2 is only right while
+            # that product is 8.
+            adet, bdet, task = _factor_comm_sizes(nranks or 8)
+            a(f"  sbd_adet_comm_size: {adet}     # adet*bdet*task == "
+              f"gpus_per_batch*cpus_per_gpu = {adet * bdet * task}")
+            a(f"  sbd_bdet_comm_size: {bdet}")
+            a(f"  sbd_task_comm_size: {task}")
         return
     # --- advanced (experimental) GPU RAM/VRAM guardrails ---
     # Advanced mode keeps its larger GPU allocation, which is what it exists
@@ -359,6 +529,9 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
 
     L = []
     a = L.append
+    lsf = hpc_settings.is_lsf(H)
+    sched_word = "LSF" if lsf else "Slurm"
+    gpu_req = "-gpu num=<n>" if lsf else "--gpus-per-node"
 
     # --- header -------------------------------------------------------------
     a("# ===========================================================================")
@@ -391,6 +564,11 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
     a("# before submitting.")
     a("# ===========================================================================")
     a("")
+    if hpc_settings.is_lsf(H):
+        a("# Job scheduler (from the HPC settings): the job blocks below are 'lsf:'")
+        a("# blocks of bsub options without the dash.")
+        a("job_scheduler: lsf")
+        a("")
 
     # --- ewf block ----------------------------------------------------------
     a("ewf:")
@@ -438,11 +616,15 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         if not sqd:
             a("  sci_select_cutoff: 1.0e-3   # used by SCI / SCI_SBD (ignored by FCI)")
         if from_fcidump and sqd:
-            a("  # NOTE: SQD from a FCIDUMP is only PARTLY validated.  The sampling")
-            a("  # front end works -- a pre-collected sqd.count_dict_path, and reuse")
-            a("  # of an existing count_dict.txt under calculation.restart -- but the")
-            a("  # recovery loop and the ext-SQD SBD jobs have not been run from this")
-            a("  # input.  Cross-check against FCI or FCI_SBD on a small dump.")
+            a("  # NOTE: what is validated from a FCIDUMP depends on sqd.engine.")
+            a("  # legacy is exercised end to end from this input -- the shipped")
+            a("  # Examples/Unfragmented_SQD_from_FCIDUMP_* run the recovery loop")
+            a("  # and the ext-SQD SBD job on ethane/sto-3g and land within")
+            a("  # ~1.6e-04 Ha of the exact FCI energy in reference_energies.json.")
+            a("  # upstream (the default this generator writes below) has not yet")
+            a("  # been run from a FCIDUMP: the engine is well exercised from the")
+            a("  # fragmented path, but this entry point is new, so cross-check the")
+            a("  # total against that FCI reference or against engine: legacy.")
     a("")
 
     # --- calculation block --------------------------------------------------
@@ -521,8 +703,17 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
 
     # --- slurm block (EWF only: DUMP + per-solver solve waves) --------------
     if is_ewf:
-        a("# Slurm resources for the fragmented DUMP + solve waves.")
-        a("slurm:")
+        if hpc_settings.is_lsf(H):
+            a("# LSF resources for the fragmented DUMP + solve waves.")
+            a("lsf:")
+        else:
+            a("# Slurm resources for the fragmented DUMP + solve waves.")
+            a("slurm:")
+        # This interpreter launches the per-fragment DUMP/solve sub-jobs, so it
+        # must be able to import the driver.  Under install.mode: package with
+        # an env_prefix it IS that environment's python (hpc_settings derives
+        # it), which is what keeps it in step with the console script the
+        # submit script runs.
         py = hpc_settings.python_executable(H)
         if py != "python":
             a(f"  python_executable: {py}   # explicit interpreter"
@@ -534,7 +725,7 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  # flight at once.  0 = unlimited (submit all -- historical default).")
         a("  # For large systems (many fragments) whose solve jobs spawn nested")
         a("  # SBD sub-jobs (SCI_SBD / SQD), set a finite cap (e.g. 16-32) so the")
-        a("  # parent jobs do not exhaust the per-user Slurm job / GPU budget and")
+        a(f"  # parent jobs do not exhaust the per-user {sched_word} job / GPU budget and")
         a("  # starve their own SBD children (which otherwise sit queued forever).")
         a("  max_concurrent_solve: 0")
         if py != "python":
@@ -546,7 +737,7 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
             a("  preamble: |                # env setup inside each DUMP/solve sub-job")
             a(f'      export PATH="{env_bin}:$PATH"')
         a("  dump:                        # integral / cluster dump wave")
-        L.extend(hpc_settings.sbatch_lines(H, 4, "dump", "dump", ntasks=2, mem="100G"))
+        L.extend(hpc_settings.resource_lines(H, 4, "dump", "dump", ntasks=2, mem="100G"))
         a("  # Per-solver solve-wave blocks (one job per fragment uses the block named")
         a("  # after the solver that runs in it).  FCI / plain SCI are light; the")
         a("  # SCI_SBD / SQD orchestrator jobs use the 'parent' partition/time.")
@@ -558,7 +749,7 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
                 else:
                     pkey, tkey, mem = "fci", "fci", "10G"
                 a(f"  {s}:")
-                L.extend(hpc_settings.sbatch_lines(
+                L.extend(hpc_settings.resource_lines(
                     H, 4, pkey, tkey, ntasks=2, mem=mem))
         a("")
 
@@ -578,15 +769,22 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
                 # validated for SCI_SBD across all nine representative
                 # fragments: 8 ranks on one GPU at Davidson block 8
                 gpb, cpg = 1, 8
-            a(f"  gpus_per_batch: {gpb}       # GPUs per SBD job -> --gpus-per-node")
+            a(f"  gpus_per_batch: {gpb}       # GPUs per SBD job -> {gpu_req}")
             a(f"  cpus_per_gpu: {cpg}"
               f"{' ' * max(1, 8 - len(str(cpg)))}"
               "# support MPI ranks PER GPU (>=8; ranks = gpus*cpus_per_gpu)")
             _emit_gpu_type(a, H, gpu_type)
         else:
             a("  cpus_per_batch: 96      # MPI ranks (-np / --ntasks) for the CPU run")
-        a("  sbd_omp_threads: 1      # OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)")
-        _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=False)
+        # The GPU (Thrust) SBD build aborts with OMP_NUM_THREADS == 1
+        # ("host-side work needs OpenMP threads > 1"), so GPU runs get >= 2.
+        omp = max(2, int(hpc_settings.sbd_omp_threads(H) or 1)) if gpu else 1
+        a(f"  sbd_omp_threads: {omp}"
+          f"{' ' * max(1, 7 - len(str(omp)))}"
+          "# OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)"
+          + ("; GPU build needs >= 2" if gpu else ""))
+        _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=False,
+                               nranks=(gpb * cpg if gpu else None))
         a("  sbd_init: 0")
         a("  sbd_shuffle: 0")
         a("  sbd_carryover_ratio: 0.5")
@@ -602,23 +800,19 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  # (loadname only sets the initial guess; the converged RDM is")
         a("  # unchanged) and strictly faster.  Only used when rdm_from_sbd: true.")
         a("  rdm_warm_start: true")
-        a("  # Slurm for each per-cycle SBD sub-job.  --ntasks/--gpus-per-node/")
-        a("  # --cpus-per-task are auto-derived from the knobs above; set only")
-        a("  # placement / mem / time (and optional extra.exclude).")
-        a("  slurm:")
-        a("    poll_interval: 15")
-        a("    max_node_retries: 5       # resubmit on another node if mpirun is missing")
-        _emit_slurm_preamble(a, H, gpu)
-        a("    sbatch:")
-        sbd_mem = "500G" if gpu else "1T"   # <-- UPDATE to your node size
-        L.extend(hpc_settings.sbatch_lines(
-            H, 6, "gpu" if gpu else "parent", "sbd", ntasks=None, mem=sbd_mem))
-        if gpu:
-            a("      extra:")
-            a("        exclude: m003   # skip nodes that fail mpirun")
-        else:
-            a("      # extra:")
-            a("      #   exclude: node01,node02   # skip nodes that fail mpirun")
+        a("  # Trim the per-cycle SBD scratch to save disk.  none = keep")
+        a("  # everything; safe = delete the regenerated det inputs and the SBD")
+        a("  # outputs nothing reads back; aggressive = safe + the wavefunction")
+        a("  # dump of every cycle but the latest, and the RDM text files once")
+        a("  # they have been parsed.  Roughly 90% of this path's scratch is")
+        a("  # wavefunction dumps, so 'safe' recovers ~0.25% and 'aggressive' is")
+        a("  # where the saving is.  Logs, job status, slurm.out/err, the FCIDUMP")
+        a("  # and the warm-start wavefunction are kept at every level.")
+        a("  prune_scratch: none       # none | safe | aggressive")
+        _emit_sub_job_block(a, L, H, gpu, gpu_type, "per-cycle SBD sub-job", [
+            "  # Slurm for each per-cycle SBD sub-job.  --ntasks/--gpus-per-node/",
+            "  # --cpus-per-task are auto-derived from the knobs above; set only",
+            "  # placement / mem / time (and optional extra.exclude)."])
         a("")
 
     # --- sqd block (only when SQD external eigensolver is selected) --------
@@ -645,20 +839,35 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("")
     elif sqd:
         a("# Sample-based Quantum Diagonalization (SQD) -- present because a solver")
-        a("# is SQD.  Each SQD iteration submits 'n_batches' parallel SBD Slurm jobs")
-        a("# (the SBD binary is the same one used by SCI_SBD); a final ext-SQD Slurm")
+        a(f"# is SQD.  Each SQD iteration submits 'n_batches' parallel SBD {sched_word} jobs")
+        a(f"# (the SBD binary is the same one used by SCI_SBD); a final ext-SQD {sched_word}")
         a("# job augments the recovered subspace with PyCI single excitations and")
         a("# runs SBD with --rdm 1 to produce the per-fragment 1- and 2-RDMs.")
         a("sqd:")
+        # Emitted EXPLICITLY, and first, because the driver's fallback when the
+        # key is absent is `legacy` -- so a generated config that stayed silent
+        # here quietly selected the in-tree loop while the shipped examples ran
+        # the upstream one, and nothing in the config said so.  Writing the
+        # value makes the choice visible and reviewable in every run folder.
+        a("  # --- which SQD implementation runs ---------------------------------")
+        a("  # upstream = qiskit-addon-sqd's diagonalize_fermionic_hamiltonian, with")
+        a("  # the SBD eigensolver injected through its `sci_solver` hook (needs the")
+        a("  # 'sqd' extra: pip install 'ewf-geom-opt[sqd]').  legacy = the in-tree")
+        a("  # loop that produced the published results; it owns its own per-iteration")
+        a("  # state and is what the driver assumes when this key is MISSING.")
+        a("  engine: upstream          # upstream | legacy")
+        a("  batching: standard        # standard | trim  (trim requires engine: upstream)")
         _emit_sbd_exe_paths(a, H, gpu, gpu_type)
         a(f"  proc_type: {1 if gpu else 0}            # {'1 = GPU (CPUs as support)' if gpu else '0 = CPU-only'}")
         if gpu:
             if advanced_sbd:
-                a("  gpus_per_batch: 4       # GPUs per SBD batch -> --gpus-per-node")
+                gpus_per_batch = 4
+                a(f"  gpus_per_batch: 4       # GPUs per SBD batch -> {gpu_req}")
                 cpus_per_gpu = hpc_settings.cpus_per_gpu(H, gpu_type)
             else:
                 # Basic (stable) SQD default: a light single-GPU footprint.
-                a("  gpus_per_batch: 1       # GPUs per SBD batch -> --gpus-per-node")
+                gpus_per_batch = 1
+                a(f"  gpus_per_batch: 1       # GPUs per SBD batch -> {gpu_req}")
                 cpus_per_gpu = 8
             a(f"  cpus_per_gpu: {cpus_per_gpu}"
               f"{' ' * max(1, 8 - len(str(cpus_per_gpu)))}"
@@ -666,8 +875,16 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
             _emit_gpu_type(a, H, gpu_type)
         else:
             a("  cpus_per_batch: 96      # MPI ranks (-np / --ntasks) for the CPU run")
-        a("  sbd_omp_threads: 1      # OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)")
-        _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=True)
+        # The GPU (Thrust) SBD build aborts with OMP_NUM_THREADS == 1
+        # ("host-side work needs OpenMP threads > 1"), so GPU runs get >= 2.
+        omp = max(2, int(hpc_settings.sbd_omp_threads(H) or 1)) if gpu else 1
+        a(f"  sbd_omp_threads: {omp}"
+          f"{' ' * max(1, 7 - len(str(omp)))}"
+          "# OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node)"
+          + ("; GPU build needs >= 2" if gpu else ""))
+        _emit_sbd_exec_options(a, advanced_sbd, gpu, sqd=True,
+                               nranks=(gpus_per_batch * cpus_per_gpu
+                                       if gpu else None))
         a("  sbd_init: 0")
         a("  sbd_shuffle: 0")
         a("  sbd_carryover_ratio: 0.5")
@@ -680,7 +897,23 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  carryover_threshold: 1.0e-4  # |c| above which a determinant survives to the next iteration")
         a("  symmetrize_spin: true    # symmetrise alpha/beta when n_alpha == n_beta")
         a("  add_hf_string: true      # always include the Hartree-Fock determinant in each batch")
-        a("  ext_sqd_dprime_cutoff: 1.0e-5  # |c| cutoff for the ext-SQD PyCI determinant set")
+        a("  # The ext-SQD finalisation: select the dominant configurations of")
+        a("  # the loop's best batch, expand them by PyCI single excitations,")
+        a("  # and solve that augmented subspace once.  true = the published")
+        a("  # route.  false = plain SQD, which solves the loop's own best")
+        a("  # subspace instead: it needs no PyCI, and with an assembly route")
+        a("  # that reads only CI coefficients it needs no final SBD job at")
+        a("  # all.  Turn it off to measure what the augmentation is worth.")
+        a("  ext_sqd: true")
+        a("  ext_sqd_dprime_cutoff: 1.0e-5  # |c| cutoff for the ext-SQD PyCI determinant set (ignored when ext_sqd: false)")
+        a("  # Split the SQD clusters themselves: those with norb >= this run")
+        a("  # TrimSQD, the smaller ones keep `batching` above.  With")
+        a("  # ewf.multi_solver that gives three layers in one run (FCI / SQD /")
+        a("  # TrimSQD).  Needs engine: upstream, and cannot be combined with")
+        a("  # batching: trim, which already trims every cluster.  Commented")
+        a("  # out because the right boundary depends on your cluster sizes --")
+        a("  # read them off the solve log, then set it between the two bands.")
+        a("  # trim_norb_threshold: 20")
         # Per-batch detail.  Defaulted ON by the driver for run_mode: fcidump
         # (one Hamiltonian, examined closely) and OFF for the fragmented modes,
         # where n_fragments * iterations * n_batches blocks would bury the log.
@@ -706,7 +939,15 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  # calculation.restart flag (or --restart on the CLI); per-solver")
         a("  # restart knobs are intentionally not exposed here.  See the header of")
         a("  # calculation.restart in the 'calculation:' block above.")
-        a("  # seed: 42                # RNG seed for sub-sampling reproducibility")
+        # ACTIVE, not commented out, because `engine: upstream` above makes it a
+        # hard requirement for restart: an upstream restart REPLAYS
+        # qiskit-addon-sqd's loop and can only rebuild the same subspaces from a
+        # fixed seed, so the driver refuses upstream + --restart without one.
+        # Left commented (as it was) a generated config looked fine until the
+        # first job died and could not be resumed.  It costs nothing with live
+        # sampling, whose hardware draw this does not seed.
+        a("  seed: 42                 # RNG seed for batch sub-sampling"
+          " (REQUIRED by engine: upstream + restart)")
         a("  # max_dim: 200000         # cap on selected determinants per spin sector")
         a("  # --- quantum-sampling source --------------------------------------")
         a("  # EITHER run ffsim + Qiskit SamplerV2 on an IBM backend each time")
@@ -725,23 +966,11 @@ def build_config(hpc, run_mode, multi, external, proc, geometry="geometry.txt",
         a("  maximum_alpha_beta_connections: 4   # max LUCJ alpha-beta interaction pairs (placed on orbitals 0,4,8,...); caps the alpha-beta coupling qubits")
         a("  thresh_two_q: 1.0               # ffsim two-qubit-gate threshold")
         a("  thresh_meas: 0.10               # ffsim measurement threshold")
-        a("  # Slurm for each SBD sub-job (one per SQD batch + one for ext-SQD).")
-        a("  # --ntasks/--gpus-per-node/--cpus-per-task are auto-derived from the")
-        a("  # knobs above; set only placement / mem / time (and optional extra.exclude).")
-        a("  slurm:")
-        a("    poll_interval: 15")
-        a("    max_node_retries: 5       # resubmit on another node if mpirun is missing")
-        _emit_slurm_preamble(a, H, gpu)
-        a("    sbatch:")
-        sqd_mem = "500G" if gpu else "1T"   # <-- UPDATE to your node size
-        L.extend(hpc_settings.sbatch_lines(
-            H, 6, "gpu" if gpu else "parent", "sbd", ntasks=None, mem=sqd_mem))
-        if gpu:
-            a("      extra:")
-            a("        exclude: m003   # skip nodes that fail mpirun")
-        else:
-            a("      # extra:")
-            a("      #   exclude: node01,node02   # skip nodes that fail mpirun")
+        _emit_sub_job_block(a, L, H, gpu, gpu_type,
+                            "SBD sub-job (one per SQD batch + one for ext-SQD)", [
+            "  # Slurm for each SBD sub-job (one per SQD batch + one for ext-SQD).",
+            "  # --ntasks/--gpus-per-node/--cpus-per-task are auto-derived from the",
+            "  # knobs above; set only placement / mem / time (and optional extra.exclude)."])
         a("")
 
     # --- geomopt block ------------------------------------------------------
@@ -816,6 +1045,9 @@ def main():
     circuits = (run_task == "circuits")
 
     H = select_hpc_settings("2) Which HPC settings to use?")
+    # Numbered 2b rather than 3 so the questions below keep the numbers they
+    # have had since the docs and READMEs started quoting them.
+    H = confirm_install_mode(H, number="2b")
 
     # Hartree-Fock acceleration.  Independent yes/no answers: "yes" to both
     # runs the initial SCF on GPU (gpu4pyscf) AND density-fits it; the
@@ -983,20 +1215,27 @@ def main():
             print("     runs no SCF, so no 'hf:' block was written")
     else:
         print("   * calculation.basis (and charge/spin); confirm the geometry file exists")
-    if hpc_settings.uses_account(H):
+    if hpc_settings.is_lsf(H):
+        print("   * the LSF queue (q), run limit (W) and rusage[mem=] in every lsf"
+              " block (from the HPC settings)")
+    elif hpc_settings.uses_account(H):
         print("   * the Slurm 'account'"
               + (" and 'time'" if hpc_settings.uses_time(H) else "")
               + " in every sbatch block (from the HPC settings)")
     elif hpc_settings.uses_partition(H):
         print("   * the Slurm 'partition' in every sbatch block")
+    sched_name = "LSF" if hpc_settings.is_lsf(H) else "Slurm"
+    blk = "lsf" if hpc_settings.is_lsf(H) else "slurm"
     if run_mode == "ewf":
-        print("   * the per-solver / dump Slurm resources (ntasks, mem)")
+        print(f"   * the per-solver / dump {sched_name} resources ("
+              + ("n, rusage[mem=]" if hpc_settings.is_lsf(H) else "ntasks, mem")
+              + ")")
     if external == "SCI_SBD":
-        print("   * the SBD executable paths, mpi_launcher, and the sbd.slurm.preamble")
+        print(f"   * the SBD executable paths, mpi_launcher, and the sbd.{blk}.preamble")
         print(f"     ({'GPU' if proc == 'GPU' else 'CPU'} run: check gpus_per_batch / "
               "cpus_per_gpu / cpus_per_batch vs your node)")
     elif external == "SQD":
-        print("   * the SBD executable paths, mpi_launcher, and the sqd.slurm.preamble")
+        print(f"   * the SBD executable paths, mpi_launcher, and the sqd.{blk}.preamble")
         print(f"     ({'GPU' if proc == 'GPU' else 'CPU'} run: check gpus_per_batch / "
               "cpus_per_gpu / cpus_per_batch vs your node)")
         print("   * the quantum-sampling source -- either sqd.count_dict_path / "
@@ -1006,8 +1245,25 @@ def main():
         print("     sqd.ext_sqd_dprime_cutoff (final ext-SQD subspace)")
     print("   * the solver choice (FCI / SCI / CCSD / SCI_SBD / SQD) if the "
           "default does not fit")
-    print("\nRun it with:")
-    print(f"   python EWF-CI_Geom_Opt_HPC.py --config {out}")
+    # Both invocations are printed because both are supported, but the one this
+    # run folder is configured for goes first and in full: printing only the
+    # flat-file form -- as this once did -- tells someone who ran
+    # `pip install .` to copy source files they do not have.
+    if hpc_settings.is_package_install(H):
+        print("\nRun it with (installed package -- how this folder is set up):")
+        print(f"   {hpc_settings.console_script(H)} --config {out}")
+        if not hpc_settings.env_prefix(H):
+            print("   (activate the environment holding ewf-geom-opt first)")
+        print("or, with Source/*.py copied into this folder:")
+        print(f"   {hpc_settings.python_executable(H)} "
+              f"EWF-CI_Geom_Opt_HPC.py --config {out}")
+    else:
+        print("\nRun it with (flat source files -- how this folder is set up):")
+        print(f"   {hpc_settings.python_executable(H)} "
+              f"EWF-CI_Geom_Opt_HPC.py --config {out}")
+        print("   NOTE: copy Source/*.py into this folder first.")
+        print("or, with the package installed:")
+        print(f"   {hpc_settings.console_script(H)} --config {out}")
     return 0
 
 

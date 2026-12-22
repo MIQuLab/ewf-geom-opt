@@ -1,0 +1,18 @@
+host      : x002
+date      : 2026-12-21T03:06:12Z
+job       : 7571148
+cwd       : /home/kaliakd/beegfs/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI
+python    : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/python 3.12.16
+console   : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/ewf-geom-opt
+install   : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/ewf_geom_opt/__init__.py
+driver    : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/ewf_geom_opt/EWF-CI_Geom_Opt_HPC.py
+version   : 0.1.0
+args      : (none)
+ewf-geom-opt: 0.1.0
+numpy: 2.5.5
+scipy: 1.18.1
+pyscf: 2.15.0
+vayesta: 1.0.1
+sella: 2.6.0
+ase: 3.30.0
+h5py: 3.16.0

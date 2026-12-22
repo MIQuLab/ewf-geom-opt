@@ -29,12 +29,19 @@ import sys
 import shutil
 
 # This tool lives in Utilities/, but it reuses calculation_setup.build_config
-# (and its interactive helpers), which live in the sibling Source/ folder.  Add
-# Source/ to the import path so the tool works regardless of the working
-# directory it is launched from.
+# (and its interactive helpers), which live in the sibling Source/ folder.
+# Make those bare names resolvable under both supported layouts -- and keep
+# them bare, since calculation_setup imports hpc_settings that way itself (see
+# the same shim in hpc_settings_setup.py, and Source/__init__.py).
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SOURCE = os.path.join(os.path.dirname(_HERE), "Source")
-sys.path.insert(0, _SOURCE)
+try:
+    # Installed: importing the package puts its own directory on sys.path.
+    import ewf_geom_opt  # noqa: F401
+except ImportError:
+    # Flat checkout, nothing installed: Utilities/ sits beside Source/.
+    _SOURCE = os.path.join(os.path.dirname(_HERE), "Source")
+    if _SOURCE not in sys.path:
+        sys.path.insert(0, _SOURCE)
 try:
     import hpc_settings  # noqa: E402
     from calculation_setup import (  # noqa: E402
@@ -43,9 +50,10 @@ try:
     )
 except ImportError as exc:  # pragma: no cover - environment/layout guard
     sys.exit(
-        f"ERROR: could not import calculation_setup from {_SOURCE!r}: {exc}\n"
-        "This tool must sit in Utilities/ alongside the repo's Source/ folder "
-        "(it reuses Source/calculation_setup.py).")
+        f"ERROR: could not import calculation_setup: {exc}\n"
+        "Either run this from a checkout where Utilities/ sits alongside "
+        "Source/,\nor install the package ('pip install -e .') and use the "
+        "'ewf-bulk-setup' command.")
 
 # Junk that should never be copied from the run-code template into a run folder.
 # (An existing config.yaml in the template is dropped too -- we write our own.)
@@ -179,14 +187,19 @@ def _print_next_steps(ans):
           "EVERY run folder update:")
     print("   * calculation.basis (and charge/spin)")
     H = ans["hpc"]
-    if hpc_settings.uses_account(H):
+    if hpc_settings.is_lsf(H):
+        print("   * the LSF queue (q), run limit (W) and rusage[mem=] in every lsf"
+              " block (from the HPC settings)")
+    elif hpc_settings.uses_account(H):
         print("   * the Slurm 'account'"
               + (" and 'time'" if hpc_settings.uses_time(H) else "")
               + " in every sbatch block (from the HPC settings)")
     elif hpc_settings.uses_partition(H):
         print("   * the Slurm 'partition' in every sbatch block")
     if ans["run_mode"] == "ewf":
-        print("   * the per-solver / dump Slurm resources (ntasks, mem)")
+        print("   * the per-solver / dump "
+              + ("LSF resources (n, rusage[mem=])" if hpc_settings.is_lsf(H)
+                 else "Slurm resources (ntasks, mem)"))
     if ans["external"] in ("SCI_SBD", "SQD"):
         print("   * the SBD executable paths, mpi_launcher, and the SBD preamble")
         print(f"     ({'GPU' if ans['proc'] == 'GPU' else 'CPU'} run: check "

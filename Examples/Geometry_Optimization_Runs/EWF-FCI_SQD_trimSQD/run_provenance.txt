@@ -1,0 +1,28 @@
+host      : x001
+date      : 2026-12-19T05:57:27Z
+job       : 7535741
+cwd       : /home/kaliakd/beegfs/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD
+python    : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/python 3.12.16
+console   : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/ewf-geom-opt
+install   : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/ewf_geom_opt/__init__.py
+driver    : /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/ewf_geom_opt/EWF-CI_Geom_Opt_HPC.py
+version   : 0.1.0
+args      : (none)
+engine    :   engine: upstream          # upstream | legacy
+batching  :   batching: standard        # standard | trim  (trim requires engine: upstream)
+seed      :   seed: 42                  # RNG seed for batch sub-sampling
+backend   :   qiskit_backend: ibm_cleveland   # <-- UPDATE/CONFIRM: the backend the legacy run used; check it is still available to your account
+ewf-geom-opt: 0.1.0
+numpy: 2.5.5
+scipy: 1.18.1
+pyscf: 2.15.0
+vayesta: 1.0.1
+sella: 2.6.0
+ase: 3.30.0
+h5py: 3.16.0
+qiskit: 2.6.3
+qiskit-addon-sqd: 0.14.1
+qiskit-ibm-runtime: 0.52.1
+ffsim: 0.0.87
+rustworkx: 0.18.1
+pyci: 0.6.1 /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/lib/python3.12/site-packages/pyci

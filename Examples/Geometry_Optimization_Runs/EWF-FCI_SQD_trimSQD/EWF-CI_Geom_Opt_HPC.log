@@ -1,0 +1,1029 @@
+          |  Vayesta version 1.0.1
+No module named 'dyson'
+Dyson required for self-energy calculations
+[geomopt] optimizer=sella, 10 atoms, basis=sto-3g, mode=ewf, solver=multi-solver (norb<13 -> FCI, else SQD)
+[geomopt] Working directory : /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF
+[geomopt] Per-step subfolder: step_{step:03d}
+[geomopt] Sella params: {'order': 0, 'internal': True}  (fmax=0.1 eV/A, steps=25)
+[geomopt] Trajectory will be written to: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/ewf_geomopt_optim.xyz
+An NVIDIA GPU may be present on this machine, but a CUDA-enabled jaxlib is not installed. Falling back to cpu.
+
+======================================================================
+[geomopt step=000] Starting EWF-FCI/SQD single-point in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000
+======================================================================
+[geomopt step=000] Building mol + RHF
+[geomopt step=000] HF energy: -189.5319968139
+          |
+          |  INITIALIZING EWF
+          |  ================
+          |      Initial E(mean-field)=    -189.53199681 Ha
+          |      Calculated E(HF)=         -189.53199681 Ha
+          |      Difference dE=              +0.00000000 Ha ( -0.0%)
+          |      n(AO)=   26  n(MO)=   26  n(linear dep.)=    0
+          |      Parameters of EWF:
+          |      Options(store_eris=True, global_frag_chempot=None, dm_with_frozen=False, bath_options={'bathtype':
+          |          'mp2', 'canonicalize': True, 'occupation_tolerance': 1e-06, 'dmet_threshold': 1e-08, 'rcut': None,
+          |          'unit': 'Ang', 'order': None, 'max_order': 20, 'threshold': 1e-05, 'truncation': 'occupation',
+          |          'project_dmet_order': 2, 'project_dmet_mode': 'squared-entropy', 'addbuffer': False, 'bathtype_occ':
+          |          None, 'bathtype_vir': None, 'rcut_occ': None, 'rcut_vir': None, 'unit_occ': None, 'unit_vir': None,
+          |          'order_occ': None, 'order_vir': None, 'max_order_occ': None, 'max_order_vir': None, 'threshold_occ':
+          |          None, 'threshold_vir': None, 'truncation_occ': None, 'truncation_vir': None,
+          |          'project_dmet_order_occ': None, 'project_dmet_order_vir': None, 'project_dmet_mode_occ': None,
+          |          'project_dmet_mode_vir': None, 'addbuffer_occ': None, 'addbuffer_dmet_vir': None,
+          |          'canonicalize_occ': None, 'canonicalize_vir': None}, bosonic_bath_options={'bathtype': None,
+          |          'target_orbitals': 'full', 'local_projection': 'fragment', 'threshold': 1e-06, 'truncation':
+          |          'occupation', 'eta0_method': None, 'eta0_tol': None, 'singlet_target': None, 'singlet_projection':
+          |          None}, solver_options={'conv_tol': None, 'n_moments': None, 'solve_lambda': True, 'conv_tol_normt':
+          |          None, 'level_shift': None, 'diis_space': None, 'diis_start_cycle': None, 'iterative_damping': None,
+          |          'threads': 1, 'max_cycle': 300, 'fix_spin': None, 'lindep': None, 'davidson_only': True,
+          |          'init_guess': 'default', 'max_boson_occ': 2, 'ansatz': None, 'store_as_ccsd': None, 'dumpfile':
+          |          '/dev/null', 'callback': None, 'compress_cderi': False}, symmetry_tol=1e-06, symmetry_mf_tol=1e-05,
+          |          screening=None, ext_rpa_correction=None, match_cluster_fock=False, iao_minao='auto',
+          |          project_eris=False, project_init_guess=True, energy_functional='wf', calc_e_wf_corr=True,
+          |          calc_e_dm_corr=False, calc_e_ccsd_t_corr=False, t_as_lambda=None, store_wf_type=None,
+          |          bsse_correction=True, bsse_rmax=5.0, nelectron_target=None, sc_mode=0, coupled_iterations=False,
+          |          _debug_wf=None)
+          |      Time for EWF setup: 0.1 s
+          |  IAO Fragmentation
+          |  -----------------
+          |  IAO:  computational basis= sto-3g  minimal reference basis= sto-3g (automatically chosen)
+          |      n(AO)=   26  n(MO)=   26  n(occ-MO)=   16  n(IAO)=   26
+          |      Fragmentation: orthogonal= True, occupied-complete= True, virtual-complete= True
+[geomopt step=000] Discovered 10 fragment(s) at threshold=1e-05
+[geomopt step=000] === Wave 1/2 : submitting 10 DUMP job(s) ===
+[driver] Submitted dump fragment   0  -> Slurm job 7535742  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_000.sh)
+[driver] Submitted dump fragment   1  -> Slurm job 7535743  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_001.sh)
+[driver] Submitted dump fragment   2  -> Slurm job 7535744  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_002.sh)
+[driver] Submitted dump fragment   3  -> Slurm job 7535745  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_003.sh)
+[driver] Submitted dump fragment   4  -> Slurm job 7535746  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_004.sh)
+[driver] Submitted dump fragment   5  -> Slurm job 7535747  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_005.sh)
+[driver] Submitted dump fragment   6  -> Slurm job 7535748  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_006.sh)
+[driver] Submitted dump fragment   7  -> Slurm job 7535749  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_007.sh)
+[driver] Submitted dump fragment   8  -> Slurm job 7535750  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_008.sh)
+[driver] Submitted dump fragment   9  -> Slurm job 7535751  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production/frag_dump_009.sh)
+[driver] Waiting on 10 fragment status file(s) in '/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_fragments_production'
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver] All fragment jobs reported DONE.
+[geomopt step=000] === Wave 2/2 : submitting 10 solve (FCI/SCI) job(s) ===
+[driver] Submitted CI fragment   0  -> Slurm job 7535752  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_000.sh)
+[driver] Submitted CI fragment   1  -> Slurm job 7535753  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_001.sh)
+[driver] Submitted CI fragment   2  -> Slurm job 7535754  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_002.sh)
+[driver] Submitted CI fragment   3  -> Slurm job 7535755  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_003.sh)
+[driver] Submitted CI fragment   4  -> Slurm job 7535756  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_004.sh)
+[driver] Submitted CI fragment   5  -> Slurm job 7535757  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_005.sh)
+[driver] Submitted CI fragment   6  -> Slurm job 7535758  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_006.sh)
+[driver] Submitted CI fragment   7  -> Slurm job 7535759  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_007.sh)
+[driver] Submitted CI fragment   8  -> Slurm job 7535760  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_008.sh)
+[driver] Submitted CI fragment   9  -> Slurm job 7535761  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations/frag_solve_009.sh)
+[driver] Waiting on 10 fragment status file(s) in '/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_000/jobs_ci_calculations'
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=8/10  running=2  queued=0  (poll 15s)
+[driver]   done=8/10  running=2  queued=0  (poll 15s)
+[driver]   done=8/10  running=2  queued=0  (poll 15s)
+[driver]   done=8/10  running=2  queued=0  (poll 15s)
+[driver]   done=8/10  running=2  queued=0  (poll 15s)
+[driver]   done=8/10  running=2  queued=0  (poll 15s)
+[driver]   done=8/10  running=2  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver] All fragment jobs reported DONE.
+[geomopt step=000] Assembly route: Stage-1 Lagrangian (rdm_t amplitudes + Λ/Z-vector relaxed density; amplitude response, frozen-bath)
+[lagrangian] Λ solve: conv_tol_normt=1.000e-05 max_cycle=50 converged=True |Λ1|=0.0363521555 |Λ2|=0.4049755000
+[lagrangian] global effective correlation energy (diagnostic): -0.0818251572 Ha
+[lagrangian] Λ-relaxed (Z-vector) global density built; amplitude response included (frozen-bath approximation)
+[geomopt step=000] Per-cluster energies (heff + eris):
+                      O  E_cluster = -137.5460892519 Ha  [SQD, norb=16]
+                      C  E_cluster = -148.0758502576 Ha  [SQD, norb=23]
+                      C  E_cluster = -92.7984528024 Ha  [SQD, norb=16]
+                      C  E_cluster = -92.7984682348 Ha  [SQD, norb=16]
+                      H  E_cluster = -17.4261549090 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4261549090 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4326141155 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4326141155 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4326141155 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4326141155 Ha  [FCI, norb=8]
+[geomopt step=000] Global 1-RDM shape         : (26, 26)
+[geomopt step=000] Global 2-RDM cumulant shape: (26, 26, 26, 26)
+[geomopt step=000] Tr(dm1) = 32.000000 (expected: nelec = 32)
+[geomopt step=000] EWF-FCI/SQD energy: -189.8109120561 Ha
+
+WARN: Krylov solver reached subspace convergence but true residual |aop(x)+x-b| = 2.439e-09 exceeds requested tolerance 1.0e-09. The solution may be inaccurate.
+
+[geomopt step=000] E = -189.8109120561 Ha   |grad| = 6.3806e-02
+======================================================================
+
+     Step     Time          Energy         fmax         cmax       rtrust          rho
+Sella   0 01:38:04    -5165.018000       2.1308       0.0000       0.1000       1.0000
+
+======================================================================
+[geomopt step=001] Starting EWF-FCI/SQD single-point in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001
+======================================================================
+[geomopt step=001] Building mol + RHF
+[geomopt step=001] HF energy: -189.5319961902
+          |
+          |  INITIALIZING EWF
+          |  ================
+          |      Initial E(mean-field)=    -189.53199619 Ha
+          |      Calculated E(HF)=         -189.53199619 Ha
+          |      Difference dE=              +0.00000000 Ha ( -0.0%)
+          |      n(AO)=   26  n(MO)=   26  n(linear dep.)=    0
+          |      Parameters of EWF:
+          |      Options(store_eris=True, global_frag_chempot=None, dm_with_frozen=False, bath_options={'bathtype':
+          |          'mp2', 'canonicalize': True, 'occupation_tolerance': 1e-06, 'dmet_threshold': 1e-08, 'rcut': None,
+          |          'unit': 'Ang', 'order': None, 'max_order': 20, 'threshold': 1e-05, 'truncation': 'occupation',
+          |          'project_dmet_order': 2, 'project_dmet_mode': 'squared-entropy', 'addbuffer': False, 'bathtype_occ':
+          |          None, 'bathtype_vir': None, 'rcut_occ': None, 'rcut_vir': None, 'unit_occ': None, 'unit_vir': None,
+          |          'order_occ': None, 'order_vir': None, 'max_order_occ': None, 'max_order_vir': None, 'threshold_occ':
+          |          None, 'threshold_vir': None, 'truncation_occ': None, 'truncation_vir': None,
+          |          'project_dmet_order_occ': None, 'project_dmet_order_vir': None, 'project_dmet_mode_occ': None,
+          |          'project_dmet_mode_vir': None, 'addbuffer_occ': None, 'addbuffer_dmet_vir': None,
+          |          'canonicalize_occ': None, 'canonicalize_vir': None}, bosonic_bath_options={'bathtype': None,
+          |          'target_orbitals': 'full', 'local_projection': 'fragment', 'threshold': 1e-06, 'truncation':
+          |          'occupation', 'eta0_method': None, 'eta0_tol': None, 'singlet_target': None, 'singlet_projection':
+          |          None}, solver_options={'conv_tol': None, 'n_moments': None, 'solve_lambda': True, 'conv_tol_normt':
+          |          None, 'level_shift': None, 'diis_space': None, 'diis_start_cycle': None, 'iterative_damping': None,
+          |          'threads': 1, 'max_cycle': 300, 'fix_spin': None, 'lindep': None, 'davidson_only': True,
+          |          'init_guess': 'default', 'max_boson_occ': 2, 'ansatz': None, 'store_as_ccsd': None, 'dumpfile':
+          |          '/dev/null', 'callback': None, 'compress_cderi': False}, symmetry_tol=1e-06, symmetry_mf_tol=1e-05,
+          |          screening=None, ext_rpa_correction=None, match_cluster_fock=False, iao_minao='auto',
+          |          project_eris=False, project_init_guess=True, energy_functional='wf', calc_e_wf_corr=True,
+          |          calc_e_dm_corr=False, calc_e_ccsd_t_corr=False, t_as_lambda=None, store_wf_type=None,
+          |          bsse_correction=True, bsse_rmax=5.0, nelectron_target=None, sc_mode=0, coupled_iterations=False,
+          |          _debug_wf=None)
+          |      Time for EWF setup: 0.1 s
+          |  IAO Fragmentation
+          |  -----------------
+          |  IAO:  computational basis= sto-3g  minimal reference basis= sto-3g (automatically chosen)
+          |      n(AO)=   26  n(MO)=   26  n(occ-MO)=   16  n(IAO)=   26
+          |      Fragmentation: orthogonal= True, occupied-complete= True, virtual-complete= True
+[geomopt step=001] Discovered 10 fragment(s) at threshold=1e-05
+[geomopt step=001] === Wave 1/2 : submitting 10 DUMP job(s) ===
+[driver] Submitted dump fragment   0  -> Slurm job 7535937  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_000.sh)
+[driver] Submitted dump fragment   1  -> Slurm job 7535938  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_001.sh)
+[driver] Submitted dump fragment   2  -> Slurm job 7535939  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_002.sh)
+[driver] Submitted dump fragment   3  -> Slurm job 7535940  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_003.sh)
+[driver] Submitted dump fragment   4  -> Slurm job 7535941  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_004.sh)
+[driver] Submitted dump fragment   5  -> Slurm job 7535942  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_005.sh)
+[driver] Submitted dump fragment   6  -> Slurm job 7535943  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_006.sh)
+[driver] Submitted dump fragment   7  -> Slurm job 7535944  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_007.sh)
+[driver] Submitted dump fragment   8  -> Slurm job 7535945  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_008.sh)
+[driver] Submitted dump fragment   9  -> Slurm job 7535946  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production/frag_dump_009.sh)
+[driver] Waiting on 10 fragment status file(s) in '/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_fragments_production'
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver] All fragment jobs reported DONE.
+[geomopt step=001] === Wave 2/2 : submitting 10 solve (FCI/SCI) job(s) ===
+[driver] Submitted CI fragment   0  -> Slurm job 7535947  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_000.sh)
+[driver] Submitted CI fragment   1  -> Slurm job 7535948  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_001.sh)
+[driver] Submitted CI fragment   2  -> Slurm job 7535949  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_002.sh)
+[driver] Submitted CI fragment   3  -> Slurm job 7535950  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_003.sh)
+[driver] Submitted CI fragment   4  -> Slurm job 7535951  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_004.sh)
+[driver] Submitted CI fragment   5  -> Slurm job 7535952  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_005.sh)
+[driver] Submitted CI fragment   6  -> Slurm job 7535953  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_006.sh)
+[driver] Submitted CI fragment   7  -> Slurm job 7535954  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_007.sh)
+[driver] Submitted CI fragment   8  -> Slurm job 7535955  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_008.sh)
+[driver] Submitted CI fragment   9  -> Slurm job 7535956  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations/frag_solve_009.sh)
+[driver] Waiting on 10 fragment status file(s) in '/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_001/jobs_ci_calculations'
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=10  queued=0  (poll 15s)
+[driver]   done=0/10  running=10  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=8/10  running=2  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver] All fragment jobs reported DONE.
+[geomopt step=001] Assembly route: Stage-1 Lagrangian (rdm_t amplitudes + Λ/Z-vector relaxed density; amplitude response, frozen-bath)
+[lagrangian] Λ solve: conv_tol_normt=1.000e-05 max_cycle=50 converged=True |Λ1|=0.0415732479 |Λ2|=0.4136607777
+[lagrangian] global effective correlation energy (diagnostic): -0.0846892820 Ha
+[lagrangian] Λ-relaxed (Z-vector) global density built; amplitude response included (frozen-bath approximation)
+[geomopt step=001] Per-cluster energies (heff + eris):
+                      O  E_cluster = -136.7464892994 Ha  [SQD, norb=16]
+                      C  E_cluster = -147.0522035630 Ha  [SQD, norb=22]
+                      C  E_cluster = -92.2098386169 Ha  [SQD, norb=16]
+                      C  E_cluster = -92.2097946596 Ha  [SQD, norb=16]
+                      H  E_cluster = -17.4826543203 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4826343609 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4763835457 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4763835457 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4763662372 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4763662372 Ha  [FCI, norb=8]
+[geomopt step=001] Global 1-RDM shape         : (26, 26)
+[geomopt step=001] Global 2-RDM cumulant shape: (26, 26, 26, 26)
+[geomopt step=001] Tr(dm1) = 32.000000 (expected: nelec = 32)
+[geomopt step=001] EWF-FCI/SQD energy: -189.8150840355 Ha
+
+WARN: Krylov solver reached subspace convergence but true residual |aop(x)+x-b| = 3.325e-09 exceeds requested tolerance 1.0e-09. The solution may be inaccurate.
+
+[geomopt step=001] E = -189.8150840355 Ha   |grad| = 2.4284e-02
+======================================================================
+
+Sella   1 02:23:41    -5165.131525       2.1308       0.0000       0.1000       1.1901
+
+======================================================================
+[geomopt step=002] Starting EWF-FCI/SQD single-point in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002
+======================================================================
+[geomopt step=002] Building mol + RHF
+[geomopt step=002] HF energy: -189.5330686310
+          |
+          |  INITIALIZING EWF
+          |  ================
+          |      Initial E(mean-field)=    -189.53306863 Ha
+          |      Calculated E(HF)=         -189.53306863 Ha
+          |      Difference dE=              +0.00000000 Ha ( -0.0%)
+          |      n(AO)=   26  n(MO)=   26  n(linear dep.)=    0
+          |      Parameters of EWF:
+          |      Options(store_eris=True, global_frag_chempot=None, dm_with_frozen=False, bath_options={'bathtype':
+          |          'mp2', 'canonicalize': True, 'occupation_tolerance': 1e-06, 'dmet_threshold': 1e-08, 'rcut': None,
+          |          'unit': 'Ang', 'order': None, 'max_order': 20, 'threshold': 1e-05, 'truncation': 'occupation',
+          |          'project_dmet_order': 2, 'project_dmet_mode': 'squared-entropy', 'addbuffer': False, 'bathtype_occ':
+          |          None, 'bathtype_vir': None, 'rcut_occ': None, 'rcut_vir': None, 'unit_occ': None, 'unit_vir': None,
+          |          'order_occ': None, 'order_vir': None, 'max_order_occ': None, 'max_order_vir': None, 'threshold_occ':
+          |          None, 'threshold_vir': None, 'truncation_occ': None, 'truncation_vir': None,
+          |          'project_dmet_order_occ': None, 'project_dmet_order_vir': None, 'project_dmet_mode_occ': None,
+          |          'project_dmet_mode_vir': None, 'addbuffer_occ': None, 'addbuffer_dmet_vir': None,
+          |          'canonicalize_occ': None, 'canonicalize_vir': None}, bosonic_bath_options={'bathtype': None,
+          |          'target_orbitals': 'full', 'local_projection': 'fragment', 'threshold': 1e-06, 'truncation':
+          |          'occupation', 'eta0_method': None, 'eta0_tol': None, 'singlet_target': None, 'singlet_projection':
+          |          None}, solver_options={'conv_tol': None, 'n_moments': None, 'solve_lambda': True, 'conv_tol_normt':
+          |          None, 'level_shift': None, 'diis_space': None, 'diis_start_cycle': None, 'iterative_damping': None,
+          |          'threads': 1, 'max_cycle': 300, 'fix_spin': None, 'lindep': None, 'davidson_only': True,
+          |          'init_guess': 'default', 'max_boson_occ': 2, 'ansatz': None, 'store_as_ccsd': None, 'dumpfile':
+          |          '/dev/null', 'callback': None, 'compress_cderi': False}, symmetry_tol=1e-06, symmetry_mf_tol=1e-05,
+          |          screening=None, ext_rpa_correction=None, match_cluster_fock=False, iao_minao='auto',
+          |          project_eris=False, project_init_guess=True, energy_functional='wf', calc_e_wf_corr=True,
+          |          calc_e_dm_corr=False, calc_e_ccsd_t_corr=False, t_as_lambda=None, store_wf_type=None,
+          |          bsse_correction=True, bsse_rmax=5.0, nelectron_target=None, sc_mode=0, coupled_iterations=False,
+          |          _debug_wf=None)
+          |      Time for EWF setup: 0.1 s
+          |  IAO Fragmentation
+          |  -----------------
+          |  IAO:  computational basis= sto-3g  minimal reference basis= sto-3g (automatically chosen)
+          |      n(AO)=   26  n(MO)=   26  n(occ-MO)=   16  n(IAO)=   26
+          |      Fragmentation: orthogonal= True, occupied-complete= True, virtual-complete= True
+[geomopt step=002] Discovered 10 fragment(s) at threshold=1e-05
+[geomopt step=002] === Wave 1/2 : submitting 10 DUMP job(s) ===
+[driver] Submitted dump fragment   0  -> Slurm job 7536154  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_000.sh)
+[driver] Submitted dump fragment   1  -> Slurm job 7536155  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_001.sh)
+[driver] Submitted dump fragment   2  -> Slurm job 7536156  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_002.sh)
+[driver] Submitted dump fragment   3  -> Slurm job 7536157  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_003.sh)
+[driver] Submitted dump fragment   4  -> Slurm job 7536158  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_004.sh)
+[driver] Submitted dump fragment   5  -> Slurm job 7536159  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_005.sh)
+[driver] Submitted dump fragment   6  -> Slurm job 7536160  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_006.sh)
+[driver] Submitted dump fragment   7  -> Slurm job 7536161  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_007.sh)
+[driver] Submitted dump fragment   8  -> Slurm job 7536162  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_008.sh)
+[driver] Submitted dump fragment   9  -> Slurm job 7536163  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production/frag_dump_009.sh)
+[driver] Waiting on 10 fragment status file(s) in '/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_fragments_production'
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=10  queued=0  (poll 15s)
+[driver] All fragment jobs reported DONE.
+[geomopt step=002] === Wave 2/2 : submitting 10 solve (FCI/SCI) job(s) ===
+[driver] Submitted CI fragment   0  -> Slurm job 7536170  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_000.sh)
+[driver] Submitted CI fragment   1  -> Slurm job 7536171  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_001.sh)
+[driver] Submitted CI fragment   2  -> Slurm job 7536172  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_002.sh)
+[driver] Submitted CI fragment   3  -> Slurm job 7536173  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_003.sh)
+[driver] Submitted CI fragment   4  -> Slurm job 7536174  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_004.sh)
+[driver] Submitted CI fragment   5  -> Slurm job 7536175  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_005.sh)
+[driver] Submitted CI fragment   6  -> Slurm job 7536176  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_006.sh)
+[driver] Submitted CI fragment   7  -> Slurm job 7536177  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_007.sh)
+[driver] Submitted CI fragment   8  -> Slurm job 7536178  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_008.sh)
+[driver] Submitted CI fragment   9  -> Slurm job 7536179  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations/frag_solve_009.sh)
+[driver] Waiting on 10 fragment status file(s) in '/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_002/jobs_ci_calculations'
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver] All fragment jobs reported DONE.
+[geomopt step=002] Assembly route: Stage-1 Lagrangian (rdm_t amplitudes + Λ/Z-vector relaxed density; amplitude response, frozen-bath)
+[lagrangian] Λ solve: conv_tol_normt=1.000e-05 max_cycle=50 converged=True |Λ1|=0.0410538593 |Λ2|=0.4114103721
+[lagrangian] global effective correlation energy (diagnostic): -0.0838416315 Ha
+[lagrangian] Λ-relaxed (Z-vector) global density built; amplitude response included (frozen-bath approximation)
+[geomopt step=002] Per-cluster energies (heff + eris):
+                      O  E_cluster = -137.3693721194 Ha  [SQD, norb=16]
+                      C  E_cluster = -147.2087745784 Ha  [SQD, norb=22]
+                      C  E_cluster = -92.2698990226 Ha  [SQD, norb=16]
+                      C  E_cluster = -92.2699140450 Ha  [SQD, norb=16]
+                      H  E_cluster = -17.4591743701 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4591887710 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4548961195 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4548961195 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4549098910 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4549098910 Ha  [FCI, norb=8]
+[geomopt step=002] Global 1-RDM shape         : (26, 26)
+[geomopt step=002] Global 2-RDM cumulant shape: (26, 26, 26, 26)
+[geomopt step=002] Tr(dm1) = 32.000000 (expected: nelec = 32)
+[geomopt step=002] EWF-FCI/SQD energy: -189.8154398984 Ha
+
+WARN: Krylov solver reached subspace convergence but true residual |aop(x)+x-b| = 3.319e-09 exceeds requested tolerance 1.0e-09. The solution may be inaccurate.
+
+[geomopt step=002] E = -189.8154398984 Ha   |grad| = 7.6890e-03
+======================================================================
+
+Sella   2 02:55:31    -5165.141208       0.8749       0.0000       0.1000       1.2910
+
+======================================================================
+[geomopt step=003] Starting EWF-FCI/SQD single-point in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003
+======================================================================
+[geomopt step=003] Building mol + RHF
+[geomopt step=003] HF energy: -189.5336383298
+          |
+          |  INITIALIZING EWF
+          |  ================
+          |      Initial E(mean-field)=    -189.53363833 Ha
+          |      Calculated E(HF)=         -189.53363833 Ha
+          |      Difference dE=              +0.00000000 Ha ( -0.0%)
+          |      n(AO)=   26  n(MO)=   26  n(linear dep.)=    0
+          |      Parameters of EWF:
+          |      Options(store_eris=True, global_frag_chempot=None, dm_with_frozen=False, bath_options={'bathtype':
+          |          'mp2', 'canonicalize': True, 'occupation_tolerance': 1e-06, 'dmet_threshold': 1e-08, 'rcut': None,
+          |          'unit': 'Ang', 'order': None, 'max_order': 20, 'threshold': 1e-05, 'truncation': 'occupation',
+          |          'project_dmet_order': 2, 'project_dmet_mode': 'squared-entropy', 'addbuffer': False, 'bathtype_occ':
+          |          None, 'bathtype_vir': None, 'rcut_occ': None, 'rcut_vir': None, 'unit_occ': None, 'unit_vir': None,
+          |          'order_occ': None, 'order_vir': None, 'max_order_occ': None, 'max_order_vir': None, 'threshold_occ':
+          |          None, 'threshold_vir': None, 'truncation_occ': None, 'truncation_vir': None,
+          |          'project_dmet_order_occ': None, 'project_dmet_order_vir': None, 'project_dmet_mode_occ': None,
+          |          'project_dmet_mode_vir': None, 'addbuffer_occ': None, 'addbuffer_dmet_vir': None,
+          |          'canonicalize_occ': None, 'canonicalize_vir': None}, bosonic_bath_options={'bathtype': None,
+          |          'target_orbitals': 'full', 'local_projection': 'fragment', 'threshold': 1e-06, 'truncation':
+          |          'occupation', 'eta0_method': None, 'eta0_tol': None, 'singlet_target': None, 'singlet_projection':
+          |          None}, solver_options={'conv_tol': None, 'n_moments': None, 'solve_lambda': True, 'conv_tol_normt':
+          |          None, 'level_shift': None, 'diis_space': None, 'diis_start_cycle': None, 'iterative_damping': None,
+          |          'threads': 1, 'max_cycle': 300, 'fix_spin': None, 'lindep': None, 'davidson_only': True,
+          |          'init_guess': 'default', 'max_boson_occ': 2, 'ansatz': None, 'store_as_ccsd': None, 'dumpfile':
+          |          '/dev/null', 'callback': None, 'compress_cderi': False}, symmetry_tol=1e-06, symmetry_mf_tol=1e-05,
+          |          screening=None, ext_rpa_correction=None, match_cluster_fock=False, iao_minao='auto',
+          |          project_eris=False, project_init_guess=True, energy_functional='wf', calc_e_wf_corr=True,
+          |          calc_e_dm_corr=False, calc_e_ccsd_t_corr=False, t_as_lambda=None, store_wf_type=None,
+          |          bsse_correction=True, bsse_rmax=5.0, nelectron_target=None, sc_mode=0, coupled_iterations=False,
+          |          _debug_wf=None)
+          |      Time for EWF setup: 0.1 s
+          |  IAO Fragmentation
+          |  -----------------
+          |  IAO:  computational basis= sto-3g  minimal reference basis= sto-3g (automatically chosen)
+          |      n(AO)=   26  n(MO)=   26  n(occ-MO)=   16  n(IAO)=   26
+          |      Fragmentation: orthogonal= True, occupied-complete= True, virtual-complete= True
+[geomopt step=003] Discovered 10 fragment(s) at threshold=1e-05
+[geomopt step=003] === Wave 1/2 : submitting 10 DUMP job(s) ===
+[driver] Submitted dump fragment   0  -> Slurm job 7536686  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_000.sh)
+[driver] Submitted dump fragment   1  -> Slurm job 7536687  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_001.sh)
+[driver] Submitted dump fragment   2  -> Slurm job 7536688  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_002.sh)
+[driver] Submitted dump fragment   3  -> Slurm job 7536689  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_003.sh)
+[driver] Submitted dump fragment   4  -> Slurm job 7536690  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_004.sh)
+[driver] Submitted dump fragment   5  -> Slurm job 7536691  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_005.sh)
+[driver] Submitted dump fragment   6  -> Slurm job 7536692  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_006.sh)
+[driver] Submitted dump fragment   7  -> Slurm job 7536693  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_007.sh)
+[driver] Submitted dump fragment   8  -> Slurm job 7536694  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_008.sh)
+[driver] Submitted dump fragment   9  -> Slurm job 7536695  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production/frag_dump_009.sh)
+[driver] Waiting on 10 fragment status file(s) in '/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_fragments_production'
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=10  queued=0  (poll 15s)
+[driver] All fragment jobs reported DONE.
+[geomopt step=003] === Wave 2/2 : submitting 10 solve (FCI/SCI) job(s) ===
+[driver] Submitted CI fragment   0  -> Slurm job 7536698  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_000.sh)
+[driver] Submitted CI fragment   1  -> Slurm job 7536699  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_001.sh)
+[driver] Submitted CI fragment   2  -> Slurm job 7536700  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_002.sh)
+[driver] Submitted CI fragment   3  -> Slurm job 7536701  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_003.sh)
+[driver] Submitted CI fragment   4  -> Slurm job 7536702  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_004.sh)
+[driver] Submitted CI fragment   5  -> Slurm job 7536703  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_005.sh)
+[driver] Submitted CI fragment   6  -> Slurm job 7536704  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_006.sh)
+[driver] Submitted CI fragment   7  -> Slurm job 7536705  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_007.sh)
+[driver] Submitted CI fragment   8  -> Slurm job 7536706  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_008.sh)
+[driver] Submitted CI fragment   9  -> Slurm job 7536707  (/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations/frag_solve_009.sh)
+[driver] Waiting on 10 fragment status file(s) in '/mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/jobs_ci_calculations'
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=0  queued=10  (poll 15s)
+[driver]   done=0/10  running=10  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=6/10  running=4  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=7/10  running=3  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver]   done=9/10  running=1  queued=0  (poll 15s)
+[driver] All fragment jobs reported DONE.
+[geomopt step=003] Assembly route: Stage-1 Lagrangian (rdm_t amplitudes + Λ/Z-vector relaxed density; amplitude response, frozen-bath)
+[lagrangian] Λ solve: conv_tol_normt=1.000e-05 max_cycle=50 converged=True |Λ1|=0.0408989761 |Λ2|=0.4098487506
+[lagrangian] global effective correlation energy (diagnostic): -0.0831888035 Ha
+[lagrangian] Λ-relaxed (Z-vector) global density built; amplitude response included (frozen-bath approximation)
+[geomopt step=003] Per-cluster energies (heff + eris):
+                      O  E_cluster = -137.7818958231 Ha  [SQD, norb=16]
+                      C  E_cluster = -147.3040601505 Ha  [SQD, norb=22]
+                      C  E_cluster = -92.3075895603 Ha  [SQD, norb=16]
+                      C  E_cluster = -92.3076048608 Ha  [SQD, norb=16]
+                      H  E_cluster = -17.4607061400 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4607029813 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4551068375 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4551068375 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4551030023 Ha  [FCI, norb=8]
+                      H  E_cluster = -17.4551030023 Ha  [FCI, norb=8]
+[geomopt step=003] Global 1-RDM shape         : (26, 26)
+[geomopt step=003] Global 2-RDM cumulant shape: (26, 26, 26, 26)
+[geomopt step=003] Tr(dm1) = 32.000000 (expected: nelec = 32)
+[geomopt step=003] EWF-FCI/SQD energy: -189.8153061260 Ha
+
+WARN: Krylov solver reached subspace convergence but true residual |aop(x)+x-b| = 3.333e-09 exceeds requested tolerance 1.0e-09. The solution may be inaccurate.
+
+[geomopt step=003] E = -189.8153061260 Ha   |grad| = 1.7038e-03
+======================================================================
+
+Sella   3 03:34:36    -5165.137568       0.2814       0.0000       0.0098      -2.4141
+
+######################################################################
+  GEOMETRY OPTIMISATION SUMMARY
+######################################################################
+  Optimizer              : sella
+  Converged              : True
+  Cycles evaluated       : 4
+  Final EWF-FCI/SQD      energy: -189.8153061260 Ha
+  Final |grad|           : 1.7038e-03 Eh/Bohr
+  Trajectory (multi-XYZ) : /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/ewf_geomopt_optim.xyz
+  Per-step folders       : /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/<step_subdir_fmt>/
+######################################################################
+

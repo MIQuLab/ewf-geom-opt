@@ -1,0 +1,18 @@
+{
+ "n_samples": 10,
+ "first_sample": "2026-12-21T03:43:13.255Z",
+ "last_sample": "2026-12-21T03:43:17.355Z",
+ "peak_vram_mib": {
+  "0": 5131
+ },
+ "gpu_total_mib": {
+  "0": 40960
+ },
+ "peak_vram_gib": 5.0107421875,
+ "peak_vram_own_gib": null,
+ "n_gpus": 1,
+ "peak_host_rss_gib": 400.3662528991699,
+ "host_source": "cgroup",
+ "label": "SBD RDM [warm start] (dim 1293 x 1293)",
+ "slurm_job_id": "7571468"
+}

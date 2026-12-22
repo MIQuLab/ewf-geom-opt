@@ -3,6 +3,6 @@ Dyson required for self-energy calculations
 [solve frag=8] Loaded Cluster(fragment_8, name=H, norb=8, nocc=4)
 [solve frag=8] Multi-solver: cluster norb=8 < norb_threshold=13 -> FCI
 [solve frag=8] Solving cluster (norb=8) with FCI (conv_tol=1e-12)
-[solve frag=8] E_cluster (FCI) = -17.4763782523 Ha
+[solve frag=8] E_cluster (FCI) = -17.4763991963 Ha
 [solve frag=8] Assembly route 'rdm_t_lambda' uses the cluster RDMs directly -- skipping the CISD extraction.
-[solve frag=8] Wrote RDM file /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Development/release_code_showcase_acetone/EWF-FCI_SQD/jobs_EWF/step_001/rdm_008.h5
+[solve frag=8] Wrote RDM file /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD/jobs_EWF/step_001/rdm_008.h5

@@ -1,0 +1,324 @@
+# ===========================================================================
+# EWF-(FCI,SQD/TrimSQD) geometry optimization of acetone
+#                                            -- INSTALLED-PACKAGE EXAMPLE
+#   HPC settings       : CCF
+#   run_task           : geomopt
+#   run_mode           : ewf
+#   HF acceleration    : gpu=no, density_fit=no
+#   multi-solver       : yes, and the SQD side is split again
+#   external eigsolver : SQD (GPU), upstream engine
+#
+# WHAT THIS EXAMPLE IS FOR: three solver layers in ONE run.
+# ---------------------------------------------------------
+# ../EWF-FCI_SQD/ has two layers -- FCI for the small clusters, SQD for the
+# rest.  This folder adds a third by splitting the SQD side itself:
+#
+#   layer 1  norb < 13   FCI                      exact, in process
+#   layer 2  13..19      SQD  + ext-SQD           upstream standard schedule
+#   layer 3  norb >= 20  TrimSQD + ext-SQD        upstream trim schedule
+#
+# Both SQD layers run the same configuration-recovery loop and the same final
+# ext-SQD job; they differ only in the batching policy upstream applies
+# inside the loop.  The split is `sqd.trim_norb_threshold` (see the sqd block).
+#
+# On acetone at the starting geometry the clusters are norb 23, 16, 16, 16
+# and 8 x 6, so the layers come out 1 / 3 / 6:
+#
+#   6 clusters  norb 8    -> FCI
+#   3 clusters  norb 16   -> SQD      (16 < 20)
+#   1 cluster   norb 23   -> TrimSQD  (23 >= 20)
+#
+# The run log says which it chose and why, per cluster:
+#   [SQD] engine: upstream  batching: trim  (norb=23 >= sqd.trim_norb_threshold=20)
+#
+# This folder holds INPUTS ONLY.  There is no copy of the source next to it:
+# the driver comes from an installed `ewf-geom-opt` and is launched through
+# its console script (see submit_slurm_CCF_gpu.sh).
+#
+# THIS RUN REPRODUCES NO PUBLISHED NUMBER
+# ---------------------------------------------------------
+# TrimSQD did not exist when the acetone runs were published, so it has no
+# published counterpart.  This folder is a DEMONSTRATION.  Its useful
+# comparison is against ../EWF-FCI_SQD/ run on the same geometry: same FCI
+# layer, same ext-SQD stage, one cluster's loop schedule changed.
+#
+# Everything below about the upstream engine applies here too, and for the
+# same reasons:
+#
+#   1. `sqd.engine: upstream` -- the diagonalization loop is now
+#      qiskit-addon-sqd's `diagonalize_fermionic_hamiltonian` with SBD
+#      injected through `sci_solver`, not the in-tree loop that produced the
+#      legacy numbers.  (The two were validated against each other as
+#      STATISTICALLY EQUIVALENT on a single point; see
+#      Test_Engine_Upstream_Against_Legacy/README.md.)
+#   2. `sample_on_the_fly: true` -- the bitstrings are measured fresh on
+#      hardware.  The published run's samples came off ibm_cleveland on a
+#      particular day and its batch sub-sampling was unseeded, so its
+#      trajectory is one stochastic draw that no rerun can repeat.  The
+#      a deterministic replay would need the original count_dict.txt files,
+#      which are not shipped with this folder.
+#
+# So the acceptance test here is STATISTICAL, not exact: same step count (4),
+# optimized geometry inside the SQD noise floor, final energy inside the
+# batch scatter.
+# For orientation only (NOT an acceptance threshold for this folder): the
+# published two-layer SQD run converged in 4 cycles at E = -189.8153048811 Ha,
+# |grad| = 1.7058e-03.
+#
+# PREREQUISITE: `sample_on_the_fly: true` needs an IBM Quantum account
+# reachable from the COMPUTE NODE (qiskit-ibm-runtime credentials in
+# ~/.qiskit/, or the usual environment variables) plus ffsim.  Without it the
+# per-fragment solve jobs fail at sampling time, not at submission time.
+#
+# Review and UPDATE every line marked '<-- UPDATE' (paths, partitions,
+# backend) before submitting.
+# ===========================================================================
+
+ewf:
+  bath_threshold: 1.0e-5      # bath truncation threshold
+  solver: SCI             # single-solver value (ignored when multi_solver.enabled is true)
+  multi_solver:
+    enabled: true
+    norb_threshold: 13        # clusters with norb < this -> high_accuracy_solver
+    high_accuracy_solver: FCI
+    approximate_solver: SQD
+  assembly: rdm_t_lambda      # density-assembly route (rdm_t_lambda / rdm_t / ci / projected_lambda / democratic)
+
+calculation:
+  run_task: geomopt         # geomopt | gradient (single-point E+grad) | energy (E only) | circuits (LUCJ circuit-size analysis, no solve)
+  run_mode: ewf
+  geometry_file: acetone.txt       # geometry file (Element x y z, one atom per line)
+  basis: sto-3g                  # <-- UPDATE: basis set
+  charge: 0                      # <-- UPDATE if non-neutral
+  spin: 0                        # closed-shell required (esp. true_unfragmented)
+  symmetry: false
+  # jobs_EWF, not the template's 'jobs': this is the workdir the published
+  # acetone run used, and the one the output shipped here sits in.
+  workdir: jobs_EWF
+  fci_conv_tol: 1.0e-12
+  # Workflow-level restart: when true (or when the driver is invoked with
+  # --restart) the driver scans the workdir and reuses every artefact that
+  # is already complete -- step_<NNN>/result.json (cached E + gradient),
+  # step_<NNN>/hf.chk (cached converged RHF), per-fragment cluster_<i>.h5
+  # / rdm_<i>.h5, and completed SCI_SBD / SQD sub-jobs (iter_*/[batch_*/]
+  # sbd_job.status == DONE, plus any existing sqd_scratch_*/count_dict.txt).
+  # Default off: wipe stale files and rerun.
+  restart: false                 # true | false  (or use --restart on CLI)
+
+# Hartree-Fock acceleration (both optional; both default off = classic
+# CPU, 4-index-ERI SCF).  gpu: run the initial SCF on GPU via gpu4pyscf
+# (needs gpu4pyscf on the compute node).  density_fit: build
+# RHF(mol).density_fit(); the density-fitted mean field propagates into
+# Vayesta's MP2 bath automatically (CDERI-based BNO bath).  Independent
+# of these, every driver SCF also caches the converged AO integrals as
+# .npy next to hf.chk (hf_npy/) to accelerate restart on large systems.
+hf:
+  gpu: false               # run the initial SCF on GPU (gpu4pyscf)
+  density_fit: false       # RHF(mol).density_fit(); DF flows into the Vayesta MP2 bath
+
+# Slurm resources for the fragmented DUMP + solve waves.
+slurm:
+  # ABSOLUTE path, not a bare 'python'.  Each
+  # per-fragment worker is launched as `<python_executable> <driver path>`,
+  # and with the package installed into its own environment the worker's
+  # PATH is whatever the compute node happens to give it -- the published runs
+  # worked only because the login shell's PATH already carried the env.
+  # Naming the interpreter removes that dependency entirely.
+  python_executable: /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/python   # <-- UPDATE to the env ewf-geom-opt is installed into
+  # Activate that same environment inside each per-fragment worker job.  For
+  # this run it is not optional: the SQD worker samples on the fly, so it
+  # needs ffsim, qiskit-ibm-runtime and the IBM credentials reachable from
+  # the compute node, not just an importable ewf_geom_opt.
+  preamble: |               # <-- UPDATE to your environment
+    . /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/etc/profile.d/conda.sh
+    conda activate ewf-pkg
+  poll_interval: 15
+  # Throttle for the SOLVE wave: max per-fragment solve jobs kept in
+  # flight at once.  0 = unlimited (submit all -- historical default).
+  # For large systems (many fragments) whose solve jobs spawn nested
+  # SBD sub-jobs (SCI_SBD / SQD), set a finite cap (e.g. 16-32) so the
+  # parent jobs do not exhaust the per-user Slurm job / GPU budget and
+  # starve their own SBD children (which otherwise sit queued forever).
+  max_concurrent_solve: 0
+  dump:                        # integral / cluster dump wave
+    partition: xtreme
+    ntasks: 2
+    mem: 100G
+  # Per-solver solve-wave blocks (one job per fragment uses the block named
+  # after the solver that runs in it).  FCI / plain SCI are light; the
+  # SCI_SBD / SQD orchestrator jobs use the 'parent' partition/time.
+  FCI:
+    partition: xtreme
+    ntasks: 2
+    mem: 10G
+  SQD:
+    partition: xtreme
+    ntasks: 2
+    mem: 170G
+
+# Sample-based Quantum Diagonalization (SQD) -- present because a solver
+# is SQD.  Each SQD iteration submits 'n_batches' parallel SBD Slurm jobs
+# (the SBD binary is the same one used by SCI_SBD); a final ext-SQD Slurm
+# job augments the recovered subspace with PyCI single excitations and
+# runs SBD with --rdm 1 to produce the per-fragment 1- and 2-RDMs.
+sqd:
+  # --- which SQD implementation runs -------------------------------------
+  # upstream = qiskit-addon-sqd's diagonalize_fermionic_hamiltonian, with the
+  # SBD eigensolver injected through its `sci_solver` hook.  legacy = the
+  # in-tree loop that produced the published results and remains the default
+  # when this key is absent.  This example deliberately ships the upstream
+  # engine, so that the shipped example demonstrates the modern path.
+  engine: upstream          # upstream | legacy
+  # --- the third layer ----------------------------------------------------
+  # `batching` is the BASELINE schedule, used by every SQD cluster that the
+  # threshold below does not promote.  Leave it 'standard' here: setting it
+  # to 'trim' would make every SQD cluster trim, which is the two-layer run
+  # again, and the driver refuses the two keys together rather than let one
+  # silently win.
+  batching: standard        # standard | trim  (trim requires engine: upstream)
+  #
+  # SQD clusters with norb >= this run TrimSQD instead; smaller ones keep the
+  # baseline.  20 is chosen for acetone: its SQD clusters are norb 23, 16, 16
+  # and 16, so exactly one is promoted and the other three are the control.
+  # Remove the key (or raise it above every cluster) to get ../EWF-FCI_SQD/.
+  #
+  # Restart is safe across the split: the loop-completion fingerprint hashes
+  # the resolved batching and the cluster's norb, so a cluster whose band
+  # changes cannot match a record written under the other schedule.
+  #
+  # Requires engine: upstream -- the legacy loop implements only the standard
+  # schedule, and the driver refuses the key outright rather than failing on
+  # the first large cluster hours into a run.
+  trim_norb_threshold: 20   # <-- the FCI/SQD/TrimSQD boundary (layer 2 -> 3)
+  #
+  # TrimPolicy arguments, applied to the promoted clusters only.  These are
+  # qiskit_addon_sqd.trim.TrimPolicy's own defaults spelled out, so the
+  # example states what it runs rather than inheriting it silently.
+  trim:
+    trim_ratio: 0.1
+    carryover_ratio: 0.1
+    # carryover_threshold is left unset on purpose: the solver forwards the
+    # cluster's configured carryover_threshold into the policy, so the two
+    # cannot drift apart.
+  # Per-iteration batch detail in the driver log, matching what the legacy
+  # engine prints.  Without this the upstream engine logs only its summary,
+  # and the two runs' logs cannot be read side by side.
+  report_batches: true
+  sbd_exe_path_cpu: '/mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_cpu/apps/chemistry_tpb_selected_basis_diagonalization/diag'
+  sbd_exe_path_gpu: '/mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_gpu_sep/apps/chemistry_tpb_selected_basis_diagonalization/diag'
+  mpi_launcher: '/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun'   # absolute path (PATH-independent)
+  mpi_flavor: mpich    # MPICH/hydra takes env vars as '-env VAR val'
+  proc_type: 1            # 1 = GPU (CPUs as support)
+  gpus_per_batch: 1       # GPUs per SBD batch -> --gpus-per-node
+  cpus_per_gpu: 8       # support MPI ranks PER GPU (>=8; ranks = gpus*cpus_per_gpu)
+  sbd_omp_threads: 2      # OMP threads/rank (keep gpus*cpus_per_gpu*omp <= cores/node); GPU build needs >= 2
+  sbd_advanced_memory: false   # EXPERIMENTAL when true: GPU RAM/VRAM guardrails (det-cache caps, comm-size split, tuned block). false = stable defaults (commit 0000c598)
+  sbd_block: 8
+  sbd_dav_iteration: 10   # SQD: relaxed vs SCI_SBD's 100 (per-batch SBD is much more expensive)
+  sbd_tolerance: 1.e-5    # SQD: relaxed vs SCI_SBD's 1.e-8; keep this exact '1.e-5' notation
+  sbd_adet_comm_size: 2     # adet*bdet*task == gpus_per_batch*cpus_per_gpu = 8
+  sbd_bdet_comm_size: 2
+  sbd_task_comm_size: 2
+  sbd_init: 0
+  sbd_shuffle: 0
+  sbd_carryover_ratio: 0.5
+  # --- SQD recovery loop --------------------------------------------
+  iterations: 5            # number of SQD configuration-recovery cycles
+  n_batches: 4             # parallel SBD batches submitted per iteration
+  samples_per_batch: 2000   # bitstrings sampled per batch
+  energy_tol: 1.0e-8       # energy convergence between SQD iterations
+  occupancies_tol: 1.0e-5  # orbital-occupancy convergence between iterations
+  carryover_threshold: 1.0e-4  # |c| above which a determinant survives to the next iteration
+  symmetrize_spin: true    # symmetrise alpha/beta when n_alpha == n_beta
+  add_hf_string: true      # always include the Hartree-Fock determinant in each batch
+  # The ext-SQD finalisation: select the dominant configurations of the
+  # loop's best batch, expand them by PyCI single excitations, and solve
+  # that augmented subspace once.  true is the published route and what
+  # this example reproduces.  false = plain SQD, which solves the loop's
+  # own subspace instead -- and with a CI-coefficient assembly route it
+  # needs no final SBD job at all, so it is the cheap way to measure what
+  # the augmentation is worth on a given system.
+  ext_sqd: true
+  ext_sqd_dprime_cutoff: 1.0e-5  # |c| cutoff for the ext-SQD PyCI determinant set (ignored when ext_sqd: false)
+  # Disk-storage optimisation for the per-iteration SBD scratch.  Each
+  # iteration always writes a durable iter_<NNN>/iteration_summary.json
+  # (per-batch energies, lowest-energy batch, its occupancies) that
+  # restart and analysis read.  none = keep every file; safe = also
+  # delete regenerated det inputs + SBD dead-weight files never read
+  # back; aggressive = safe + keep only the lowest-energy batch's
+  # matrixformwf.txt per iteration.  slurm.out/err and
+  # sbd_solver_logfile.log are always kept.
+  # Under `engine: upstream` 'aggressive' runs in two stages, because restart
+  # on this engine REPLAYS upstream's loop and the replay needs every batch's
+  # wavefunction.  So Tier 1 runs after each call, and Tier 2 waits until the
+  # loop finishes and its result has been recorded in
+  # upstream_loop_complete.json -- once that record exists a restart returns
+  # it instead of replaying, and the per-batch wavefunctions are free to go.
+  # A crash mid-loop therefore leaves the scratch intact and replayable; only
+  # a completed loop is pruned hard.  Expect the bulk of the SQD scratch to be
+  # reclaimed at the end of each cluster rather than progressively.
+  # 'safe', not 'aggressive': this folder exists to be *looked at*.  Comparing
+  # what the trim schedule did on the 23-orbital cluster against what the
+  # standard schedule did on the 16s means reading the per-batch
+  # wavefunctions, and 'aggressive' deletes exactly those once a loop
+  # completes.  Switch to 'aggressive' once you have seen what you came for.
+  prune_scratch: safe         # none | safe | aggressive
+  # NOTE: restart across SQD iterations is driven by the workflow-level
+  # calculation.restart flag (or --restart on the CLI); per-solver
+  # restart knobs are intentionally not exposed here.  See the header of
+  # calculation.restart in the 'calculation:' block above.
+  # REQUIRED here, unlike under `engine: legacy`: restart under the upstream
+  # engine is a *replay* of qiskit-addon-sqd's loop, which reconstructs the
+  # same subspaces only from a fixed seed.  The driver refuses
+  # `engine: upstream` + --restart without one.  It costs nothing with live
+  # sampling (the hardware draw is not seeded by it) and it means a job that
+  # dies mid-run can be resumed instead of restarted from step 0.
+  seed: 42                  # RNG seed for batch sub-sampling
+  # max_dim: 200000         # cap on selected determinants per spin sector
+  # --- quantum-sampling source --------------------------------------
+  # EITHER run ffsim + Qiskit SamplerV2 on an IBM backend each time
+  # (sample_on_the_fly: true, the default -- requires qiskit-ibm-runtime,
+  # ffsim, and an IBM Quantum account in the compute-node environment),
+  # OR point to a pre-collected count_dict.txt (single path or a per-
+  # fragment mapping) and set sample_on_the_fly: false.
+  sample_on_the_fly: true
+  # count_dict_path: /path/to/count_dict.txt
+  # per_fragment_samples:
+  #   0: /path/to/cluster_0_count_dict.txt
+  #   1: /path/to/cluster_1_count_dict.txt
+  qiskit_backend: ibm_cleveland   # <-- UPDATE/CONFIRM: the backend the published run used; check it is still available to your account
+  default_shots: 100000           # shots per Qiskit SamplerV2 job
+  n_reps: 1                       # LUCJ ansatz repetitions
+  maximum_alpha_beta_connections: 4   # max LUCJ alpha-beta interaction pairs (placed on orbitals 0,4,8,...); caps the alpha-beta coupling qubits
+  thresh_two_q: 1.0               # ffsim two-qubit-gate threshold
+  thresh_meas: 0.10               # ffsim measurement threshold
+  # Slurm for each SBD sub-job (one per SQD batch + one for ext-SQD).
+  # --ntasks/--gpus-per-node/--cpus-per-task are auto-derived from the
+  # knobs above; set only placement / mem / time (and optional extra.exclude).
+  slurm:
+    poll_interval: 15
+    max_node_retries: 5       # resubmit on another node if mpirun is missing
+    preamble: |               # <-- UPDATE if your environment changes
+      module purge
+      module load slurm/slurm/23.11.10 nvidia/hpc_sdk/2025/25.9 boost/1.85.0
+      unset CPATH CPATH_modshare MPI_HOME MPI_RUN LD_RUN_PATH LD_RUN_PATH_modshare
+      export SBDENV="/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd"
+      export PATH="$SBDENV/bin:$PATH"
+      export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
+      export HYDRA_LAUNCHER=fork
+    sbatch:
+      partition: merzk-a100
+      mem: 500G
+      extra:
+        exclude: m002   # skip nodes that fail mpirun
+
+geomopt:
+  enabled: true                  # driven by calculation.run_task (true only for run_task: geomopt)
+  optimizer: sella            # geometric | berny | sella
+  prefix: ewf_geomopt
+  step_subdir_fmt: "step_{step:03d}"
+  sella:
+    fmax:  0.1           # eV / Angstrom (max-force convergence)
+    steps: 25            # max optimizer steps
+    order: 0            # 0 = minimisation (default), 1 = saddle
+    internal: true      # use internal coordinates

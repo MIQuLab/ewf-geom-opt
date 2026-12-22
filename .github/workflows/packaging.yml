@@ -1,0 +1,259 @@
+name: packaging
+
+# Runs the tests/ smoke suite, which covers what packaging owns: that the
+# distribution contains every module, that the five console scripts resolve,
+# and that the two-layout import bridge behaves as documented.
+#
+# What this does NOT cover, deliberately:
+#   * any actual calculation -- that needs PySCF and Vayesta and belongs to a
+#     campaign, not to a CI job.  The suite skips those modules when the
+#     dependency is absent, and the jobs below install only the light core
+#     dependencies so they finish in seconds.
+#   * dependency *resolution*: the installs below pass --no-deps, so a typo in
+#     the pyproject dependency list would not fail here.  Resolving the real
+#     list means building PySCF and Vayesta, which is too slow and too fragile
+#     to gate a packaging change on.
+#
+# The paths filter keeps this off the data-only commits that dominate this
+# repository's history (new campaigns under Examples/ change nothing here).
+
+# (The paths list is spelled out twice rather than shared through a YAML
+# anchor: GitHub's workflow parser does not support anchors reliably.)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pyproject.toml'
+      - 'Source/**'
+      - 'Utilities/**'
+      - 'tests/**'
+      - '.github/workflows/packaging.yml'
+      # The SQD regression fixture asserts that the published campaign's
+      # FCIDUMPs and count dictionaries are still on disk, so a commit that
+      # touches that archive has to run these tests.  Narrow on purpose:
+      # other campaigns under Examples/ do not affect the fixture.
+      - 'Examples/Trp-cage_Single_Point/JCTC_2026/**'
+  pull_request:
+    paths:
+      - 'pyproject.toml'
+      - 'Source/**'
+      - 'Utilities/**'
+      - 'tests/**'
+      - '.github/workflows/packaging.yml'
+      - 'Examples/Trp-cage_Single_Point/JCTC_2026/**'
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.10 is the floor declared by requires-python; 3.14 is what the
+        # group actually runs.  Testing both is what makes the declared floor
+        # a verified claim rather than an assumption.
+        python-version: ['3.10', '3.14']
+        # Both supported installs.  The wheel case is the one that catches a
+        # module present in git but missing from the distribution; the
+        # editable case is what Documentation/Installation.md recommends.
+        install: [editable, wheel]
+
+    name: ${{ matrix.install }} / py${{ matrix.python-version }}
+    steps:
+      # Sparse checkout on purpose.  Examples/ holds ~6.7 GB of archived
+      # campaign data and these jobs need none of it.
+      #
+      # `filter: blob:none` is what actually keeps it off the runner, and it
+      # is not optional here.  sparse-checkout alone prunes the *working
+      # tree*, not the fetch: the runner still downloaded every blob of the
+      # commit and then wrote out a handful of them.  At this repository's
+      # size that made `actions/checkout` fail outright -- `RPC failed`,
+      # `early EOF`, `fetch-pack: invalid index-pack output` -- which is why
+      # every run on `packaging` failed before the blobs were filtered.  With
+      # the filter the clone is partial and blobs arrive on demand, so only
+      # the sparse paths above are ever transferred.
+      #
+      # The SQD fixture tests notice the archive is absent and skip the one
+      # assertion that reads it -- the `archive` job below covers that case.
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            pyproject.toml
+            README.md
+            LICENSE
+            Source
+            Utilities
+            tests
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install light core dependencies
+        # The subset of the core dependencies that the smoke suite needs:
+        # PyYAML for hpc_settings, NumPy and SciPy for sbd_wrapper/sqd_solver.
+        run: python -m pip install --upgrade pip numpy scipy pyyaml
+
+      # `--no-deps` is deliberate and still wanted: this job's whole point is
+      # that the package installs and imports in a LIGHT environment, so it
+      # must not be allowed to quietly pull in PySCF and h5py.  Tests that
+      # need those skip themselves.
+      #
+      # It used to be load-bearing for a second reason -- `vayesta` was in
+      # `dependencies` but is not on PyPI, so a plain install could not
+      # resolve at all.  That is fixed (see pyproject.toml), and dropping
+      # `--no-deps` here would now succeed; it stays because a light install
+      # is what is being tested.
+      - name: Install the package (editable)
+        if: matrix.install == 'editable'
+        run: python -m pip install --no-deps -e .
+
+      - name: Install the package (wheel)
+        if: matrix.install == 'wheel'
+        run: python -m pip install --no-deps .
+
+      - name: Show what got installed
+        run: python -m pip show -f ewf-geom-opt
+
+      - name: Run the smoke suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Check the console scripts are on PATH
+        # The suite resolves the entry points in-process; this checks the
+        # shell wrappers were actually written.
+        run: |
+          for cmd in ewf-geom-opt ewf-setup ewf-hpc-setup ewf-bulk-setup ewf-jobs-check; do
+            command -v "$cmd" || { echo "missing console script: $cmd"; exit 1; }
+          done
+
+  archive:
+    runs-on: ubuntu-latest
+    name: SQD fixture vs archived campaign
+    # Only worth the large checkout when the archive or the fixture changed.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(toJSON(github.event.commits.*.modified), 'JCTC_2026') ||
+      contains(toJSON(github.event.commits.*.removed), 'JCTC_2026') ||
+      github.event_name == 'pull_request'
+    steps:
+      # Still sparse, but including the one campaign the fixture asserts
+      # against, so the on-disk input check actually runs.  Narrowed to
+      # EWF-SQD_FCI_Data, the only subtree any fixture reads (see ARCHIVE in
+      # tests/test_sqd_regression.py): that is 2.7 GB of the campaign's 3.3,
+      # and the Reference_EWF-CCSD_Data half is never opened here.
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            pyproject.toml
+            README.md
+            LICENSE
+            Source
+            Utilities
+            tests
+            Examples/Trp-cage_Single_Point/JCTC_2026/EWF-SQD_FCI_Data
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Confirm the archive really is checked out
+        # Without this, a sparse-checkout mistake would silently turn the
+        # assertion below into a skip and the job would pass for free.
+        run: |
+          test -d Examples/Trp-cage_Single_Point/JCTC_2026/EWF-SQD_FCI_Data \
+            || { echo "archive missing: this job would only skip"; exit 1; }
+
+      - name: Install the pinned upstream SQD stack
+        # This job is the only one that can run the golden-snapshot test, and
+        # that test is what makes a `qiskit-addon-sqd` bump checkable.  The
+        # pin here must match pyproject.toml; the test asserts that it does.
+        run: python -m pip install --upgrade pip "qiskit-addon-sqd==0.14.1" pyyaml
+
+      - name: Install the package
+        # make_sqd_golden.py reaches the selector as
+        # `from ewf_geom_opt import sqd_solver`, so the package has to be
+        # importable here, not merely present on disk.
+        run: python -m pip install --no-deps -e .
+
+      - name: Run the SQD regression tests against the archive
+        # -p selects just this file; tests/ is not a package, so discover is
+        # the way in.
+        run: >
+          python -m unittest discover -s tests
+          -p 'test_sqd_regression.py' -v
+
+      - name: Verify the upstream sampling boundary directly
+        # Same comparison as the test above, via the generator's own CLI, so
+        # a mismatch prints which cluster/stage/batch moved.
+        run: python tests/fixtures/make_sqd_golden.py --check
+
+  build:
+    runs-on: ubuntu-latest
+    name: sdist + wheel contents
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            pyproject.toml
+            README.md
+            LICENSE
+            Source
+            Utilities
+            tests
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build both distributions
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - name: Assert the distributions carry both packages and the driver
+        # The driver is not an importable module, so it is the file most
+        # likely to be dropped by a packaging change without anything else
+        # noticing -- hence checking it explicitly, in both artifacts.
+        run: |
+          python - <<'PY'
+          import glob, sys, tarfile, zipfile
+
+          REQUIRED = [
+              "ewf_geom_opt/__init__.py",
+              "ewf_geom_opt/_cli.py",
+              "ewf_geom_opt/EWF-CI_Geom_Opt_HPC.py",
+              "ewf_geom_opt/calculation_setup.py",
+              "ewf_geom_opt/utilities/__init__.py",
+              "ewf_geom_opt/utilities/hpc_settings_setup.py",
+          ]
+
+          wheel = glob.glob("dist/*.whl")[0]
+          names = zipfile.ZipFile(wheel).namelist()
+          missing = [p for p in REQUIRED if p not in names]
+          if missing:
+              sys.exit("wheel %s is missing: %s" % (wheel, missing))
+          print("wheel OK (%d entries)" % len(names))
+
+          sdist = glob.glob("dist/*.tar.gz")[0]
+          with tarfile.open(sdist) as tf:
+              members = tf.getnames()
+          # The sdist keeps the on-disk layout (Source/, Utilities/), not the
+          # installed one, so check for the source paths instead.
+          for p in ("Source/EWF-CI_Geom_Opt_HPC.py", "Source/__init__.py",
+                    "Utilities/__init__.py", "Utilities/hpc_settings_setup.py",
+                    "pyproject.toml"):
+              if not any(m.endswith("/" + p) or m == p for m in members):
+                  sys.exit("sdist %s is missing: %s" % (sdist, p))
+          print("sdist OK (%d entries)" % len(members))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/

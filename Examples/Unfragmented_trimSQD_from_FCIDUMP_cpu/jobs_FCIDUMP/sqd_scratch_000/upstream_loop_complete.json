@@ -1,0 +1,62 @@
+{
+ "version": 1,
+ "sha256": "be68863b6419c125b5a5867189e2c0deefa3ed0d6346489a497a150aa0c98bc5",
+ "energy": -119.8999566876662,
+ "n_iterations": 5,
+ "iteration_cap": 5,
+ "converged": false,
+ "history": [
+  {
+   "iteration": 1,
+   "energies": [
+    -119.8992827171965
+   ],
+   "best_energy": -119.8992827171965,
+   "dims": [
+    21316
+   ]
+  },
+  {
+   "iteration": 2,
+   "energies": [
+    -119.899923822011
+   ],
+   "best_energy": -119.899923822011,
+   "dims": [
+    26896
+   ]
+  },
+  {
+   "iteration": 3,
+   "energies": [
+    -119.899768321007
+   ],
+   "best_energy": -119.899768321007,
+   "dims": [
+    24964
+   ]
+  },
+  {
+   "iteration": 4,
+   "energies": [
+    -119.8999566876662
+   ],
+   "best_energy": -119.8999566876662,
+   "dims": [
+    24964
+   ]
+  },
+  {
+   "iteration": 5,
+   "energies": [
+    -119.899931334574
+   ],
+   "best_energy": -119.899931334574,
+   "dims": [
+    26244
+   ]
+  }
+ ],
+ "has_occupancies": true,
+ "arrays": "upstream_loop_best.npz"
+}

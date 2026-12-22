@@ -2,6 +2,9 @@ ewf:
   solver: SCI_SBD
   sci_select_cutoff: 0.001
   bath_threshold: 1.0e-08
+  pinned_bath: null
+  lambda_conv_tol_normt: null
+  lambda_max_cycle: null
   multi_solver:
     enabled: false
     norb_threshold: 13
@@ -11,29 +14,33 @@ ewf:
 calculation:
   run_task: geomopt
   run_mode: true_unfragmented
-  geometry_file: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Development/release_code_showcase_acetone/Unfragmented_SCI/jobs_TRUEUNFRAG/step_002/geometry.txt
+  geometry_file: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/step_002/geometry.txt
   basis: sto-3g
   charge: 0
   spin: 0
   symmetry: false
-  workdir: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Development/release_code_showcase_acetone/Unfragmented_SCI/jobs_TRUEUNFRAG/step_002
+  workdir: /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/Unfragmented_SCI/jobs_TRUEUNFRAG/step_002
   fci_conv_tol: 1.0e-12
   restart: false
 hf:
   gpu: false
   density_fit: false
 sbd:
-  sbd_exe_path_cpu: /mnt/beegfs/merzk/kaliakd/Software/SBD_Solver/executable/diag
-  sbd_exe_path_gpu: /home/liz7/isilon/Zhen/sbd-main/apps/test/diag
-  mpi_launcher: /home/liz7/isilon/Zhen/mpich/bin/mpirun
+  sbd_exe_path_cpu: /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_cpu/apps/chemistry_tpb_selected_basis_diagonalization/diag
+  sbd_exe_path_gpu: /mnt/isilon/w_ccls/merzklab/Softwares/sbd/build_gpu_sep/apps/chemistry_tpb_selected_basis_diagonalization/diag
+  mpi_launcher: /mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd/bin/mpirun
+  mpi_flavor: mpich
   proc_type: 1
-  gpus_per_batch: 4
-  cpus_per_gpu: 16
-  sbd_omp_threads: 1
+  gpus_per_batch: 1
+  cpus_per_gpu: 8
+  sbd_omp_threads: 2
   sbd_advanced_memory: false
   sbd_block: 20
   sbd_dav_iteration: 100
   sbd_tolerance: 1.0e-08
+  sbd_adet_comm_size: 2
+  sbd_bdet_comm_size: 2
+  sbd_task_comm_size: 2
   sbd_init: 0
   sbd_shuffle: 0
   sbd_carryover_ratio: 0.5
@@ -42,14 +49,19 @@ sbd:
   slurm:
     poll_interval: 15
     max_node_retries: 5
-    preamble: 'module load gcc/11.2.0 cuda12.3/toolkit/12.3.2 cudnn8.9-cuda12.3/8.9.7.29
-      boost/1.85.0
+    preamble: 'module purge
 
-      export PATH="/home/liz7/isilon/Zhen/mpich/bin:$PATH"
+      module load slurm/slurm/23.11.10 nvidia/hpc_sdk/2025/25.9 boost/1.85.0
 
-      export LD_LIBRARY_PATH="/home/liz7/beegfs/liz7/openblasgpu/lib:$LD_LIBRARY_PATH"
+      unset CPATH CPATH_modshare MPI_HOME MPI_RUN LD_RUN_PATH LD_RUN_PATH_modshare
 
-      export PATH="/home/liz7/beegfs/liz7/openblasgpu/bin:$PATH"
+      export SBDENV="/mnt/isilon/w_ccls/merzklab/Softwares/miniforge3/envs/sbd"
+
+      export PATH="$SBDENV/bin:$PATH"
+
+      export LD_LIBRARY_PATH="$SBDENV/lib:$LD_LIBRARY_PATH"
+
+      export HYDRA_LAUNCHER=fork
 
       '
     sbatch:
@@ -73,11 +85,13 @@ geomopt:
     convergence_set: GAU
   berny: {}
 slurm:
-  python_executable: /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf/bin/python
+  python_executable: /home/kaliakd/isilon/Danil/Software/Executables/miniforge3/envs/ewf-pkg/bin/python3.12
   poll_interval: 15
   max_concurrent_solve: 0
   dump: {}
   FCI: {}
   SCI: {}
   SCI_SBD: {}
+  FCI_SBD: {}
   SQD: {}
+  CCSD: {}

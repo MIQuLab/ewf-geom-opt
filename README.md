@@ -8,7 +8,7 @@ The same machinery also drives **large-scale single-point energy calculations**.
 
 *Left — a benzidine molecule with translucent colored spheres marking the EWF fragments. Center — the same molecule with red arrows showing nuclear gradients driving the optimization. Right — the Trp-cage protein used for the large-scale single-point demonstration.*
 
-- **This work** — Kaliakin, D.; Shajan, A.; Liang, F.; Li, Z.; Merz, K. M., Jr. *Quantum-Centric Geometry Optimization with Wave-Function-Based Embedding*. [arXiv:2607.16410](https://arxiv.org/abs/2607.16410)
+- **This work** — Kaliakin, D.; Shajan, A.; Liang, F.; Li, Z.; Merz, K. M., Jr. *Quantum-Centric Geometry Optimization with Wave-Function-Based Embedding*. [*J. Chem. Theory Comput.* **2026**, DOI: 10.1021/acs.jctc.6c01608](https://doi.org/10.1021/acs.jctc.6c01608)
 - **Trp-cage single-point simulations** — *Molecular Quantum Computations on a Protein*. [*J. Chem. Theory Comput.* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein)
 
 ---
@@ -34,15 +34,98 @@ place.
 
 ---
 
+## Getting started
+
+```bash
+# The compiled stack from conda-forge, on a Python that still has wheels.
+# pyscf is sdist-only on PyPI and h5py has no wheel past cp314, so letting
+# pip build them needs HDF5/BLAS headers and usually fails on a cluster.
+conda create -n ewf -c conda-forge python=3.12 \
+    numpy scipy h5py pyscf pyyaml cvxpy threadpoolctl \
+    c-compiler cxx-compiler fortran-compiler cmake openblas
+conda activate ewf
+
+# Vayesta next: not on PyPI and not on conda-forge, so it is compiled from
+# the repository (scikit-build-core -- hence the compilers above)
+pip install git+https://github.com/BoothGroup/Vayesta.git
+
+git clone https://github.com/MIQuLab/ewf-geom-opt.git
+cd ewf-geom-opt
+
+# pick ONE, by which cluster solvers you intend to run:
+pip install -e ".[sella]"          # classical: FCI / SCI / SCI_SBD / FCI_SBD
+pip install -e ".[sella,sqd]"      # quantum-centric: the above + the SQD solver
+
+mkdir my_run && cd my_run
+ewf-hpc-setup                      # once per cluster: describes your site, writes submit scripts
+ewf-setup                          # interactive: writes a focused config.yaml here
+ewf-geom-opt --config config.yaml
+```
+
+Check it worked before going further — each of these fails *late and expensively* otherwise:
+
+```bash
+python -c "import sys; print(sys.version)"                        # 3.10-3.13
+python -c "import h5py, pyscf; print('binaries OK')"
+python -c "import vayesta; print('vayesta', vayesta.__version__)"
+python -c "import pyci; print(pyci.fullci_wfn)"                   # only with [sqd]
+ewf-geom-opt --help | head -3
+```
+
+### Which extras
+
+| install | cluster solvers you can run |
+|---|---|
+| `".[sella]"` | `FCI`, `SCI`, `SCI_SBD`, `FCI_SBD`, `CCSD` |
+| `".[sella,sqd]"` | all of the above **+ `SQD`** |
+
+The `sqd` extra is what pulls in Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd` (pinned), `ffsim`, `rustworkx` and `qc-pyci`.
+
+`sella` is the default geometry optimizer; swap it for `geometric` or `berny` if you set `geomopt.optimizer` to one of those.
+
+**The `SCI_SBD`, `FCI_SBD` and `SQD` solvers all additionally need the external SBD eigensolver**, a separate C++/MPI build that is not a Python package — neither extra provides it. From a pip install alone, the solvers that run are `FCI`, `SCI` and `CCSD`.
+
+### Three things that bite
+
+**Vayesta is a prerequisite, not a dependency.** No `vayesta` distribution exists on PyPI *or* conda-forge, so naming it in `pyproject.toml` only made `pip install` fail with `No matching distribution found for vayesta`. It is built from its repository, as above, which is why the conda line installs compilers. The driver imports it at module scope, so it is needed for *every* run mode — without it even `ewf-geom-opt --help` fails.
+
+**Use Python 3.10–3.13.** `pyproject.toml` says 3.10+, but the binary dependencies set the real ceiling: `h5py` has no wheel past cp314, `qc-pyci` none past cp313, and `pyscf` ships no wheels at all. On a newer interpreter pip silently switches to building them from source and dies with `error: libhdf5.so: cannot open shared object file`. Taking them from conda-forge, as above, avoids this entirely.
+
+**`qc-pyci`, not `pyci`.** The `sqd` extra needs theochem's PyCI, published as `qc-pyci`. PyPI's `pyci` is an unrelated package (a CI server); both import as `pyci`, so an environment carrying the wrong one shadows the right one and ext-SQD fails only after the whole SQD loop has run. If you are upgrading an older environment, `pip uninstall -y pyci` first.
+
+> **⚠️ On macOS, `qc-pyci` installs successfully and then cannot be imported.** It ships no macOS wheels, and its sdist contains a *prebuilt Linux `_pyci.so`* instead of compiling its C++ — so pip happily repackages an ELF binary into a `macosx_arm64` wheel and `import pyci` dies with `slice is not valid mach-o file`. Building from the repository does not help (its `setup.py` compiles nothing), and the real `make` build fails against libc++. **ext-SQD is Linux-only.** On macOS set `sqd.ext_sqd: false`; PyCI is imported lazily, so everything else — plain SQD, all classical solvers, the test suite — works without it. [Details](Documentation/Installation.md#-macos-qc-pyci-cannot-be-made-to-work-so-ext-sqd-is-linux-only).
+
+### Cloning without the 6.7 GB Trp-cage archive
+
+A full clone is **~7.7 GB** of tracked content, of which `Examples/Trp-cage_Single_Point/` is **6.7 GB** — the archived miniprotein campaign. If you are not re-running Trp-cage, skip it and you are down to about **960 MB** of checked-out files:
+
+```bash
+git clone --filter=blob:none --sparse \
+    https://github.com/MIQuLab/ewf-geom-opt.git
+cd ewf-geom-opt
+git sparse-checkout set --no-cone '/*' '!/Examples/Trp-cage_Single_Point/'
+```
+
+You still get `Source/`, `Utilities/`, `tests/`, `Documentation/`, `Examples/HPC_Settings/` and the whole of `Examples/Geometry_Optimization_Runs/` (acetone), so `pip install -e .` and every acetone example work normally. Add `--depth 1` if you do not need history. To bring Trp-cage back later, `git sparse-checkout disable`.
+
+
+### Without installing at all
+
+Copying `Source/*.py` into the run folder and calling `python EWF-CI_Geom_Opt_HPC.py --config config.yaml` remains supported, and is how every campaign under [`Examples/`](Examples/) was run. The dependencies are the same; only the console scripts are missing. See [Installation](Documentation/Installation.md).
+
+---
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | [`Source/`](Source/) | Driver, gradient code, Λ-relaxation module, cluster solvers, HPC-settings loader, interactive config generator |
 | [`Examples/`](Examples/) | Example outputs and config files |
-| [`Utilities/`](Utilities/) | Standalone analysis tools — Slurm job diagnostics, geometry comparison, fragmentation-effect analysis (each documented in [`Utilities/README.md`](Utilities/README.md)) |
+| [`Utilities/`](Utilities/) | Standalone analysis tools — Slurm / LSF job diagnostics, geometry comparison, fragmentation-effect analysis (each documented in [`Utilities/README.md`](Utilities/README.md)) |
+| [`tests/`](tests/) | Packaging smoke suite — standard-library `unittest`, no framework needed: `python -m unittest discover -s tests` |
 | [`Documentation/`](Documentation/) | Full documentation, split by topic (see *Documentation* below) |
 | [`Documentation/Images/`](Documentation/Images/) | Centralized image folder — every figure referenced from any README in this repository lives here |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes: what changed for users of the driver, newest first |
 
 ### Source files
 
@@ -58,8 +141,13 @@ place.
 | `sqd_quantum_sampling.py` | Quantum-sampling source for `SQD`: either reuses a pre-collected `count_dict.txt` or runs an LUCJ ansatz on an IBM Quantum backend via Qiskit IBM Runtime + ffsim |
 | `zigzag_layout.py` | Heavy-hex zigzag physical-qubit layout selector used by the LUCJ ansatz when `SQD` samples on the fly |
 | `sbd_wrapper.py` | Parser for the external SBD solver's output — energies, timings, Davidson iteration counts |
+| `scratch_pruning.py` | Shared `prune_scratch` vocabulary for every SBD-backed solver: the three levels and the list of files no code path reads back, so `sqd.prune_scratch` and `sbd.prune_scratch` cannot drift apart |
 | `hpc_settings.py` | HPC site definitions: loads and normalizes a `<name>_HPC_settings.yaml`, and renders the chosen settings into the `config.yaml` Slurm blocks and `submit_slurm_*` scripts |
+| `scheduler.py` | Job-scheduler back ends: the resource header, job-id and task-count environment variables, submit command and transient-error retry rules that differ between Slurm and LSF, kept apart from the scheduler-independent body of every generated job script |
+| `resource_probe.py` | Optional peak GPU and host memory sampler attached to every submitted job (DUMP/solve, SBD, SQD); on by default, disabled with `resource_probe: false` |
 | `calculation_setup.py` | Interactive generator for a focused `config.yaml` (see [Usage → Generating a config](Documentation/Usage.md#generating-a-config-calculation_setuppy)) |
+| `__init__.py` | Makes `Source/` importable as the `ewf_geom_opt` package while keeping the flat-file, copy-into-the-run-folder mode working — and documents why not to mix the two import styles in one process |
+| `_cli.py` | Console-script bridge: the driver's filename contains a hyphen, so it cannot be an entry point directly |
 
 ---
 
@@ -69,7 +157,7 @@ Full documentation lives in [`Documentation/`](Documentation/):
 
 | Document | Contents |
 |---|---|
-| [Installation](Documentation/Installation.md) | Core and optional dependencies — optimizer backends, GPU-accelerated HF, the external SBD eigensolver, SQD quantum sampling |
+| [Installation](Documentation/Installation.md) | Installing the package and its extras, plus core and optional dependencies — optimizer backends, GPU-accelerated HF, the external SBD eigensolver, SQD quantum sampling |
 | [Theory](Documentation/Theory.md) | The EWF energy, its analytic nuclear gradient, and the density-response term |
 | [Density-assembly routes](Documentation/Density_Assembly_Routes.md) | The routes that turn per-fragment solutions into one global density, and how they differ |
 | [Run modes and tasks](Documentation/Run_Modes_and_Tasks.md) | What `run_mode` and `run_task` select |
@@ -90,7 +178,7 @@ Standalone helper tools live in [`Utilities/`](Utilities/); each is documented i
 
 | Tool | Purpose |
 |---|---|
-| [`slurm_jobs_check.py`](Utilities/slurm_jobs_check.py) | Post-mortem diagnostic for the workflow's multi-layer Slurm jobs (DUMP / SOLVE / SBD sub-jobs): resolves each JobID, runs `seff`, and explains failures — especially out-of-memory — pointing at the exact config knob to raise. |
+| [`slurm_jobs_check.py`](Utilities/slurm_jobs_check.py) | Post-mortem diagnostic for the workflow's multi-layer Slurm jobs (DUMP / SOLVE / SBD sub-jobs): resolves each JobID, runs `seff`, and explains failures — especially out-of-memory — pointing at the exact config knob to raise. Under LSF it reads the LSF report in each `.out` file instead, and `bjobs` / `bhist` for jobs without one. |
 | [`geom_compare.py`](Utilities/geom_compare.py) | Kabsch-aligned RMSD / max-deviation comparison of optimized geometries against a reference structure. |
 | [`fragmentation_effect_analysis.py`](Utilities/fragmentation_effect_analysis.py) | Batch comparison of fragmented (EWF) vs. unfragmented optimized geometries across many molecules, emitting an ACS-style LaTeX table + a structure-overlay figure. |
 | [`quantum_sampling_effect_analysis.py`](Utilities/quantum_sampling_effect_analysis.py) | Same framework, SQD counterpart: batch comparison of EWF SQD vs. EWF SCI optimized geometries, emitting the same LaTeX table + structure-overlay figure. |
@@ -109,7 +197,7 @@ If you use the `ewf-geom-opt` in your research, please use the following to cite
   author    = {Kaliakin, Danil and Shajan, Akhil and Liang, Fangchun and
                Li, Zhen and Merz, Jr., Kenneth M.},
   title     = {{ewf-geom-opt}: {EWF}-Based Geometry Optimization with {SQD} Solver},
-  version   = {1.0.0},
+  version   = {0.1.0},
   year      = {2026},
   url       = {https://github.com/MIQuLab/ewf-geom-opt}
 }
@@ -124,8 +212,10 @@ This software is based on the methodology described by the developers in:
   title   = {{Quantum-Centric Geometry Optimization with Wave-Function-Based Embedding}},
   author  = {Kaliakin, Danil and Shajan, Akhil and Liang, Fangchun and
              Li, Zhen and Merz, Jr., Kenneth M.},
-  journal = {arXiv preprint arXiv:2607.16410},
+  journal = {Journal of Chemical Theory and Computation},
   year    = {2026},
-  url     = {https://arxiv.org/abs/2607.16410}
+  note    = {Articles ASAP},
+  doi     = {10.1021/acs.jctc.6c01608},
+  url     = {https://doi.org/10.1021/acs.jctc.6c01608}
 }
 ```

@@ -13,7 +13,12 @@ published results.
 | [`HPC_Settings/`](HPC_Settings/) | Site definitions for two real clusters + Slurm submission templates |
 | [`Geometry_Optimization_Runs/`](Geometry_Optimization_Runs/) | Acetone geometry optimization, worked end to end: EWF-(FCI,SCI), EWF-(FCI,SQD), unfragmented SCI |
 | [`Geometry_Optimization_Results/`](Geometry_Optimization_Results/) | Optimized geometries for all 12 molecules of the geometry-optimization paper, under the same three methods |
-| [`Unfragmented_SQD_from_FCIDUMP/`](Unfragmented_SQD_from_FCIDUMP/) | Unfragmented SQD single point on ethane whose Hamiltonian comes from a **FCIDUMP** rather than a geometry (`run_mode: fcidump`) |
+| [`Unfragmented_SQD_from_FCIDUMP_gpu/`](Unfragmented_SQD_from_FCIDUMP_gpu/) | Unfragmented SQD single point on ethane whose Hamiltonian comes from a **FCIDUMP** rather than a geometry (`run_mode: fcidump`), solved on one A100 per batch. **Ships its full output**: `-78.4551784165 Ha`, +0.160 mHa from exact FCI |
+| [`Unfragmented_SQD_from_FCIDUMP_cpu/`](Unfragmented_SQD_from_FCIDUMP_cpu/) | The same run on CPU, so the two SBD builds can be compared on identical input. **Ships its full output**: `-78.4551784079 Ha`, agreeing with the GPU run to 8.6 × 10⁻⁹ Ha |
+| [`Unfragmented_trimSQD_from_FCIDUMP_gpu/`](Unfragmented_trimSQD_from_FCIDUMP_gpu/) | The GPU run again with **`batching: trim`** — TrimSQD + ext-SQD on the same dump, differing from the pair above by two config keys. **Ships its full output**: `-78.4551702955 Ha`, so trimming costs 8 × 10⁻⁶ Ha |
+| [`Unfragmented_trimSQD_from_FCIDUMP_cpu/`](Unfragmented_trimSQD_from_FCIDUMP_cpu/) | The CPU counterpart of that TrimSQD run. **Ships its full output**, identical to the GPU run to all ten digits |
+| [`Unfragmented_SCI_from_FCIDUMP_gpu/`](Unfragmented_SCI_from_FCIDUMP_gpu/) | The same dump solved by **SCI-SBD** instead — selected CI on the SBD eigensolver, no quantum sampling, so it is reproducible from this folder alone and acts as the control for the SQD runs. **Ships its full output**: `-78.4537718656 Ha`, matching its CPU twin to all ten digits — and the regression test for the GPU bug fixed in `9c37004a` |
+| [`Unfragmented_SCI_from_FCIDUMP_cpu/`](Unfragmented_SCI_from_FCIDUMP_cpu/) | The CPU counterpart of that SCI-SBD run. **Ships its full output**: `-78.4537718656 Ha`, reproducing the published SCI-SBD trajectory energy to 1 × 10⁻¹⁰ Ha |
 | [`Trp-cage_Single_Point/`](Trp-cage_Single_Point/) | Large-scale single-point energies on folded / unfolded Trp-cage, with reference data from [*JCTC* **2026**, *22* (12), 6041–6056](https://pubs.acs.org/jctcce/article/22/12/6041/5166449/Molecular-Quantum-Computations-on-a-Protein) |
 
 ---
@@ -80,9 +85,9 @@ three solver strategies directly comparable:
 
 | Example | `run_mode` | Cluster solver strategy |
 |---|---|---|
-| [`EWF-FCI_SCI/`](Geometry_Optimization_Runs/EWF-FCI_SCI/) | `ewf` | **Multi-solver**: FCI for clusters with `norb < 13`, `SCI_SBD` above that |
-| [`EWF-FCI_SQD/`](Geometry_Optimization_Runs/EWF-FCI_SQD/) | `ewf` | **Multi-solver**: FCI for small clusters, **`SQD`** above that |
-| [`Unfragmented_SCI/`](Geometry_Optimization_Runs/Unfragmented_SCI/) | `true_unfragmented` | Single `SCI_SBD` solve on the **whole system** — no fragmentation |
+| [`EWF-FCI_SCI/`](Geometry_Optimization_Runs/EWF-FCI_SCI/) | `ewf` | **Multi-solver**: FCI for clusters with `norb < 13`, `SCI_SBD` above that — 6 of 10 clusters FCI, 4 through SBD. **Ships its full output** |
+| [`EWF-FCI_SQD/`](Geometry_Optimization_Runs/EWF-FCI_SQD/) | `ewf` | **Multi-solver**: FCI for small clusters, **`SQD`** above that (upstream engine) |
+| [`Unfragmented_SCI/`](Geometry_Optimization_Runs/Unfragmented_SCI/) | `true_unfragmented` | Single `SCI_SBD` solve on the **whole system** — no fragmentation. **Ships its full output** |
 
 The multi-solver threshold (`multi_solver.norb_threshold`) is the key knob in
 the first two: small clusters are solved exactly, and only the clusters too
@@ -95,10 +100,25 @@ molecule without any embedding, so the fragmentation error in the EWF runs can
 be quantified rather than assumed. Its output lands in `jobs_TRUEUNFRAG/`
 instead of `jobs_EWF/`.
 
-Each directory carries the full driver source used for that run, its
-`config.yaml`, the top-level log `EWF-CI_Geom_Opt_HPC.log`, and the per-step
-`jobs_*/step_<NNN>/` trees with per-fragment job scripts, cluster dumps and
-solver output.
+All three directories now ship **inputs and their full output** — `config.yaml`,
+the geometry, the HPC settings, a submit script, the driver log and the
+per-step `jobs_*/step_<NNN>/` trees. The driver comes from an installed
+`ewf-geom-opt` and is launched through its console script
+(`ewf-geom-opt --config config.yaml`), so there is no copy of `Source/*.py`
+next to the config.
+
+These three runs reproduce the two results the geometry-optimization paper
+([*J. Chem. Theory Comput.* **2026**, DOI: 10.1021/acs.jctc.6c01608](https://doi.org/10.1021/acs.jctc.6c01608)) reports for acetone. The
+**fragmentation error** — unfragmented SCI against EWF-(FCI,SCI) — comes out
++1.99 × 10⁻³ Ha and 2.087 × 10⁻² Å RMSD, against +2.04 × 10⁻³ Ha and
+2.090 × 10⁻² Å as published: agreement to 2.2% in energy and 0.1% in geometry.
+The **solver comparison** — EWF-(FCI,SQD) against EWF-(FCI,SCI) — comes out
++1.06 × 10⁻⁴ Ha and 4.40 × 10⁻⁴ Å against +9.98 × 10⁻⁵ Ha and 4.90 × 10⁻⁴ Å:
+agreement to 5.9% and 10.1%, same sign, with the fragmentation-to-solver ratio
+the argument rests on holding at ~45×. See
+[`Geometry_Optimization_Runs/README.md`](Geometry_Optimization_Runs/README.md)
+for the full validation record, how to install the package on a cluster, and
+what to update before submitting.
 
 ---
 
@@ -106,7 +126,7 @@ solver output.
 
 [`Geometry_Optimization_Results/`](Geometry_Optimization_Results/) holds the optimized
 geometries for every molecule reported in the geometry-optimization paper
-([arXiv:2607.16410](https://arxiv.org/abs/2607.16410)) — 12 systems spanning water (3
+([*J. Chem. Theory Comput.* **2026**, DOI: 10.1021/acs.jctc.6c01608](https://doi.org/10.1021/acs.jctc.6c01608)) — 12 systems spanning water (3
 atoms) to menthone (29 atoms). Each molecule has its own folder holding one file per
 method: `ewf_geomopt_optim_SCI-SBD.xyz` for EWF-(FCI,SCI), `ewf_geomopt_optim_SQD.xyz` for
 EWF-(FCI,SQD), and `ewf_geomopt_optim_SCI-SBD_unfragmented.xyz` for the unfragmented SCI
@@ -128,7 +148,8 @@ expensive.
 
 ## 4. Starting from a FCIDUMP instead of a geometry
 
-[`Unfragmented_SQD_from_FCIDUMP/`](Unfragmented_SQD_from_FCIDUMP/) is the worked
+[`Unfragmented_SQD_from_FCIDUMP_gpu/`](Unfragmented_SQD_from_FCIDUMP_gpu/) and
+[`_cpu/`](Unfragmented_SQD_from_FCIDUMP_cpu/) are the worked
 example for `calculation.run_mode: fcidump`. Everything above begins with
 coordinates: read the geometry, build the molecule, run RHF, derive the cluster
 Hamiltonian from the resulting MOs. That chain is not always available —
@@ -148,11 +169,74 @@ Because a FCIDUMP has no nuclei, this mode is **energy-only**: no gradient
 exists to compute, and `geomopt` / `gradient` are refused by name. Its output
 goes to `jobs_FCIDUMP/`.
 
-Unlike the three runs in `Geometry_Optimization_Runs/`, this directory currently
-holds **inputs and references but no solver output** — an SQD run needs the
-compiled SBD binary, Slurm and real measured samples from quantum hardware, and
-measured bitstring counts are the one thing in these examples that cannot be
-recomputed. Its README lists exactly what to copy back to complete it.
+[`Unfragmented_trimSQD_from_FCIDUMP_gpu/`](Unfragmented_trimSQD_from_FCIDUMP_gpu/)
+and [`_cpu/`](Unfragmented_trimSQD_from_FCIDUMP_cpu/) are the same run with
+**`batching: trim`**, so the pair differs from the one above by two config keys
+and nothing else — same dump, same seed, same resources, same ext-SQD
+finalisation. They exist because a FCIDUMP is the simplest place to read the
+TrimSQD schedule: with one Hamiltonian there is one cluster, so the alternating
+wide/narrow `[SQD/upstream] call` pattern is the only thing that changes.
+`sqd.trim_norb_threshold` — the per-cluster promotion used by
+`Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/` — has no meaning here and is
+deliberately unset; the driver refuses it alongside `batching: trim`.
+
+[`Unfragmented_SCI_from_FCIDUMP_gpu/`](Unfragmented_SCI_from_FCIDUMP_gpu/) and
+[`_cpu/`](Unfragmented_SCI_from_FCIDUMP_cpu/) solve that same dump with
+**SCI-SBD**: PySCF selected-CI growth with the SBD binary doing every
+diagonalization, and no quantum sampling anywhere. They are the **control** for
+the four SQD folders above. All six read one Hamiltonian and diagonalize a
+truncated subspace of it; the difference between their energies is the
+difference between *selecting* determinants by amplitude and *sampling* them.
+
+That difference also decides what can be shipped. An SQD run depends on measured
+bitstring counts, which no repository can regenerate, so those folders can only
+ever be completed on a cluster with samples in hand. Selection is a
+deterministic function of the Hamiltonian and `ewf.sci_select_cutoff`, so the
+SCI pair is reproducible from its own files given SBD and Slurm — which makes it
+the regression test for the FCIDUMP path itself, and a cheap way to prove an SBD
+deployment works before spending QPU time. Its sub-job settings live under
+**`sbd:`** rather than `sqd:`; same binary, same Slurm machinery, different key.
+
+**All six ship their complete output**, run on CCF on 2026-12-20 and 2026-12-21 from a
+non-editable install against the shared December 2026 SBD deployment. The four SQD variants
+land within **0.17 mHa of the exact FCI energy**, and each CPU/GPU pair agrees
+far more tightly than either agrees with FCI — which is the point of shipping
+both, since the two SBD builds are independent implementations of the same
+eigensolve:
+
+| pair | CPU total (Ha) | GPU total (Ha) | vs FCI | CPU/GPU agreement |
+|---|---|---|---|---|
+| `Unfragmented_SQD_from_FCIDUMP_*` | `-78.4551784079` | `-78.4551784165` | +0.160 mHa | 8.6 × 10⁻⁹ Ha |
+| `Unfragmented_trimSQD_from_FCIDUMP_*` | `-78.4551702955` | `-78.4551702955` | +0.168 mHa | identical to all 10 digits |
+| `Unfragmented_SCI_from_FCIDUMP_*` | `-78.4537718656` | `-78.4537718656` | +1.567 mHa | identical to all 10 digits |
+
+Three things those numbers settle. **Trimming is nearly free here**: TrimSQD
+costs 8 × 10⁻⁶ Ha against standard batching while halving the wide-call work.
+**The predicted schedules are what ran**: standard made five uniform calls of
+four subspaces, trim made ten alternating `[4, 1, 4, 1, …]`, exactly as the
+TrimSQD READMEs describe. And **SCI-SBD reproduces the published trajectory
+energy to 1 × 10⁻¹⁰ Ha** on both CPU and GPU — agreement at the tenth decimal
+place, which also pins down the `sci_select_cutoff` behind the published run as
+the `1.0e-3` shipped here, since that value is recorded nowhere else.
+
+The sixth, `Unfragmented_SCI_from_FCIDUMP_gpu`, is also the **regression test
+for commit `9c37004a`**. On 2026-12-20 it segfaulted, along with every other
+`SCI_SBD` GPU job, because `external_sci.py` did not pass the SBD rank split on
+GPU while `sqd_solver.py` did — omitting the flags makes SBD fall back to
+`1/1/1`, and the `mem:separate` build segfaults for `h_comm_size > 1`. With the
+fix installed it ran clean on 2026-12-21 and landed on its CPU twin's energy to
+all ten digits. Its shipped `sbd_job.sh` files carry the
+`--adet_comm_size 2 --bdet_comm_size 2 --task_comm_size 2` that was missing.
+
+Each run is committed with four exclusion patterns applied — the SBD
+wavefunction dumps, the lowest-batch CI vectors and the upstream restart
+payload, all solver state that nothing reads back. Together that takes **12 GB
+across 966 files down to 47.9 MB in 824 files**, largest file 3.7 MB, so the
+folders show what the driver actually produces rather than a summary of it. The
+one artifact that could never be regenerated — the measured bitstring counts in
+`count_dict.txt` — is kept in full. The two SCI folders need only the first of
+the four patterns: `SCI_SBD` has no batch loop and no upstream restart payload,
+so all of its bulk is `iter_*/matrixformwf.txt`.
 
 ---
 
@@ -164,18 +248,24 @@ quantum-sampled solvers on the larger fragments.
 
 | Path | Contents |
 |---|---|
-| [`Latest_Implementation/`](Trp-cage_Single_Point/Latest_Implementation/) | Current code: `Folded_Conformer/` and `Unfolded_Conformer/`, 154 SQD fragments each |
+| [`GPU_SBD_Tight_Davidson_July_2026/`](Trp-cage_Single_Point/GPU_SBD_Tight_Davidson_July_2026/) | Re-run of 2026-07-31: `Folded_Conformer/` and `Unfolded_Conformer/`, 154 SQD fragments each |
 | [`JCTC_2026/EWF-SQD_FCI_Data/`](Trp-cage_Single_Point/JCTC_2026/EWF-SQD_FCI_Data/) | EWF-(FCI,SQD) data as published |
 | [`JCTC_2026/Reference_EWF-CCSD_Data/`](Trp-cage_Single_Point/JCTC_2026/Reference_EWF-CCSD_Data/) | EWF-CCSD reference from the same paper — per-cluster `fci_dump.txt`, `solver.py`, `solver_frag_*.out` |
+| [`JCTC_2026_Reproduction/`](Trp-cage_Single_Point/JCTC_2026_Reproduction/) | The JCTC 2026 data reproduced from the stored files: scripts, per-cluster and per-fragment results, published and converged ΔE |
+| [`T1_Diagnostic_November_2026/`](Trp-cage_Single_Point/T1_Diagnostic_November_2026/) | CCSD on all 303 clusters of both conformers: per-cluster T1/D1 multireference diagnostics and an EWF-CCSD reference energy |
 
 The physical target is the **relative energy of the folded and unfolded
 conformers**, which is why both are provided: the quantity of interest is a
 difference, and each conformer's absolute energy is only meaningful alongside
 the other.
 
-`Latest_Implementation/` and `JCTC_2026/` describe the same chemistry through
-two generations of the code, so the published numbers serve as a regression
-benchmark for the current implementation.
+`GPU_SBD_Tight_Davidson_July_2026/` and `JCTC_2026/` describe the same chemistry
+through two generations of the code. **Every directory here is a dated snapshot,
+not the current `Source/`** — the July 2026 re-run differs from the published one
+in five respects (GPU SBD, Davidson `1e-5`, HF pinned into every subspace,
+thinner sampling, and a different assembly route), so the pair measures the
+combined effect of those changes rather than any one of them. See
+[`Trp-cage_Single_Point/README.md`](Trp-cage_Single_Point/README.md).
 
 ### Reference
 

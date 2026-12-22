@@ -1,0 +1,10 @@
+{"t":"2026-12-21T03:40:14.255Z","kind":"gpu","gpu":0,"mem_used_mib":0,"mem_total_mib":40960,"util_pct":0}
+{"t":"2026-12-21T03:40:14.255Z","kind":"host","source":"cgroup","peak_bytes":269259165696}
+{"t":"2026-12-21T03:40:15.278Z","kind":"gpu","gpu":0,"mem_used_mib":3333,"mem_total_mib":40960,"util_pct":28}
+{"t":"2026-12-21T03:40:15.278Z","kind":"host","source":"cgroup","peak_bytes":269259165696}
+{"t":"2026-12-21T03:40:16.299Z","kind":"gpu","gpu":0,"mem_used_mib":3403,"mem_total_mib":40960,"util_pct":19}
+{"t":"2026-12-21T03:40:16.299Z","kind":"host","source":"cgroup","peak_bytes":269259165696}
+{"t":"2026-12-21T03:40:17.323Z","kind":"gpu","gpu":0,"mem_used_mib":3445,"mem_total_mib":40960,"util_pct":100}
+{"t":"2026-12-21T03:40:17.323Z","kind":"host","source":"cgroup","peak_bytes":269259165696}
+{"t":"2026-12-21T03:40:18.347Z","kind":"gpu","gpu":0,"mem_used_mib":3333,"mem_total_mib":40960,"util_pct":46}
+{"t":"2026-12-21T03:40:18.347Z","kind":"host","source":"cgroup","peak_bytes":269259165696}

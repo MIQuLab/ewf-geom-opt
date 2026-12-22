@@ -1,0 +1,141 @@
+No module named 'dyson'
+Dyson required for self-energy calculations
+[solve frag=2] Loaded Cluster(fragment_2, name=C, norb=16, nocc=9)
+[solve frag=2] Multi-solver: cluster norb=16 >= norb_threshold=13 -> SQD
+[solve frag=2] Solving cluster (norb=16) with SQD (quantum sampling + SBD configuration recovery + ext-SQD; iterations=5, n_batches=4; submits one Slurm job per SBD batch and a final ext-SQD job)
+  SQD: wrote FCIDUMP /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/fci_dump.txt (norb=16, nocc=9)
+Parsing /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/fci_dump.txt
+converged SCF energy = -92.110129682558
+E(CCSD) = -92.30493280610936  E_corr = -0.1948031235513583
+  SQD: optimised LUCJ operator in 3.0s
+  >> removing node: 36 | Readout err: 0.2294
+  >> removing node: 87 | Readout err: 0.1793
+  >> removing node: 114 | Readout err: 0.3003
+  >> removing node: 134 | Readout err: 0.4015
+num edges after node removal: 167
+num edges before: 167
+num edges after: 166
+The best layout has a total error of: 0.48098197229305956
+  SQD: zigzag layout uses 4 alpha-beta connections
+  SQD: saved circuit QPY -> /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/logical_circuit.qpy , /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/isa_circuit.qpy
+  SQD: submitted IBM Runtime job dcj3i1u3bgfs73dohdbg on ibm_cleveland
+  SQD: job dcj3i1u3bgfs73dohdbg used 0.000 s of QPU time (100000 shots)
+  SQD: wrote 93431 unique bitstrings -> /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/count_dict.txt
+  SQD: wrote circuit metadata (job dcj3i1u3bgfs73dohdbg) -> /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/circuit_metadata.json
+[SQD] engine: upstream  batching: standard  (norb=16 < sqd.trim_norb_threshold=20)
+[SQD/upstream] 100000 shots over 93431 distinct configurations
+[SQD/upstream] batching: upstream StandardPolicy
+[SQD/upstream] prune_scratch: safe (Tier 1 after each call; the per-batch wavefunctions are kept)
+[SQD/upstream] call 1: 4 subspace(s), dims 1507x1507, 1514x1514, 1555x1555, 1524x1524
+  SQD batch[0]: submitted Slurm job 7536736 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0001/batch_0
+  SQD batch[1]: submitted Slurm job 7536737 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0001/batch_1
+  SQD batch[2]: submitted Slurm job 7536738 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0001/batch_2
+  SQD batch[3]: submitted Slurm job 7536739 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0001/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0001 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 1/5: 4 batch(es)
+                Subsample 0
+                Energy: -92.30085638578417
+                Subspace dimension: 2271049
+                Subsample 1
+                Energy: -92.30133368207278
+                Subspace dimension: 2292196
+                Subsample 2
+                Energy: -92.30180344886047
+                Subspace dimension: 2418025
+                Subsample 3
+                Energy: -92.30086122618205
+                Subspace dimension: 2322576
+Lowest total energy value: -92.30180344886047
+[SQD/upstream] iteration 1: best -92.3018034489 Ha over 4 subspace(s)
+[SQD/upstream] call 2: 4 subspace(s), dims 1541x1541, 1534x1534, 1537x1537, 1538x1538
+  SQD batch[0]: submitted Slurm job 7536763 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0002/batch_0
+  SQD batch[1]: submitted Slurm job 7536764 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0002/batch_1
+  SQD batch[2]: submitted Slurm job 7536765 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0002/batch_2
+  SQD batch[3]: submitted Slurm job 7536766 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0002/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0002 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 2/5: 4 batch(es)
+                Subsample 0
+                Energy: -92.30479854899389
+                Subspace dimension: 2374681
+                Subsample 1
+                Energy: -92.30539863443555
+                Subspace dimension: 2353156
+                Subsample 2
+                Energy: -92.30543723006824
+                Subspace dimension: 2362369
+                Subsample 3
+                Energy: -92.30533297431805
+                Subspace dimension: 2365444
+Lowest total energy value: -92.30543723006824
+[SQD/upstream] iteration 2: best -92.3054372301 Ha over 4 subspace(s)
+[SQD/upstream] call 3: 4 subspace(s), dims 1639x1639, 1656x1656, 1636x1636, 1654x1654
+  SQD batch[0]: submitted Slurm job 7536796 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0003/batch_0
+  SQD batch[1]: submitted Slurm job 7536797 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0003/batch_1
+  SQD batch[2]: submitted Slurm job 7536798 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0003/batch_2
+  SQD batch[3]: submitted Slurm job 7536799 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0003/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0003 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 3/5: 4 batch(es)
+                Subsample 0
+                Energy: -92.30643559180784
+                Subspace dimension: 2686321
+                Subsample 1
+                Energy: -92.30648439765548
+                Subspace dimension: 2742336
+                Subsample 2
+                Energy: -92.30627548698554
+                Subspace dimension: 2676496
+                Subsample 3
+                Energy: -92.30651496297597
+                Subspace dimension: 2735716
+Lowest total energy value: -92.30651496297597
+[SQD/upstream] iteration 3: best -92.3065149630 Ha over 4 subspace(s)
+[SQD/upstream] call 4: 4 subspace(s), dims 1691x1691, 1737x1737, 1704x1704, 1709x1709
+  SQD batch[0]: submitted Slurm job 7536830 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0004/batch_0
+  SQD batch[1]: submitted Slurm job 7536831 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0004/batch_1
+  SQD batch[2]: submitted Slurm job 7536832 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0004/batch_2
+  SQD batch[3]: submitted Slurm job 7536833 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0004/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0004 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 4/5: 4 batch(es)
+                Subsample 0
+                Energy: -92.30680192374118
+                Subspace dimension: 2859481
+                Subsample 1
+                Energy: -92.30683952206668
+                Subspace dimension: 3017169
+                Subsample 2
+                Energy: -92.30687887357806
+                Subspace dimension: 2903616
+                Subsample 3
+                Energy: -92.30683486652515
+                Subspace dimension: 2920681
+Lowest total energy value: -92.30687887357806
+[SQD/upstream] iteration 4: best -92.3068788736 Ha over 4 subspace(s)
+[SQD/upstream] call 5: 4 subspace(s), dims 1743x1743, 1759x1759, 1783x1783, 1777x1777
+  SQD batch[0]: submitted Slurm job 7536861 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0005/batch_0
+  SQD batch[1]: submitted Slurm job 7536862 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0005/batch_1
+  SQD batch[2]: submitted Slurm job 7536863 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0005/batch_2
+  SQD batch[3]: submitted Slurm job 7536864 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/upstream_call_0005/batch_3
+  SQD/upstream: pruned 12 scratch file(s) in upstream_call_0005 (prune_scratch=safe, Tier 1 only)
+[SQD/upstream] iteration 5/5: 4 batch(es)
+                Subsample 0
+                Energy: -92.30699373049629
+                Subspace dimension: 3038049
+                Subsample 1
+                Energy: -92.30709828781659
+                Subspace dimension: 3094081
+                Subsample 2
+                Energy: -92.30700689760026
+                Subspace dimension: 3179089
+                Subsample 3
+                Energy: -92.30704168320354
+                Subspace dimension: 3157729
+Lowest total energy value: -92.30709828781659
+[SQD/upstream] iteration 5: best -92.3070982878 Ha over 4 subspace(s)
+[SQD] best-iteration energy: -92.3070982878 Ha (over 5 iter)
+[ext-SQD] retained SQD weight: 99.16% (dprime_cutoff=1e-05)
+[ext-SQD] augmented subspace dimension: 1966 x 1966 = 3865156
+  SQD extsqd: submitted Slurm job 7536890 in /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/sqd_scratch_002/ext_sqd_iter
+  extsqd: peak VRAM 5.12 GiB, peak host 424.75 GiB (cgroup), 40 samples
+[solve frag=2] E_cluster (SQD) = -92.3075895603 Ha
+[solve frag=2] Assembly route 'rdm_t_lambda' uses the cluster RDMs directly -- skipping the CISD extraction.
+[solve frag=2] Wrote RDM file /mnt/beegfs/merzk/kaliakd/EWF_Geom_Opt_Modernization/Packaging_Examples_Run/ewf-geom-opt/Examples/Geometry_Optimization_Runs/EWF-FCI_SQD_trimSQD/jobs_EWF/step_003/rdm_002.h5

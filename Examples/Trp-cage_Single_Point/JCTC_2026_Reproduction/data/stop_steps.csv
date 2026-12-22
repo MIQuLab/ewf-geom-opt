@@ -1,0 +1,33 @@
+conformer,cluster,published_steps,published_step,source
+folded,104,4,0.3,step match against our 6-digit 4-step run of the stored CLUST_0104 (stored value = its step 0.3 to 1.5e-9; residual 0.066)
+folded,43,12,1.1,step match
+folded,45,10,1.0,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,47,8,0.7,step match
+folded,50,10,0.9,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,52,13,1.2,step match
+folded,54,10,1.0,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,90,12,1.1,step match
+folded,94,6,0.5,step match
+folded,100,13,1.2,step match
+folded,105,10,0.9,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,107,12,1.1,step match
+folded,109,10,0.9,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,111,10,0.9,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,137,10,1.0,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,158,13,1.2,step match
+folded,198,13,1.2,step match
+folded,209,10,0.9,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,227,9,0.8,step match
+folded,249,10,0.9,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+folded,259,7,0.6,step match
+folded,277,9,0.8,step match
+unfolded,18,12,1.1,step match
+unfolded,50,12,1.1,step match
+unfolded,73,12,1.1,step match
+unfolded,111,13,1.2,step match
+unfolded,158,9,0.8,step match
+unfolded,182,9,0.8,step match
+unfolded,198,10,0.9,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
+unfolded,209,12,1.1,step match
+unfolded,259,12,1.1,step match
+unfolded,277,10,1.0,"step match; tied between step 0.9 and its restart repeat 1.0, run with 10"
