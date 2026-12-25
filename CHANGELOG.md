@@ -36,6 +36,12 @@ produced it. Dates are the date the work landed on `main`.
   results agreed with the loop without it and the driver's time between the
   last batch and the summary went from 113 / 257 s to 17 / 9 s (iterations
   1 / 2).
+- **`sqd.ext_files_format: npy`** (default `txt`, unchanged): the three
+  best-batch files ext-SQD reads (`address_alpha/beta_for_lowest_energy_batch`,
+  `sci_vector_for_lowest_energy_batch`, written by either engine) and the three
+  `extSQD_*` / `plainSQD_*` files are written with `np.save` instead of
+  `np.savetxt`, and a file of the other format under the same name is
+  removed; ext-SQD and plain SQD read either format.
 
 ## [0.1.0] - 2026-12-21
 

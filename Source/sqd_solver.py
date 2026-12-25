@@ -18,7 +18,8 @@ the ``SCI_SBD`` solver (:mod:`external_sci`) for consistency:
        with the SBD binary.  The lowest-energy batch seeds the next
        iteration (with optional carryover of large-weight strings) and is
        saved as ``address_alpha/beta_for_lowest_energy_batch.txt`` +
-       ``sci_vector_for_lowest_energy_batch.txt``.  The orbital
+       ``sci_vector_for_lowest_energy_batch.txt`` (``.npy`` with
+       ``sqd.ext_files_format: npy``).  The orbital
        occupancies of the best batch drive configuration recovery on the
        raw bitstrings.
 
@@ -207,12 +208,13 @@ def _sbd_carryover_on(cfg):
 
 def check_opt_in_options(sqd_cfg):
     """Raise on an invalid value or combination of the opt-in SQD options
-    (``sbd_wf_format``, ``sbd_carryover``) before any job -- sampling or SBD
+    (``sbd_wf_format``, ``sbd_carryover``, ``ext_files_format``) before any job -- sampling or SBD
     -- is submitted.  Called by the driver when it loads the config and again
     by :func:`solve_with_sqd`; with the options unset it does nothing."""
     sqd_cfg = sqd_cfg or {}
     sbd_wrapper.wf_dump_name(sqd_cfg)
     _sbd_carryover_on(sqd_cfg)
+    _ext_files_format(sqd_cfg)
 
 
 def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
@@ -1187,15 +1189,62 @@ def _parse_sbd_batch_light(workdir):
     }
 
 
-def _write_ext_inputs(sqd_workdir, out):
+def _ext_files_format(cfg):
+    """``sqd.ext_files_format``: ``txt`` (default) or ``npy``, the format of
+    the best-batch files ext-SQD reads and of the ``extSQD_*`` files."""
+    fmt = str(cfg.get("ext_files_format", "txt") or "txt").lower()
+    if fmt not in ("txt", "npy"):
+        raise ValueError(f"sqd.ext_files_format must be txt or npy, not {fmt!r}")
+    return fmt
+
+
+def _save_ext_array(sqd_workdir, stem, arr, fmt):
+    """Write ``<stem>.txt`` (``np.savetxt`` to the path, as before) or
+    ``<stem>.npy`` (``np.save``, the array's dtype at full precision, through
+    a temporary file and ``os.replace``), then remove the other format's file,
+    so that one format is left per stem.  A kill between the two leaves both,
+    which :func:`_load_ext_array` refuses; the driver rewrites the root files
+    before ext-SQD reads them on every path."""
+    final = os.path.join(sqd_workdir, f"{stem}.{fmt}")
+    if fmt == "npy":
+        tmp = final + ".tmp"
+        try:
+            with open(tmp, "wb") as fh:  # a path would make np.save append .npy
+                np.save(fh, np.asarray(arr))
+            os.replace(tmp, final)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            raise
+    else:
+        np.savetxt(final, arr)
+    other = os.path.join(sqd_workdir, f"{stem}.{'txt' if fmt == 'npy' else 'npy'}")
+    if os.path.exists(other):
+        os.remove(other)
+
+
+def _load_ext_array(sqd_workdir, stem, as_int=False):
+    """Read ``<stem>.npy`` or ``<stem>.txt``, whichever exists (raises if both
+    or neither do); with ``as_int`` the result is int64 (the addresses: below
+    2**norb, exact through the text's float64)."""
+    paths = [os.path.join(sqd_workdir, f"{stem}.{x}") for x in ("npy", "txt")]
+    have = [q for q in paths if os.path.isfile(q)]
+    if len(have) != 1:
+        raise RuntimeError(f"{sqd_workdir}: expected one of {stem}.npy / {stem}.txt, "
+                           f"found {[os.path.basename(q) for q in have] or 'neither'}")
+    arr = np.load(have[0]) if have[0].endswith(".npy") else np.loadtxt(have[0])
+    return arr.astype(np.int64) if as_int else arr
+
+
+def _write_ext_inputs(sqd_workdir, out, fmt="txt"):
     """Write the three files ext-SQD reads (``_run_ext_sqd``) from one batch's
     full parse: the best batch of the iteration that is the loop's last."""
-    np.savetxt(os.path.join(sqd_workdir, "address_alpha_for_lowest_energy_batch.txt"),
-               out["ci_strs_a_nonunique"])
-    np.savetxt(os.path.join(sqd_workdir, "address_beta_for_lowest_energy_batch.txt"),
-               out["ci_strs_b_nonunique"])
-    np.savetxt(os.path.join(sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"),
-               out["sci_coeff_flat"])
+    _save_ext_array(sqd_workdir, "address_alpha_for_lowest_energy_batch",
+                    out["ci_strs_a_nonunique"], fmt)
+    _save_ext_array(sqd_workdir, "address_beta_for_lowest_energy_batch",
+                    out["ci_strs_b_nonunique"], fmt)
+    _save_ext_array(sqd_workdir, "sci_vector_for_lowest_energy_batch",
+                    out["sci_coeff_flat"], fmt)
 
 
 # ---------------------------------------------------------------------------
@@ -1754,11 +1803,13 @@ def _apply_iteration_outputs(batch_outputs, it, sqd_workdir,
                              best_energy, best_outputs,
                              energy_tol, occupancies_tol,
                              carryover_threshold, symmetrize_spin,
-                             verbose=None, sbd_carryover=False):
+                             verbose=None, sbd_carryover=False,
+                             ext_fmt="txt"):
     """Given one iteration's ``batch_outputs`` list, update the loop state:
 
     * write the best-batch artefacts at the workdir root
-      (``address_alpha/beta_...txt``, ``sci_vector_...txt``), unless
+      (``address_alpha/beta_...txt``, ``sci_vector_...txt``; ``.npy`` with
+      ``ext_files_format: npy``), unless
       ``sbd_carryover`` (then they are written once after the loop);
     * run the convergence check against the previous iteration;
     * on non-terminal iterations, refresh ``current_orbital_occupancies.txt``
@@ -1790,7 +1841,7 @@ def _apply_iteration_outputs(batch_outputs, it, sqd_workdir,
     # sbd_carryover they are written once, after the loop, by
     # _write_ext_inputs from the last iteration's best batch)
     if not sbd_carryover:
-        _write_ext_inputs(sqd_workdir, best_in_iter)
+        _write_ext_inputs(sqd_workdir, best_in_iter, ext_fmt)
 
     # --- convergence check (energy + occupancies, like run-sqd.py) --------
     converged = False
@@ -1979,6 +2030,7 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
     # sqd.sbd_carryover: SBD selects the carryover; the loop reads no dump, and
     # the ext-SQD inputs are written once after the loop (_write_ext_inputs).
     sbd_carry = _sbd_carryover_on(sqd_cfg)
+    ext_fmt = _ext_files_format(sqd_cfg)     # txt | npy, the ext-SQD files
     last_best = None          # (iteration dir, batch index) of the last iteration's best
 
     # ---------------- Restart: re-parse fully-DONE iterations --------------
@@ -2000,7 +2052,8 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
                     best_energy, best_outputs,
                     energy_tol, occupancies_tol,
                     carryover_threshold, symmetrize_spin,
-                    verbose=verbose, sbd_carryover=sbd_carry)
+                    verbose=verbose, sbd_carryover=sbd_carry,
+                    ext_fmt=ext_fmt)
                 last_best = (os.path.join(sqd_workdir, f"iter_{it:03d}"),
                              state["best_in_iter"]["batch_idx"])
                 current_energy = state["current_energy"]
@@ -2086,7 +2139,8 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
             best_energy, best_outputs,
             energy_tol, occupancies_tol,
             carryover_threshold, symmetrize_spin,
-            verbose=verbose, sbd_carryover=sbd_carry)
+            verbose=verbose, sbd_carryover=sbd_carry,
+            ext_fmt=ext_fmt)
         last_best = (iter_dir, state["best_in_iter"]["batch_idx"])
         if verbose and sbd_carry:
             verbose.info("[SQD] iteration %d driver time: parse %.1f s, apply %.1f s "
@@ -2127,7 +2181,7 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
         t_ext = time.time()
         w = os.path.join(last_best[0], f"batch_{last_best[1]:03d}")
         last_full = _parse_sbd_batch_outputs(w, norb, nelec, with_rdm=False)
-        _write_ext_inputs(sqd_workdir, last_full)
+        _write_ext_inputs(sqd_workdir, last_full, ext_fmt)
         if verbose:
             verbose.info("[SQD] ext-SQD inputs written from %s in %.1f s",
                          w, time.time() - t_ext)
@@ -2665,7 +2719,7 @@ def _make_sci_solver(sqd_cfg, sqd_workdir, verbose=None, restart=False,
     return sci_solver
 
 
-def _write_best_batch_files(sqd_workdir, sci_state):
+def _write_best_batch_files(sqd_workdir, sci_state, fmt="txt"):
     """Write the three files ``_run_ext_sqd`` consumes, from an SCIState.
 
     The handover between the iteration loop and ext-SQD is on disk, not in the
@@ -2678,15 +2732,17 @@ def _write_best_batch_files(sqd_workdir, sci_state):
         sqd_workdir,
         np.asarray(sci_state.amplitudes).reshape(-1),
         np.asarray(sci_state.ci_strs_a, dtype=np.int64),
-        np.asarray(sci_state.ci_strs_b, dtype=np.int64))
+        np.asarray(sci_state.ci_strs_b, dtype=np.int64), fmt)
 
 
-def _write_best_batch_arrays(sqd_workdir, amps_flat, strs_a, strs_b):
+def _write_best_batch_arrays(sqd_workdir, amps_flat, strs_a, strs_b,
+                             fmt="txt"):
     """The array-level half of :func:`_write_best_batch_files`.
 
     Split out so a restart that satisfies the loop from its completion record
     -- and therefore has arrays rather than an upstream ``SCIState`` -- can
     rewrite the same three files without inventing a fake state object.
+    ``fmt`` is ``sqd.ext_files_format`` (:func:`_save_ext_array`).
     """
     strs_a = np.asarray(strs_a, dtype=np.int64)
     strs_b = np.asarray(strs_b, dtype=np.int64)
@@ -2699,12 +2755,12 @@ def _write_best_batch_arrays(sqd_workdir, amps_flat, strs_a, strs_b):
         raise AssertionError(
             "best-batch arrays disagree: %d / %d / %d"
             % (addr_a.size, addr_b.size, vec.size))
-    np.savetxt(os.path.join(
-        sqd_workdir, "address_alpha_for_lowest_energy_batch.txt"), addr_a)
-    np.savetxt(os.path.join(
-        sqd_workdir, "address_beta_for_lowest_energy_batch.txt"), addr_b)
-    np.savetxt(os.path.join(
-        sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"), vec)
+    _save_ext_array(sqd_workdir, "address_alpha_for_lowest_energy_batch",
+                    addr_a, fmt)
+    _save_ext_array(sqd_workdir, "address_beta_for_lowest_energy_batch",
+                    addr_b, fmt)
+    _save_ext_array(sqd_workdir, "sci_vector_for_lowest_energy_batch",
+                    vec, fmt)
 
 
 def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
@@ -2786,7 +2842,8 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
             _write_best_batch_arrays(
                 sqd_workdir, out["best"]["sci_coeff_flat"],
                 out["best"]["ci_strs_a_unique"],
-                out["best"]["ci_strs_b_unique"])
+                out["best"]["ci_strs_b_unique"],
+                _ext_files_format(sqd_cfg))
             return out
         if _status == "stale":
             raise RuntimeError(
@@ -2972,7 +3029,8 @@ def _run_sqd_iterations_upstream(sqd_cfg: dict, sqd_workdir: str, norb: int,
         raise RuntimeError(
             "upstream returned a result without an SCI state, so ext-SQD has "
             "nothing to augment")
-    _write_best_batch_files(sqd_workdir, result.sci_state)
+    _write_best_batch_files(sqd_workdir, result.sci_state,
+                            _ext_files_format(sqd_cfg))
 
     strs_a = np.asarray(result.sci_state.ci_strs_a, dtype=np.int64)
     strs_b = np.asarray(result.sci_state.ci_strs_b, dtype=np.int64)
@@ -3087,6 +3145,7 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
     tag = "ext-SQD" if augment else "plain SQD"
     ext_dir = os.path.join(sqd_workdir,
                            "ext_sqd_iter" if augment else "plain_sqd_final")
+    ext_fmt = _ext_files_format(sqd_cfg)
     if restart:
         status_ok = _read_status(
             os.path.join(ext_dir, "sbd_job.status")).startswith("DONE")
@@ -3111,10 +3170,12 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
                     f"force a fresh SBD job.")
             return out
 
-    addr_a = np.loadtxt(os.path.join(
-        sqd_workdir, "address_alpha_for_lowest_energy_batch.txt")).astype(int)
-    addr_b = np.loadtxt(os.path.join(
-        sqd_workdir, "address_beta_for_lowest_energy_batch.txt")).astype(int)
+    # .txt or .npy (sqd.ext_files_format; files written as text elsewhere
+    # keep working)
+    addr_a = _load_ext_array(
+        sqd_workdir, "address_alpha_for_lowest_energy_batch", as_int=True)
+    addr_b = _load_ext_array(
+        sqd_workdir, "address_beta_for_lowest_energy_batch", as_int=True)
 
     if augment:
         try:
@@ -3127,8 +3188,7 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
             ) from exc
 
         dprime_cutoff = float(sqd_cfg.get("ext_sqd_dprime_cutoff", 1.0e-5))
-        vec = np.loadtxt(os.path.join(
-            sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"))
+        vec = _load_ext_array(sqd_workdir, "sci_vector_for_lowest_energy_batch")
 
         weight = float(np.sum(vec[vec ** 2 > dprime_cutoff] ** 2))
         # print(), for the reason given at the dimension report below.
@@ -3188,14 +3248,15 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
     # Persist the final artefacts the original code wrote at the workflow
     # root, so they are easy to spot when debugging.  The `extSQD_` prefix is
     # kept only for the augmented route, so an archived run folder still says
-    # which route produced it from the filenames alone.
+    # which route produced it from the filenames alone.  (.txt, or .npy with
+    # sqd.ext_files_format: npy.)
     prefix = "extSQD_" if augment else "plainSQD_"
-    np.savetxt(os.path.join(sqd_workdir, prefix + "address_alpha_for_lowest_energy_batch.txt"),
-               out["ci_strs_a_nonunique"])
-    np.savetxt(os.path.join(sqd_workdir, prefix + "address_beta_for_lowest_energy_batch.txt"),
-               out["ci_strs_b_nonunique"])
-    np.savetxt(os.path.join(sqd_workdir, prefix + "sci_vector_for_lowest_energy_batch.txt"),
-               out["sci_coeff_flat"])
+    _save_ext_array(sqd_workdir, prefix + "address_alpha_for_lowest_energy_batch",
+                    out["ci_strs_a_nonunique"], ext_fmt)
+    _save_ext_array(sqd_workdir, prefix + "address_beta_for_lowest_energy_batch",
+                    out["ci_strs_b_nonunique"], ext_fmt)
+    _save_ext_array(sqd_workdir, prefix + "sci_vector_for_lowest_energy_batch",
+                    out["sci_coeff_flat"], ext_fmt)
     return out
 
 
