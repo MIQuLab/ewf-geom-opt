@@ -11,7 +11,18 @@ produced it. Dates are the date the work landed on `main`.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **`sqd.sbd_wf_format` / `sbd.sbd_wf_format: bin`** (default `txt`,
+  unchanged): SBD writes its wavefunction dump as `matrixformwf.bin`, the
+  amplitudes alone as float64, and the code rebuilds their string order from
+  `AlphaDets.txt` / `BetaDets.txt`. Needs `sbd_shuffle: 0`. Read by both SQD
+  engines, the restart checks, `SCI_SBD` and `FCI_SBD` (when it dumps the CI
+  vector); `prune_scratch` keeps a directory's det files while it keeps its
+  `.bin`. On one LSF cluster a 5,975 x 5,975 batch's dump took 9-20 s and
+  0.29 GB as `.bin`; as text it is 3.04 GB and took 63-90 s on H100 hosts
+  with SBD's current text writer (299-605 s with an older SBD that flushed
+  every line).
 
 ## [0.1.0] - 2026-12-21
 

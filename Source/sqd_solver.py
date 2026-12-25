@@ -301,7 +301,8 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
         f"--init {cfg['sbd_init']} --shuffle {cfg['sbd_shuffle']} "
         f"--carryover_ratio {cfg['sbd_carryover_ratio']}"
     )
-    base += f" --rdm {1 if with_rdm else 0} --dump_matrix_form_wf matrixformwf.txt"
+    base += (f" --rdm {1 if with_rdm else 0} --dump_matrix_form_wf "
+             f"{sbd_wrapper.wf_dump_name(cfg)}")
     return base
 
 
@@ -337,6 +338,8 @@ def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
     workdir = os.path.abspath(workdir)
     status_path = os.path.abspath(status_path)
     log_path = os.path.abspath(log_path)
+    # No dump of an earlier attempt (either format) may be read as this job's.
+    sbd_wrapper.remove_wf_dumps(workdir, cfg)
 
     # Settings block of the chosen scheduler (sqd.slurm or sqd.lsf), and its
     # resource options (sbatch / bsub).
@@ -1027,8 +1030,10 @@ def _parse_sbd_batch_outputs(workdir, norb, nelec, with_rdm):
     # mid-dump.  A pruned batch must never reach here: the restart path reads
     # its energy and dimension from iteration_summary.json instead (see
     # _reparse_iteration_batches), and an iteration with neither a summary nor
-    # a full set of wavefunctions is re-run, not re-parsed.
-    if not os.path.isfile(mwf_path):
+    # a full set of wavefunctions is re-run, not re-parsed.  The dump is
+    # matrixformwf.txt, or matrixformwf.bin with sbd_wf_format 'bin'.
+    if not any(os.path.isfile(os.path.join(workdir, fn))
+               for fn in sbd_wrapper.WF_NAMES):
         status = _read_status(os.path.join(workdir, "sbd_job.status"))
         raise RuntimeError(
             f"SBD reported an energy in {log_path} but wrote no "
@@ -1039,12 +1044,11 @@ def _parse_sbd_batch_outputs(workdir, norb, nelec, with_rdm):
 
     from pyscf.fci import selected_ci as _selected_ci
 
-    sci_coeff = np.asarray(sbd_wrapper.extract_sci_coeff(mwf_path), dtype=float)
-    # matrixformwf.txt column 4 is the beta bitstring (type=0), column 6 is alpha (type=1)
-    beta_bits = sbd_wrapper.extract_bitstring_column(mwf_path, 0)
-    alpha_bits = sbd_wrapper.extract_bitstring_column(mwf_path, 1)
-    addresses_beta = [int(s, 2) for s in beta_bits]
-    addresses_alpha = [int(s, 2) for s in alpha_bits]
+    # The dump (matrixformwf.txt or .bin, sbd_wrapper.read_matrix_form_wf):
+    # text column 4 is taken as the beta bitstring (type=0), column 6 as alpha
+    # (type=1), as before the binary dump existed.
+    sci_coeff, addresses_beta, addresses_alpha = \
+        sbd_wrapper.read_matrix_form_wf(workdir)
 
     ci_strs_alpha_unique = np.unique(addresses_alpha)
     ci_strs_beta_unique = np.unique(addresses_beta)
@@ -1063,8 +1067,8 @@ def _parse_sbd_batch_outputs(workdir, norb, nelec, with_rdm):
     out = {
         "energy": float(e_tot),
         "sci_coeff_flat": sci_coeff,
-        "ci_strs_a_nonunique": np.asarray(addresses_alpha, dtype=np.int64),
-        "ci_strs_b_nonunique": np.asarray(addresses_beta, dtype=np.int64),
+        "ci_strs_a_nonunique": addresses_alpha,
+        "ci_strs_b_nonunique": addresses_beta,
         "ci_strs_a_unique": ci_strs_alpha_unique,
         "ci_strs_b_unique": ci_strs_beta_unique,
         "occupancies": avg_occs,
@@ -1395,8 +1399,9 @@ def _prune_iteration_scratch(iter_dir, n_batches, best_batch_idx, level,
     ``level``:
       * ``'safe'``       -- Tier 1: delete regenerated inputs + SBD dead-weight
                             outputs our code never reads; keep every
-                            ``matrixformwf.txt`` (restart / analysis untouched).
-      * ``'aggressive'`` -- Tier 1 PLUS the non-best batches' ``matrixformwf.txt``
+                            dump (``matrixformwf.txt`` or ``.bin``, with the
+                            det files a ``.bin`` needs; restart / analysis untouched).
+      * ``'aggressive'`` -- Tier 1 PLUS the non-best batches' dumps
                             (the loop only ever needs the best batch's full
                             wavefunction; the others' energy/dim survive in
                             ``iteration_summary.json``).
@@ -1411,10 +1416,11 @@ def _prune_iteration_scratch(iter_dir, n_batches, best_batch_idx, level,
         w = os.path.join(iter_dir, f"batch_{j:03d}")
         if not os.path.isdir(w):
             continue
-        for fn in _PRUNE_SAFE_FILES:
-            removed += _try_remove(os.path.join(w, fn))
+        # Tier 1 keeps a batch's det files while it keeps a .bin dump (they
+        # give its string order); Tier 2 takes them along with the .bin.
+        removed += scratch_pruning.prune_tier1(w)
         if level == "aggressive" and j != best_batch_idx:
-            removed += _try_remove(os.path.join(w, "matrixformwf.txt"))
+            removed += scratch_pruning.prune_wf_dump(w)
     if verbose and removed:
         verbose.info("  SQD: pruned %d scratch file(s) in %s (prune_scratch=%s)",
                      removed, os.path.basename(iter_dir), level)
@@ -1437,7 +1443,7 @@ def _prune_upstream_call_scratch(call_dir, n_batches, level, verbose=None):
 
     **Tier 1 only, deliberately: while the loop is still running
     ``aggressive`` can do no more than ``safe``.**  Tier 2 deletes the
-    non-best batches' ``matrixformwf.txt``, which
+    non-best batches' ``matrixformwf.txt`` (or ``.bin``), which
     is sound for the legacy engine because once an iteration's
     ``iteration_summary.json`` is written nothing ever needs those
     wavefunctions again.  Under the upstream engine it is NOT sound:
@@ -1467,8 +1473,9 @@ def _prune_upstream_call_scratch(call_dir, n_batches, level, verbose=None):
         w = os.path.join(call_dir, "batch_%d" % j)
         if not os.path.isdir(w):
             continue
-        for fn in _PRUNE_SAFE_FILES:
-            removed += _try_remove(os.path.join(w, fn))
+        # Keeps the det files of a batch with a .bin dump: a replay reads the
+        # .bin with them.
+        removed += scratch_pruning.prune_tier1(w)
     if removed and verbose:
         verbose.info("  SQD/upstream: pruned %d scratch file(s) in %s "
                      "(prune_scratch=%s, Tier 1 only)",
@@ -1484,7 +1491,7 @@ def prune_completed_calls(sqd_workdir, verbose=None):
     record exists, a restart replays qiskit-addon-sqd's loop and has to
     re-serve every batch from these directories.  After it exists, a restart
     returns the stored result and never asks for a batch again -- so the
-    per-batch ``matrixformwf.txt`` files are dead weight.
+    per-batch ``matrixformwf.txt`` (or ``.bin``) files are dead weight.
 
     This goes further than the legacy engine's Tier 2, which keeps the
     lowest-energy batch of each iteration.  Here nothing needs keeping: the
@@ -1515,11 +1522,12 @@ def prune_completed_calls(sqd_workdir, verbose=None):
     for call_dir in sorted(glob.glob(
             os.path.join(sqd_workdir, _UPSTREAM_CALL_PREFIX + "*"))):
         for w in sorted(glob.glob(os.path.join(call_dir, "batch_*"))):
-            removed += _try_remove(os.path.join(w, "matrixformwf.txt"))
+            # The dump, matrixformwf.txt or .bin (with the det files a .bin
+            # kept).
+            removed += scratch_pruning.prune_wf_dump(w)
             # Tier 1 again, for batches served from disk on a replay: those
             # never passed through the in-loop pruning in this process.
-            for fn in _PRUNE_SAFE_FILES:
-                removed += _try_remove(os.path.join(w, fn))
+            removed += scratch_pruning.prune_tier1(w)
     # print(), not verbose.info(): "your wavefunctions were deleted on
     # purpose" is not a line to lose behind a logger that may be absent, and
     # the message below says more than the logger twin it replaced.
@@ -1530,24 +1538,35 @@ def prune_completed_calls(sqd_workdir, verbose=None):
     return removed
 
 
+def _wf_dump_readable(w):
+    """True iff ``w`` holds exactly one SBD dump, with the det files if it is
+    the binary one (:func:`sbd_wrapper.read_matrix_form_wf`)."""
+    there = [fn for fn in sbd_wrapper.WF_NAMES if os.path.isfile(os.path.join(w, fn))]
+    if len(there) != 1:
+        return False
+    if there[0] == sbd_wrapper.WF_BIN:
+        return all(os.path.isfile(os.path.join(w, fn))
+                   for fn in ("AlphaDets.txt", "BetaDets.txt"))
+    return True
+
+
 def _iter_all_batches_done(iter_dir, n_batches):
     """True iff the iteration is complete on disk.
 
     A durable ``iteration_summary.json`` (written only after every batch parsed
     successfully) is authoritative and also survives Tier-2 pruning, which
-    removes the non-best ``matrixformwf.txt`` files.  Absent a summary (legacy /
+    removes the non-best dumps.  Absent a summary (legacy /
     unpruned runs) fall back to the original check: every batch has a DONE
-    ``sbd_job.status`` and a ``matrixformwf.txt`` output.
+    ``sbd_job.status`` and one readable dump (:func:`_wf_dump_readable`).
     """
     if _read_iteration_summary(iter_dir) is not None:
         return True
     for j in range(n_batches):
         w = os.path.join(iter_dir, f"batch_{j:03d}")
         status_file = os.path.join(w, "sbd_job.status")
-        mwf_file = os.path.join(w, "matrixformwf.txt")
         if not _read_status(status_file).startswith("DONE"):
             return False
-        if not os.path.isfile(mwf_file):
+        if not _wf_dump_readable(w):
             return False
     return True
 
@@ -1578,8 +1597,8 @@ def _reparse_iteration_batches(sqd_workdir, it, n_batches, norb, nelec):
 
     When a Tier-2 ``iteration_summary.json`` is present the non-best batches'
     wavefunctions have been pruned, so their energy (and dimension) are taken
-    from the summary and only the best batch's full ``matrixformwf.txt`` is
-    re-parsed -- which is all the loop ever consumes from a non-best batch (only
+    from the summary and only the best batch's full dump (``matrixformwf.txt``
+    or ``.bin``) is re-parsed -- which is all the loop ever consumes from a non-best batch (only
     the minimum-energy batch feeds the carryover / occupancies / global best).
     """
     iter_dir = os.path.join(sqd_workdir, f"iter_{it:03d}")
@@ -1737,8 +1756,8 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
     When ``restart`` is true the driver-level workflow-restart flag
     (``calculation.restart``) is on.  The routine scans
     ``sqd_workdir/iter_<NNN>/`` for iterations whose *every* batch has a
-    ``sbd_job.status`` file of value ``DONE`` and a ``matrixformwf.txt``
-    output on disk, re-parses them to rebuild the loop state
+    ``sbd_job.status`` file of value ``DONE`` and a readable dump
+    (:func:`_wf_dump_readable`) on disk, re-parses them to rebuild the loop state
     (``best_outputs``, ``current_energy``, ``current_occupancies``, the
     carryover strings), and resumes submission from the first
     NOT-fully-DONE iteration.  Any partial ``iter_<K>/`` directory
@@ -2892,8 +2911,10 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
     has to be structural.
 
     When ``restart`` is true and this job is already complete on disk
-    (``sbd_job.status == DONE`` together with ``matrixformwf.txt`` and, when
-    ``with_rdm``, both ``1pRDM.txt`` / ``2pRDM.txt``), the SBD submission is
+    (``sbd_job.status == DONE`` together with one readable dump --
+    ``matrixformwf.txt``, or ``matrixformwf.bin`` with its det files,
+    :func:`_wf_dump_readable` -- and, when ``with_rdm``, both ``1pRDM.txt`` /
+    ``2pRDM.txt``), the SBD submission is
     skipped and the existing outputs are re-parsed into the same return dict.
     This makes the very last (and often the most expensive) SBD job in the SQD
     workflow resumable without rerunning it.
@@ -2904,11 +2925,12 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
     if restart:
         status_ok = _read_status(
             os.path.join(ext_dir, "sbd_job.status")).startswith("DONE")
-        required = ["matrixformwf.txt"]
+        required = []
         if with_rdm:
             required += ["1pRDM.txt", "2pRDM.txt"]
-        outputs_ok = all(os.path.isfile(os.path.join(ext_dir, fn))
-                         for fn in required)
+        outputs_ok = (_wf_dump_readable(ext_dir) and
+                      all(os.path.isfile(os.path.join(ext_dir, fn))
+                          for fn in required))
         if status_ok and outputs_ok:
             # print(), same reason: this is the one line that says the final
             # job was reused rather than re-solved on a restart.

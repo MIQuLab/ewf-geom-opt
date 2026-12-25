@@ -37,7 +37,7 @@ SBD is an external MPI executable driven through files.  In the SCI workflow:
 * ``AlphaDets.txt`` / ``BetaDets.txt`` -- the *current* selected alpha/beta
   strings.  These change every SCI cycle, so they are rewritten **on every**
   ``eig`` call.
-* Read back: the SCI energy from the SBD log, and ``matrixformwf.txt`` for the
+* Read back: the SCI energy from the SBD log, and ``matrixformwf.txt`` (or ``.bin``, ``sbd.sbd_wf_format``) for the
   full CI vector (needed both to seed the next cycle and to drive PySCF's
   ``enlarge_space`` selection).
 
@@ -114,7 +114,10 @@ import scheduler
 # * the LATEST cycle's `matrixformwf.txt` -- when the loop ends that is the
 #   converged wavefunction, it costs one file, and it is self-describing (SBD
 #   writes `<coeff> # <ia>: <alpha_bits> <ib>: <beta_bits>`), so it stays
-#   interpretable after its AlphaDets/BetaDets have gone;
+#   interpretable after its AlphaDets/BetaDets have gone (with
+#   `sbd.sbd_wf_format: bin` the dump is `matrixformwf.bin`, amplitudes only,
+#   so that cycle's AlphaDets/BetaDets are kept with it:
+#   `scratch_pruning.prune_tier1` / `prune_wf_dump`);
 # * everything in `scratch_pruning.KEEP_ALWAYS`, plus `fci_dump.txt` and
 #   `sci_converged_wf*` at the scratch root.  The FCIDUMP is re-read by every
 #   later cycle AND by the final RDM job, and the `*_wf*` binary is what that
@@ -124,7 +127,8 @@ import scheduler
 # Files whose only consumer is an in-process parse, so they are dead weight
 # once the call that asked for them has returned (Tier 2).
 _PRUNE_RDM_FILES = ("1pRDM.txt", "2pRDM.txt")
-_PRUNE_WF_FILE = "matrixformwf.txt"
+# The wavefunction dump (matrixformwf.txt, or .bin) is removed through
+# scratch_pruning.prune_wf_dump.
 
 
 def _prune_report(verbose, label, removed, level):
@@ -142,7 +146,7 @@ def prune_sci_cycle(sbd_workdir, iteration, level, verbose=None):
     '''Prune after one SCI cycle's SBD job (``iter_<iteration>/``).
 
     Tier 1 on the cycle just finished, and at ``aggressive`` the
-    ``matrixformwf.txt`` of every *earlier* cycle -- so the wavefunction kept
+    ``matrixformwf.txt`` (or ``.bin``) of every *earlier* cycle -- so the wavefunction kept
     on disk is always the most recent one, which is the converged one once the
     growth loop stops.
 
@@ -155,8 +159,8 @@ def prune_sci_cycle(sbd_workdir, iteration, level, verbose=None):
     removed = scratch_pruning.prune_tier1(cur)
     if level == 'aggressive':
         for prev in range(1, iteration):
-            removed += scratch_pruning.try_remove(
-                os.path.join(sbd_workdir, 'iter_%03d' % prev, _PRUNE_WF_FILE))
+            removed += scratch_pruning.prune_wf_dump(
+                os.path.join(sbd_workdir, 'iter_%03d' % prev))
     _prune_report(verbose, 'iter_%03d' % iteration, removed, level)
     return removed
 
@@ -166,7 +170,7 @@ def prune_sbd_rdm_dir(workdir, level, verbose=None, prune_wf=True):
 
     Tier 1 always; at ``aggressive`` also ``1pRDM.txt`` / ``2pRDM.txt`` (read
     exactly once, by :func:`sbd_wrapper.get_rdm1_and_rdm2`) and, unless
-    ``prune_wf`` is false, the ``matrixformwf.txt`` that job dumped.
+    ``prune_wf`` is false, the ``matrixformwf.txt`` (or ``.bin``) that job dumped.
 
     ``prune_wf=False`` is for :func:`fci_sbd_solve` with ``need_civec``, where
     the same directory's wavefunction is the returned CI vector's only
@@ -180,8 +184,7 @@ def prune_sbd_rdm_dir(workdir, level, verbose=None, prune_wf=True):
         for fn in _PRUNE_RDM_FILES:
             removed += scratch_pruning.try_remove(os.path.join(workdir, fn))
         if prune_wf:
-            removed += scratch_pruning.try_remove(
-                os.path.join(workdir, _PRUNE_WF_FILE))
+            removed += scratch_pruning.prune_wf_dump(workdir)
     _prune_report(verbose, os.path.basename(workdir.rstrip(os.sep)),
                   removed, level)
     return removed
@@ -567,8 +570,11 @@ def _build_sbd_command(cfg, fcidump_path, adet_path, bdet_path, rdm=0,
     # growth cycle and must see the coefficients); the FCI-SBD path does not
     # when only the energy and the RDMs are wanted, so it is made optional
     # rather than always paid for.
+    # sbd.sbd_wf_format 'bin' writes matrixformwf.bin instead (amplitudes only;
+    # sbd_wrapper.wf_dump_name raises unless sbd_shuffle is 0).  Checked only
+    # when a dump is asked for: dump_wf false still passes no dump option.
     if dump_wf:
-        base += " --dump_matrix_form_wf matrixformwf.txt"
+        base += f" --dump_matrix_form_wf {sbd_wrapper.wf_dump_name(cfg)}"
     if savename:
         base += f" --savename {savename}"
     if loadname:
@@ -631,6 +637,8 @@ def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
     workdir = os.path.abspath(workdir)
     status_path = os.path.abspath(status_path)
     log_path = os.path.abspath(log_path)
+    # No dump of an earlier attempt (either format) may be read as this job's.
+    sbd_wrapper.remove_wf_dumps(workdir, cfg)
 
     # Settings block of the chosen scheduler (sbd.slurm or sbd.lsf), and its
     # resource options (sbatch / bsub).
@@ -836,7 +844,7 @@ def _wait_for_job(status_path, poll_interval=15, log_path=None, jid=None,
 
 
 def _matrixform_to_dense(workdir, strsa, strsb):
-    '''Map SBD's ``matrixformwf.txt`` back onto PySCF's dense ``na x nb`` vector.
+    '''Map SBD's ``matrixformwf.txt`` (or ``.bin``) back onto PySCF's dense ``na x nb`` vector.
 
     SBD writes one line per (alpha, beta) pair::
 
@@ -852,12 +860,19 @@ def _matrixform_to_dense(workdir, strsa, strsb):
     ``strsa`` and ``strsb`` are sorted ascending (PySCF stores them that way), so
     the mapping uses ``searchsorted``.
     '''
-    path = os.path.join(workdir, 'matrixformwf.txt')
-    coeffs = numpy.asarray(sbd_wrapper.extract_sci_coeff(path), dtype=float)
-    col_lo = sbd_wrapper.extract_bitstring_column(path, 0)   # text column 3
-    col_hi = sbd_wrapper.extract_bitstring_column(path, 1)   # text column 5
-    ints_lo = numpy.array([int(s, 2) for s in col_lo], dtype=numpy.int64)
-    ints_hi = numpy.array([int(s, 2) for s in col_hi], dtype=numpy.int64)
+    # With sbd.sbd_wf_format 'bin' the dump is matrixformwf.bin, read with the
+    # det files (sbd_wrapper.read_matrix_form_wf: text columns 3 and 5);
+    # without one, matrixformwf.txt is read exactly as before.
+    if os.path.isfile(os.path.join(workdir, sbd_wrapper.WF_BIN)):
+        path = os.path.join(workdir, sbd_wrapper.WF_BIN)
+        coeffs, ints_lo, ints_hi = sbd_wrapper.read_matrix_form_wf(workdir)
+    else:
+        path = os.path.join(workdir, 'matrixformwf.txt')
+        coeffs = numpy.asarray(sbd_wrapper.extract_sci_coeff(path), dtype=float)
+        col_lo = sbd_wrapper.extract_bitstring_column(path, 0)   # text column 3
+        col_hi = sbd_wrapper.extract_bitstring_column(path, 1)   # text column 5
+        ints_lo = numpy.array([int(s, 2) for s in col_lo], dtype=numpy.int64)
+        ints_hi = numpy.array([int(s, 2) for s in col_hi], dtype=numpy.int64)
 
     sa = numpy.asarray(strsa, dtype=numpy.int64)
     sb = numpy.asarray(strsb, dtype=numpy.int64)
@@ -882,8 +897,9 @@ def _matrixform_to_dense(workdir, strsa, strsb):
     ib = numpy.searchsorted(sb, b_ints)
     if not (numpy.all(sa[ia] == a_ints) and numpy.all(sb[ib] == b_ints)):
         raise RuntimeError(
-            "matrixformwf.txt contains determinants not present in the PySCF "
-            "selected space -- alpha/beta column orientation may be wrong.")
+            "%s contains determinants not present in the PySCF "
+            "selected space -- alpha/beta column orientation may be wrong."
+            % os.path.basename(path))
 
     C = numpy.zeros((na, nb))
     C[ia, ib] = coeffs
@@ -1117,7 +1133,10 @@ def fci_sbd_solve(h1e, eri, norb, nelec, cfg, workdir, ecore=0.0,
     need_civec : bool
         Also dump and parse the CI vector.  Off by default: SBD writes it as
         text, which is tens of GB at full-CI dimensions, and only the
-        CI-amplitude assembly routes ever read it.
+        CI-amplitude assembly routes ever read it.  With
+        ``sbd.sbd_wf_format: bin`` (needs ``sbd_shuffle: 0``) the dump is
+        ``matrixformwf.bin``, float64 amplitudes only, read back with the
+        det files written here (:func:`sbd_wrapper.read_matrix_form_wf`).
 
     Returns
     -------

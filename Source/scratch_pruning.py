@@ -64,6 +64,14 @@ KEEP_ALWAYS = (
 
 PRUNE_LEVELS = ("none", "safe", "aggressive")
 
+# SBD's wavefunction dump: matrixformwf.txt, or matrixformwf.bin with
+# `sbd_wf_format: bin` (the amplitudes alone; `sbd_wrapper.read_matrix_form_wf`
+# rebuilds their string order from the det files).  So while a directory keeps
+# a .bin, Tier 1 keeps its `AlphaDets.txt` / `BetaDets.txt`; they go with it.
+# Without a .bin (the default text dump) nothing changes.
+WF_DUMPS = ("matrixformwf.txt", "matrixformwf.bin")
+WF_BIN_NEEDS = ("AlphaDets.txt", "BetaDets.txt")
+
 
 def resolve_prune_level(cfg, key="prune_scratch"):
     """Validated pruning level from a solver's config block.
@@ -99,9 +107,28 @@ def try_remove(path):
 def prune_tier1(workdir):
     """Remove every :data:`PRUNE_SAFE_FILES` entry from one directory.
 
-    Returns the number of files removed. A missing directory yields 0.
+    Returns the number of files removed. A missing directory yields 0.  The
+    det files are kept while the directory holds a ``matrixformwf.bin``
+    (:data:`WF_BIN_NEEDS`).
     """
     if not os.path.isdir(workdir):
         return 0
+    keep = (WF_BIN_NEEDS
+            if os.path.isfile(os.path.join(workdir, WF_DUMPS[1])) else ())
     return sum(try_remove(os.path.join(workdir, fn))
-               for fn in PRUNE_SAFE_FILES)
+               for fn in PRUNE_SAFE_FILES if fn not in keep)
+
+
+def prune_wf_dump(workdir):
+    """Tier 2 for one directory: remove its wavefunction dump, either format.
+
+    A ``.bin`` takes the det files kept for it along (:func:`prune_tier1`);
+    a text dump goes alone, as it always has.  Returns the number of files
+    removed.
+    """
+    had_bin = os.path.isfile(os.path.join(workdir, WF_DUMPS[1]))
+    removed = sum(try_remove(os.path.join(workdir, fn)) for fn in WF_DUMPS)
+    if had_bin:
+        removed += sum(try_remove(os.path.join(workdir, fn))
+                       for fn in WF_BIN_NEEDS)
+    return removed

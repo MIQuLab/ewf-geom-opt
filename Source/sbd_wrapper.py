@@ -42,6 +42,93 @@ def gen_dets(ci_strs_alpha, norb):
     final_bitstring_list = format_bitstrings(bitstring_list,norb)
     return final_bitstring_list
 
+# SBD's wavefunction dump (--dump_matrix_form_wf <name>): SBD picks the format
+# from the extension.  The text dump has one line per (alpha, beta) pair,
+# '<amplitude> # <ia>: <AlphaDets string> <ib>: <BetaDets string>', ia-major,
+# amplitudes at 6 significant digits; the binary dump (.bin) has only the
+# amplitudes as float64, in the same order (restart.h, SaveMatrixFormWF: the
+# two branches loop alike), with the strings in SBD's internal order, which
+# with --shuffle 0 is the unique strings of the det file sorted as binary
+# integers (main.cc sorts them after loading; checked against a text dump of
+# the same run: 0 order differences over 35,700,625 lines).
+WF_TEXT = "matrixformwf.txt"
+WF_BIN = "matrixformwf.bin"
+WF_NAMES = (WF_TEXT, WF_BIN)
+
+
+def wf_dump_name(cfg):
+    """File name SBD is asked to dump to: ``matrixformwf.bin`` when
+    ``sbd_wf_format`` is ``bin`` (which needs ``sbd_shuffle`` 0: the string
+    order is rebuilt for that case only), else ``matrixformwf.txt``."""
+    fmt = str(cfg.get("sbd_wf_format", "txt") or "txt").lower()
+    if fmt == "txt":
+        return WF_TEXT
+    if fmt != "bin":
+        raise ValueError(f"sbd_wf_format must be 'txt' or 'bin', not {fmt!r}")
+    if int(cfg.get("sbd_shuffle", 0) or 0) != 0:
+        raise ValueError("sbd_wf_format 'bin' needs sbd_shuffle 0")
+    return WF_BIN
+
+
+def remove_wf_dumps(workdir, cfg=None):
+    """Before a submit, delete the dumps an earlier attempt left in ``workdir``
+    that this job would not overwrite, so that the file found afterwards is
+    the one this job wrote.  With ``sbd_wf_format`` 'bin' both names go; with
+    'txt' (the default) only ``matrixformwf.bin``, so a text-only run deletes
+    nothing it did not delete before the binary dump existed."""
+    import os
+    fmt = str((cfg or {}).get("sbd_wf_format", "txt") or "txt").lower()
+    for fn in (WF_NAMES if fmt == "bin" else (WF_BIN,)):
+        try:
+            os.remove(os.path.join(workdir, fn))
+        except FileNotFoundError:
+            pass
+
+
+def find_wf_dump(workdir):
+    """Path of the dump in ``workdir``; raises if neither or both are there."""
+    import os
+    there = [fn for fn in WF_NAMES if os.path.isfile(os.path.join(workdir, fn))]
+    if len(there) != 1:
+        raise RuntimeError(
+            f"{workdir}: expected one SBD wavefunction dump, found "
+            f"{there or 'none'} (of {list(WF_NAMES)})")
+    return os.path.join(workdir, there[0])
+
+
+def _sbd_order(det_path):
+    """Unique strings of an SBD det file as integers, in SBD's order (shuffle 0)."""
+    with open(det_path) as fh:
+        vals = {int(l.strip(), 2) for l in fh if l.strip()}
+    return np.array(sorted(vals), dtype=np.int64)
+
+
+def read_matrix_form_wf(workdir):
+    """``(coeffs, col3, col5)`` of the dump in ``workdir``, one entry per dump
+    line: the amplitudes (float64), the AlphaDets string (text column 3) and
+    the BetaDets string (text column 5) as integers.  The text dump is read as
+    :func:`extract_sci_coeff` and :func:`extract_bitstring_column` read it; for
+    the binary dump the strings come from AlphaDets.txt / BetaDets.txt in the
+    same directory.  Raises if there is no dump or there are two; for the
+    binary dump also if a det file is missing or the sizes do not match.  The
+    text dump is read exactly as before the binary dump existed."""
+    import os
+    path = find_wf_dump(workdir)
+    if path.endswith(".txt"):
+        coeffs = np.asarray(extract_sci_coeff(path), dtype=float)
+        col3 = np.array([int(s, 2) for s in extract_bitstring_column(path, 0)],
+                        dtype=np.int64)
+        col5 = np.array([int(s, 2) for s in extract_bitstring_column(path, 1)],
+                        dtype=np.int64)
+        return coeffs, col3, col5
+    A = _sbd_order(os.path.join(workdir, "AlphaDets.txt"))
+    B = _sbd_order(os.path.join(workdir, "BetaDets.txt"))
+    coeffs = np.fromfile(path, dtype=np.float64)
+    if coeffs.size != A.size * B.size:
+        raise RuntimeError(f"{path}: {coeffs.size} amplitudes, expected "
+                           f"{A.size} x {B.size} = {A.size * B.size}")
+    return coeffs, np.repeat(A, B.size), np.tile(B, A.size)
+
 # Function below handle conversion of 1RDM and 2RDM 
 # from SBD format to PySCF format compatible with SQD.
 
