@@ -538,6 +538,10 @@ def load_config(path):
             "paths, proc_type, SQD/ext-SQD parameters (iterations, "
             "n_batches, samples_per_batch, ext_sqd_dprime_cutoff), and the "
             "per-job 'sqd.slurm' / 'sqd.lsf' resources (see the config.yaml template).")
+    if _sbd_solvers:
+        # sbd.sbd_wf_format (opt-in) is checked here, before any job is submitted.
+        import sbd_wrapper
+        sbd_wrapper.wf_dump_name(cfg["sbd"])
     # Job settings and resources live in the block of the chosen scheduler
     # (``slurm:`` by default, ``lsf:`` with ``job_scheduler: lsf``).
     sl = scheduler.settings(cfg)
