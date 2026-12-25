@@ -23,6 +23,19 @@ produced it. Dates are the date the work landed on `main`.
   0.29 GB as `.bin`; as text it is 3.04 GB and took 63-90 s on H100 hosts
   with SBD's current text writer (299-605 s with an older SBD that flushed
   every line).
+- **`sqd.sbd_carryover`** (default `false`, unchanged; legacy engine only,
+  `sqd.engine: upstream` is refused when the config is loaded): SBD selects
+  the recovery loop's carryover itself (`--carryover_type 4`, the loop's own
+  amplitude threshold) and logs the per-spin occupancies, so the loop reads
+  each batch's energy, occupancies and carryover from SBD's log and files
+  instead of its dump; the dump is read after the loop only, for the ext-SQD
+  inputs. Needs `sbd_wf_format: bin`, `symmetrize_spin: true`,
+  `sbd_shuffle: 0`, no `max_dim`, and SBD's main branch from 2026-12-24 or
+  later. On one LSF cluster (one fragment, 10 x 3,000, 2 iterations, one
+  draw per setting) the
+  results agreed with the loop without it and the driver's time between the
+  last batch and the summary went from 113 / 257 s to 17 / 9 s (iterations
+  1 / 2).
 
 ## [0.1.0] - 2026-12-21
 

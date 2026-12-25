@@ -174,8 +174,50 @@ def _auto_comm_sizes(cfg, nranks, n_alpha, n_beta):
     return adet, bdet, task
 
 
+def _sbd_carryover_on(cfg):
+    """True iff ``sqd.sbd_carryover`` is set: SBD selects the SQD loop's
+    carryover itself (``--carryover_type 4``, a per-configuration amplitude
+    threshold, the loop's own rule) and logs per-spin occupancies
+    (``density_alpha`` / ``density_beta``), so the loop reads no dump.  Needs an
+    SBD build with both (in SBD's main branch since 2026-12-24).  Legacy engine
+    only: raises with ``sqd.engine: upstream``, and unless ``max_dim`` is
+    unset, ``sbd_shuffle`` is 0, ``symmetrize_spin`` is true and
+    ``sbd_wf_format`` is ``bin``."""
+    if not bool(cfg.get("sbd_carryover", False)):
+        return False
+    if str(cfg.get("engine", "legacy")).strip().lower() != "legacy":
+        raise ValueError(
+            "sqd.sbd_carryover is implemented for sqd.engine 'legacy' only, "
+            "got %r: the upstream engine selects its carryover inside "
+            "qiskit-addon-sqd.  Unset sqd.sbd_carryover or use engine: legacy."
+            % (cfg.get("engine"),))
+    bad = []
+    if cfg.get("max_dim") is not None:
+        bad.append("max_dim unset")
+    if int(cfg.get("sbd_shuffle", 0) or 0) != 0:
+        bad.append("sbd_shuffle 0")
+    if not bool(cfg.get("symmetrize_spin", True)):    # the loop's default
+        bad.append("symmetrize_spin true")
+    if str(cfg.get("sbd_wf_format", "txt") or "txt").lower() != "bin":
+        bad.append("sbd_wf_format bin")
+    if bad:
+        raise ValueError("sqd.sbd_carryover needs " + ", ".join(bad))
+    return True
+
+
+def check_opt_in_options(sqd_cfg):
+    """Raise on an invalid value or combination of the opt-in SQD options
+    (``sbd_wf_format``, ``sbd_carryover``) before any job -- sampling or SBD
+    -- is submitted.  Called by the driver when it loads the config and again
+    by :func:`solve_with_sqd`; with the options unset it does nothing."""
+    sqd_cfg = sqd_cfg or {}
+    sbd_wrapper.wf_dump_name(sqd_cfg)
+    _sbd_carryover_on(sqd_cfg)
+
+
 def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
-                       bdet_path: str, with_rdm: bool):
+                       bdet_path: str, with_rdm: bool,
+                       loop_carryover: bool = False):
     """Assemble the SBD ``mpirun`` command for one SQD diagonalisation.
 
     Mirrors :func:`external_sci._build_sbd_command` exactly except for two
@@ -184,7 +226,9 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
     * ``with_rdm`` selects ``--rdm 1`` vs ``--rdm 0``.  SQD diagonalisations
       do NOT need the SBD-produced 1-/2-RDMs (they are recomputed in PySCF
       from the returned CI vector); only ext-SQD requests them.
-    * carryover is left disabled (``--carryover_type`` unset, defaults to 0)
+    * carryover is left disabled (``--carryover_type`` unset, defaults to 0),
+      except for SQD-loop batches with ``sqd.sbd_carryover`` (``loop_carryover``:
+      ``--carryover_type 4``, see :func:`_sbd_carryover_on`)
       so SBD diagonalises exactly the space the SQD batch selected without
       growing it on its own.
     """
@@ -303,6 +347,14 @@ def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
     )
     base += (f" --rdm {1 if with_rdm else 0} --dump_matrix_form_wf "
              f"{sbd_wrapper.wf_dump_name(cfg)}")
+    # SQD-loop batches only (the caller says so): SBD writes the carryover
+    # strings next to the det files (see _sbd_carryover_on).
+    if loop_carryover and _sbd_carryover_on(cfg):
+        d = os.path.dirname(os.path.abspath(adet_path))
+        thr = float(cfg.get("carryover_threshold", 1.0e-4))
+        base += (f" --carryover_type 4 --carryover_threshold {thr!r}"
+                 f" --carryover_adetfile {os.path.join(d, 'co_adet.txt')}"
+                 f" --carryover_bdetfile {os.path.join(d, 'co_bdet.txt')}")
     return base
 
 
@@ -887,7 +939,7 @@ def _submit_ext_sqd_job(cfg, workdir, strsa, strsb, norb, with_rdm,
 
 def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
                                 with_rdm, verbose=None,
-                                job_label="batch"):
+                                job_label="batch", loop_carryover=False):
     """Submit a *set* of SBD jobs (one per SQD batch) and wait for all of them.
 
     Mirrors the parallel batch submission pattern of the original
@@ -922,11 +974,15 @@ def _submit_batches_in_parallel(cfg, batch_workdirs, ci_strings, norb,
             os.makedirs(workdir, exist_ok=True)
             sbd_wrapper.write_into_dets(workdir, sbd_wrapper.gen_dets(strsa, norb), "Alpha")
             sbd_wrapper.write_into_dets(workdir, sbd_wrapper.gen_dets(strsb, norb), "Beta")
+            if loop_carryover:
+                for fn in ("co_adet.txt", "co_bdet.txt"):
+                    if os.path.exists(os.path.join(workdir, fn)):
+                        os.remove(os.path.join(workdir, fn))
             cmd = _build_sbd_command(
                 cfg, fcidump_path,
                 os.path.join(workdir, "AlphaDets.txt"),
                 os.path.join(workdir, "BetaDets.txt"),
-                with_rdm=with_rdm,
+                with_rdm=with_rdm, loop_carryover=loop_carryover,
             )
             node_marker = os.path.join(workdir, "mpirun_missing.node")
             if os.path.exists(node_marker):
@@ -1078,6 +1134,68 @@ def _parse_sbd_batch_outputs(workdir, norb, nelec, with_rdm):
         out["rdm1"] = rdm1
         out["rdm2"] = rdm2
     return out
+
+
+def _parse_sbd_batch_light(workdir):
+    """One SQD-loop batch without its dump (``sqd.sbd_carryover``): the energy
+    from SBD's log, the dim (n_alpha x n_beta unique strings) from the det
+    files, the occupancies from SBD's ``density_alpha`` / ``density_beta`` log
+    lines (SBD's 2i / 2i+1 elements, i.e. AlphaDets / BetaDets; sbd_carryover
+    requires symmetrize_spin, so the two string sets are identical, and on the
+    run measured for this option they agreed with the occupancies
+    :func:`_parse_sbd_batch_outputs` gives to 6.1e-15), and SBD's carryover strings
+    (``co_adet.txt`` / ``co_bdet.txt``), plus ``workdir``, from which the
+    loop re-reads the dump of a batch it needs in full after the loop.
+    Raises if any of these is missing, e.g. when the SBD build predates
+    ``--carryover_type 4`` and the density lines."""
+    log_path = os.path.join(workdir, "sbd_solver_logfile.log")
+    e_tot = sbd_wrapper.extract_energy(log_path)
+    if e_tot is None:
+        raise RuntimeError(f"SBD did not report an energy in {log_path}")
+
+    def n_unique(fn):
+        with open(os.path.join(workdir, fn)) as fh:
+            return len({l.strip() for l in fh if l.strip()})
+
+    with open(log_path, errors="replace") as fh:
+        lines = fh.read().splitlines()
+
+    def density(key):
+        found = [l for l in lines if key + " = [" in l]
+        if not found:
+            raise RuntimeError(f"{log_path}: no '{key}' line (an SBD build "
+                               "without --carryover_type 4 and the density "
+                               "lines?)")
+        body = found[0].split("[", 1)[1].strip().rstrip("]")
+        return np.array([float(v) for v in body.split(",")])
+
+    def carry(fn):
+        path = os.path.join(workdir, fn)
+        if not os.path.isfile(path):
+            raise RuntimeError(f"{path} missing (SBD did not write the carryover)")
+        with open(path) as fh:
+            return np.array(sorted({int(l.strip(), 2) for l in fh if l.strip()}),
+                            dtype=np.int64)
+
+    return {
+        "energy": float(e_tot),
+        "dim": n_unique("AlphaDets.txt") * n_unique("BetaDets.txt"),
+        "occupancies": (density("density_alpha"), density("density_beta")),
+        "carryover_a": carry("co_adet.txt"),
+        "carryover_b": carry("co_bdet.txt"),
+        "workdir": workdir,
+    }
+
+
+def _write_ext_inputs(sqd_workdir, out):
+    """Write the three files ext-SQD reads (``_run_ext_sqd``) from one batch's
+    full parse: the best batch of the iteration that is the loop's last."""
+    np.savetxt(os.path.join(sqd_workdir, "address_alpha_for_lowest_energy_batch.txt"),
+               out["ci_strs_a_nonunique"])
+    np.savetxt(os.path.join(sqd_workdir, "address_beta_for_lowest_energy_batch.txt"),
+               out["ci_strs_b_nonunique"])
+    np.savetxt(os.path.join(sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"),
+               out["sci_coeff_flat"])
 
 
 # ---------------------------------------------------------------------------
@@ -1554,7 +1672,8 @@ def _iter_all_batches_done(iter_dir, n_batches):
     """True iff the iteration is complete on disk.
 
     A durable ``iteration_summary.json`` (written only after every batch parsed
-    successfully) is authoritative and also survives Tier-2 pruning, which
+    successfully; with ``sqd.sbd_carryover`` a batch's parse reads its log,
+    det and carryover files, not its dump) is authoritative and also survives Tier-2 pruning, which
     removes the non-best dumps.  Absent a summary (legacy /
     unpruned runs) fall back to the original check: every batch has a DONE
     ``sbd_job.status`` and one readable dump (:func:`_wf_dump_readable`).
@@ -1635,11 +1754,12 @@ def _apply_iteration_outputs(batch_outputs, it, sqd_workdir,
                              best_energy, best_outputs,
                              energy_tol, occupancies_tol,
                              carryover_threshold, symmetrize_spin,
-                             verbose=None):
+                             verbose=None, sbd_carryover=False):
     """Given one iteration's ``batch_outputs`` list, update the loop state:
 
     * write the best-batch artefacts at the workdir root
-      (``address_alpha/beta_...txt``, ``sci_vector_...txt``);
+      (``address_alpha/beta_...txt``, ``sci_vector_...txt``), unless
+      ``sbd_carryover`` (then they are written once after the loop);
     * run the convergence check against the previous iteration;
     * on non-terminal iterations, refresh ``current_orbital_occupancies.txt``
       and recompute the carryover strings.
@@ -1666,13 +1786,11 @@ def _apply_iteration_outputs(batch_outputs, it, sqd_workdir,
         best_outputs = best_in_iter
 
     # --- write the best-batch artefacts at the SQD workdir root -----------
-    # (these are the inputs ext-SQD reads via the original code path)
-    np.savetxt(os.path.join(sqd_workdir, "address_alpha_for_lowest_energy_batch.txt"),
-               best_in_iter["ci_strs_a_nonunique"])
-    np.savetxt(os.path.join(sqd_workdir, "address_beta_for_lowest_energy_batch.txt"),
-               best_in_iter["ci_strs_b_nonunique"])
-    np.savetxt(os.path.join(sqd_workdir, "sci_vector_for_lowest_energy_batch.txt"),
-               best_in_iter["sci_coeff_flat"])
+    # (these are the inputs ext-SQD reads via the original code path; with
+    # sbd_carryover they are written once, after the loop, by
+    # _write_ext_inputs from the last iteration's best batch)
+    if not sbd_carryover:
+        _write_ext_inputs(sqd_workdir, best_in_iter)
 
     # --- convergence check (energy + occupancies, like run-sqd.py) --------
     converged = False
@@ -1705,29 +1823,37 @@ def _apply_iteration_outputs(batch_outputs, it, sqd_workdir,
                    new_current_occupancies)
 
         # --- carryover strings for the next iteration ---------------------
-        amps = best_in_iter["sci_coeff_flat"].reshape(
-            best_in_iter["ci_strs_a_unique"].size,
-            best_in_iter["ci_strs_b_unique"].size)
-        flat = amps.reshape(-1)
-        order = np.argsort(np.abs(flat))
-        cut = np.searchsorted(np.abs(flat), carryover_threshold, sorter=order)
-        keep = order[cut:]
-        _, nb = amps.shape
-        a_idx, b_idx = np.divmod(keep, nb)
-        a_idx = np.unique(a_idx)
-        b_idx = np.unique(b_idx)
-        car_a = best_in_iter["ci_strs_a_unique"][a_idx]
-        car_b = best_in_iter["ci_strs_b_unique"][b_idx]
-        weights_a = np.sum(np.abs(amps[a_idx]) ** 2, axis=1)
-        weights_b = np.sum(np.abs(amps[:, b_idx]) ** 2, axis=0)
-        if symmetrize_spin:
-            merged = np.concatenate((car_a, car_b))
-            merged_w = np.concatenate((weights_a, weights_b))
-            merged = merged[np.argsort(merged_w)[::-1]]
-            carryover_a = carryover_b = _unique_with_order_preserved(merged)
+        if sbd_carryover and "carryover_a" in best_in_iter:
+            # SBD's selection (--carryover_type 4: the rule below); the union
+            # of both spins, as the symmetrize_spin branch below (which
+            # sbd_carryover requires); the order only matters for max_dim,
+            # which it excludes.
+            carryover_a = carryover_b = np.unique(np.concatenate(
+                (best_in_iter["carryover_a"], best_in_iter["carryover_b"])))
         else:
-            carryover_a = car_a[np.argsort(weights_a)[::-1]]
-            carryover_b = car_b[np.argsort(weights_b)[::-1]]
+            amps = best_in_iter["sci_coeff_flat"].reshape(
+                best_in_iter["ci_strs_a_unique"].size,
+                best_in_iter["ci_strs_b_unique"].size)
+            flat = amps.reshape(-1)
+            order = np.argsort(np.abs(flat))
+            cut = np.searchsorted(np.abs(flat), carryover_threshold, sorter=order)
+            keep = order[cut:]
+            _, nb = amps.shape
+            a_idx, b_idx = np.divmod(keep, nb)
+            a_idx = np.unique(a_idx)
+            b_idx = np.unique(b_idx)
+            car_a = best_in_iter["ci_strs_a_unique"][a_idx]
+            car_b = best_in_iter["ci_strs_b_unique"][b_idx]
+            weights_a = np.sum(np.abs(amps[a_idx]) ** 2, axis=1)
+            weights_b = np.sum(np.abs(amps[:, b_idx]) ** 2, axis=0)
+            if symmetrize_spin:
+                merged = np.concatenate((car_a, car_b))
+                merged_w = np.concatenate((weights_a, weights_b))
+                merged = merged[np.argsort(merged_w)[::-1]]
+                carryover_a = carryover_b = _unique_with_order_preserved(merged)
+            else:
+                carryover_a = car_a[np.argsort(weights_a)[::-1]]
+                carryover_b = car_b[np.argsort(weights_b)[::-1]]
 
     return {
         "best_in_iter": best_in_iter,
@@ -1850,6 +1976,10 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
     # a defined array (no NameError if iterations==1).
     carryover_a: np.ndarray = np.array([], dtype=np.int64)
     carryover_b: np.ndarray = np.array([], dtype=np.int64)
+    # sqd.sbd_carryover: SBD selects the carryover; the loop reads no dump, and
+    # the ext-SQD inputs are written once after the loop (_write_ext_inputs).
+    sbd_carry = _sbd_carryover_on(sqd_cfg)
+    last_best = None          # (iteration dir, batch index) of the last iteration's best
 
     # ---------------- Restart: re-parse fully-DONE iterations --------------
     resume_from = 1
@@ -1870,7 +2000,9 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
                     best_energy, best_outputs,
                     energy_tol, occupancies_tol,
                     carryover_threshold, symmetrize_spin,
-                    verbose=verbose)
+                    verbose=verbose, sbd_carryover=sbd_carry)
+                last_best = (os.path.join(sqd_workdir, f"iter_{it:03d}"),
+                             state["best_in_iter"]["batch_idx"])
                 current_energy = state["current_energy"]
                 current_occupancies = state["current_occupancies"]
                 best_energy = state["best_energy"]
@@ -1932,14 +2064,21 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
         _submit_batches_in_parallel(
             sqd_cfg, batch_workdirs, ci_strings, norb,
             with_rdm=False, verbose=verbose,
-            job_label=f"i{it:03d}_b")
+            job_label=f"i{it:03d}_b",
+            # only when set, so the call is main's otherwise
+            **({"loop_carryover": True} if sbd_carry else {}))
 
         # --- parse + apply ---------------------------------------------
+        t_parse = time.time()
         batch_outputs = []
         for j, w in enumerate(batch_workdirs):
-            out = _parse_sbd_batch_outputs(w, norb, nelec, with_rdm=False)
+            if sbd_carry:
+                out = _parse_sbd_batch_light(w)
+            else:
+                out = _parse_sbd_batch_outputs(w, norb, nelec, with_rdm=False)
             out["batch_idx"] = j
             batch_outputs.append(out)
+        t_apply = time.time()
 
         state = _apply_iteration_outputs(
             batch_outputs, it, sqd_workdir,
@@ -1947,7 +2086,12 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
             best_energy, best_outputs,
             energy_tol, occupancies_tol,
             carryover_threshold, symmetrize_spin,
-            verbose=verbose)
+            verbose=verbose, sbd_carryover=sbd_carry)
+        last_best = (iter_dir, state["best_in_iter"]["batch_idx"])
+        if verbose and sbd_carry:
+            verbose.info("[SQD] iteration %d driver time: parse %.1f s, apply %.1f s "
+                         "(sbd_carryover)", it, t_apply - t_parse,
+                         time.time() - t_apply)
         current_energy = state["current_energy"]
         current_occupancies = state["current_occupancies"]
         best_energy = state["best_energy"]
@@ -1977,6 +2121,27 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
 
     if best_outputs is None:
         raise RuntimeError("SQD produced no batch outputs (iterations <= 0?)")
+    if sbd_carry and last_best is not None:
+        # the ext-SQD inputs, from the last iteration's best batch (its dump
+        # and det files are kept by pruning), as the per-iteration write did
+        t_ext = time.time()
+        w = os.path.join(last_best[0], f"batch_{last_best[1]:03d}")
+        last_full = _parse_sbd_batch_outputs(w, norb, nelec, with_rdm=False)
+        _write_ext_inputs(sqd_workdir, last_full)
+        if verbose:
+            verbose.info("[SQD] ext-SQD inputs written from %s in %.1f s",
+                         w, time.time() - t_ext)
+        # The returned best must carry what the light parse leaves out (the
+        # amplitudes and strings): `ext_sqd: false` without RDMs returns it
+        # as the solution.  It is some iteration's best batch, whose dump
+        # pruning keeps.
+        if "sci_coeff_flat" not in best_outputs:
+            bw = best_outputs["workdir"]
+            full = (last_full if os.path.abspath(bw) == os.path.abspath(w)
+                    else _parse_sbd_batch_outputs(bw, norb, nelec,
+                                                  with_rdm=False))
+            full["batch_idx"] = best_outputs["batch_idx"]
+            best_outputs = full
     return {"best": best_outputs, "history": history}
 
 
@@ -3096,6 +3261,7 @@ def solve_with_sqd(cluster, cfg: dict, sqd_workdir: str, *,
     # Work on a shallow copy so we can stash transient fields like the FCIDUMP
     # path without polluting the user's config.
     sqd_cfg = dict(sqd_cfg_user)
+    check_opt_in_options(sqd_cfg)
 
     os.makedirs(sqd_workdir, exist_ok=True)
     fcidump_path = os.path.abspath(os.path.join(sqd_workdir, "fci_dump.txt"))
