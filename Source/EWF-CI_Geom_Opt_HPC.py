@@ -542,6 +542,10 @@ def load_config(path):
         # sbd.sbd_wf_format (opt-in) is checked here, before any job is submitted.
         import sbd_wrapper
         sbd_wrapper.wf_dump_name(cfg["sbd"])
+    if "SQD" in used_solvers:
+        # The opt-in SQD options are checked here, before any job is submitted.
+        import sqd_solver
+        sqd_solver.check_opt_in_options(cfg["sqd"])
     # Job settings and resources live in the block of the chosen scheduler
     # (``slurm:`` by default, ``lsf:`` with ``job_scheduler: lsf``).
     sl = scheduler.settings(cfg)
