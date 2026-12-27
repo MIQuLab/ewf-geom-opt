@@ -253,6 +253,32 @@ GPU sub-job preamble:
       # no cuda12.3 module, no .../cuda/*/compat paths
 ```
 
+**Multi-GPU runs need an SBD built after 2026-12-26.** `diag` picks its device from
+`OMPI_COMM_WORLD_LOCAL_RANK` or `SLURM_LOCALID`, and under `mpi_flavor: mpich` with
+`HYDRA_LAUNCHER=fork` neither is per rank: Slurm sets `SLURM_LOCALID=0` in the batch step and
+every forked rank inherits it, so all ranks land on GPU 0. Nothing in the output says so — the
+energies are right and there is no warning — but measured on `merzk-a100`, two ranks sharing one
+A100 ran **10x slower** than one rank on its own (7.7 s against 0.79 s on water 1e-3, 4 roots),
+and four ranks on two GPUs were just as slow. Any split with more than one rank, `2/2/2` and
+`4/2/1` included, is affected.
+
+The SBD fix reads Hydra's own `MPI_LOCALRANKID` first. If you are running an older binary and
+cannot rebuild yet, wrap the launch instead:
+
+```bash
+cat > wrap.sh <<'EOF'
+#!/bin/bash
+export SLURM_LOCALID="${MPI_LOCALRANKID:-${PMI_LOCAL_RANK:-0}}"
+exec "$@"
+EOF
+chmod +x wrap.sh
+mpirun -n <nranks> ./wrap.sh <path to diag> ...
+```
+
+Either way, keep one rank per GPU. Sharing a GPU between ranks costs far more than the ~2x a
+fair time-share would suggest, because without CUDA MPS the processes context-switch at every
+kernel launch, and SBD's kernels are small.
+
 CPU sub-job preamble:
 
 ```yaml
@@ -287,6 +313,8 @@ grep -rh --include="*.sh" "mpirun.*diag" jobs*/ | head -1
 | `FAILED 139` from `SCI_SBD`/`FCI_SBD` on GPU while `SQD` on GPU works | `external_sci.py` predates the GPU rank-split fix, so it emits no comm sizes | Update `ewf-geom-opt`; check the job's `sbd_job.sh` for `--adet_comm_size` |
 | `comm-size product ... must EQUAL nranks` | GPU split does not give `h_comm_size = 1` | Make `adet*bdet*task == gpus_per_batch * cpus_per_gpu` (e.g. `2/2/2` for 8 ranks) — and re-check it after changing the footprint |
 | `execvp error on file srun` | Hydra tried to launch through srun | `export HYDRA_LAUNCHER=fork` in the GPU preamble |
+| Multi-GPU job is ~10x slower than one rank, energies correct, no error | Every rank pinned to GPU 0: MPICH sets no per-rank local-rank variable and Slurm's inherited `SLURM_LOCALID` is 0 | Rebuild SBD (reads `MPI_LOCALRANKID`) or use the `wrap.sh` above |
+| `CUDA startup: multiple visible devices require OMPI_COMM_WORLD_LOCAL_RANK, MPI_LOCALRANKID or SLURM_LOCALID` | Launcher exported no local rank at all | Launch through `mpirun`/`srun`, not a bare process, or use `wrap.sh` |
 | `unrecognized argument x` | OpenMPI-style `-x` sent to MPICH | `mpi_flavor: mpich` |
 | `control_cb ... assert (!closed) failed` plus `oom_kill` in `slurm.err` | Out of memory | Raise `mem` |
 | `error while loading shared libraries: libmpi...` | Binary built without rpath | Rebuild with `-Wl,-rpath,$SBDENV/lib` |
