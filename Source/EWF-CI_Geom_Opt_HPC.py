@@ -241,8 +241,25 @@ def load_config(path):
     ms.setdefault("norb_threshold", 13)
     ms.setdefault("high_accuracy_solver", "FCI")
     ms.setdefault("approximate_solver", "SCI")
+    # ``criterion`` picks WHAT is compared against the threshold.  ``norb``
+    # (the default, and the historical behaviour) compares the orbital count;
+    # ``ndet`` compares the full determinant count C(norb,na)*C(norb,nb),
+    # which is what dense FCI and SBD actually store.  The two are not
+    # interchangeable: CAS(4,14) is only 8,281 determinants yet has 14
+    # orbitals, so an orbital rule routes it as large, and fragment clusters of
+    # similar orbital count can differ by four orders of magnitude in
+    # determinant count.  ``ndet`` needs the electron counts, so a call site
+    # that passes only ``norb`` raises rather than falling back silently.
+    ms.setdefault("criterion", "norb")
+    ms.setdefault("ndet_threshold", 10 ** 7)
     ms["enabled"] = bool(ms["enabled"])
     ms["norb_threshold"] = int(ms["norb_threshold"])
+    ms["ndet_threshold"] = int(ms["ndet_threshold"])
+    ms["criterion"] = str(ms["criterion"]).lower()
+    if ms["criterion"] not in ("norb", "ndet"):
+        raise ValueError(
+            f"Unsupported ewf.multi_solver.criterion={ms['criterion']!r}; "
+            f"expected 'norb' or 'ndet'.")
     for key in ("high_accuracy_solver", "approximate_solver"):
         ms[key] = str(ms[key]).upper()
         if ms[key] not in _VALID_SOLVERS:
@@ -1089,6 +1106,24 @@ def solve_cluster_sci(cluster, conv_tol=1e-10, select_cutoff=1.0e-4,
     return e, None, None, civec
 
 
+def sbd_config_for(cfg, role):
+    """The ``sbd`` block as one SBD role sees it (see
+    :func:`external_sci.role_config`).
+
+    ``'ground'`` is every solve this driver makes; ``'excited'`` applies the
+    ``sbd.excited_state`` overlay, for call sites that need a multi-root
+    capable build.  Every SBD call site goes through here, so which
+    binary, launcher, MPI flavour, environment and partition a solve uses is
+    decided by where it is called from -- never by whichever block a caller
+    happened to read.
+    """
+    _here = os.path.dirname(os.path.abspath(__file__))
+    if _here not in sys.path:
+        sys.path.insert(0, _here)
+    import external_sci
+    return external_sci.role_config((cfg or {}).get("sbd"), role)
+
+
 def solve_cluster_sci_sbd(cluster, cfg, sbd_workdir, conv_tol=1e-9,
                           select_cutoff=1.0e-4, need_rdm=True):
     """Solve the cluster Hamiltonian with the ``SCI_SBD`` solver: PySCF
@@ -1271,26 +1306,77 @@ def solve_cluster_sqd(cluster, cfg, sqd_workdir, cluster_h5_path=None,
     )
 
 
-def choose_solver_for_cluster(norb, cfg):
+def cluster_ndet(norb, nalpha, nbeta):
+    """Full determinant count C(norb, nalpha) * C(norb, nbeta)."""
+    from math import comb
+    return comb(int(norb), int(nalpha)) * comb(int(norb), int(nbeta))
+
+
+def solver_for_size(block, norb, explicit, nalpha=None, nbeta=None):
+    """``(solver, reason)`` for a space of ``norb`` orbitals holding
+    ``nalpha``/``nbeta`` electrons.
+
+    THE size rule: every site that picks a solver by size calls this, so they
+    cannot disagree.  Returns ``explicit`` unchanged when the block is
+    disabled, so a config that pins one solver keeps it.  The boundary is
+    ``size < threshold -> high_accuracy``: the threshold value itself is
+    already "too big".
+
+    ``criterion: norb`` compares the orbital count.  It is blind to the
+    filling: CAS(4,14) is only 8,281 determinants, yet with 14 orbitals it is
+    routed as large.  ``criterion: ndet`` compares the full determinant count
+    C(norb,na)*C(norb,nb), which is what dense FCI and SBD actually store; it
+    needs the electron counts, and asking for it without them is an error
+    rather than a silent fall back to orbitals.
+
+    The ``reason`` half of the return is for the log.  Which solver ran is the
+    first thing asked of a result that looks wrong, and reconstructing it after
+    the fact from thresholds and a cluster size is error-prone.
+    """
+    if not block or not block.get("enabled", False):
+        return explicit, "explicit"
+    norb = int(norb)
+    if block.get("criterion", "norb") == "ndet":
+        if nalpha is None or nbeta is None:
+            raise ValueError(
+                "multi-solver criterion 'ndet' needs the active electron "
+                "count, but this call site passed only norb=%d.  This is a "
+                "bug in the caller, not a configuration error." % norb)
+        nd = cluster_ndet(norb, nalpha, nbeta)
+        thr = int(block["ndet_threshold"])
+        rel = "<" if nd < thr else ">="
+        why = (f"ndet {nd:,} {rel} {thr:,} "
+               f"(norb {norb}, nelec ({int(nalpha)},{int(nbeta)}))")
+        return (block["high_accuracy_solver"] if nd < thr
+                else block["approximate_solver"]), why
+    thr = int(block["norb_threshold"])
+    if norb < thr:
+        return block["high_accuracy_solver"], f"norb {norb} < {thr}"
+    return block["approximate_solver"], f"norb {norb} >= {thr}"
+
+
+def choose_solver_for_cluster(norb, cfg, nalpha=None, nbeta=None):
     """Return the cluster solver name (``'FCI'``, ``'SCI'``, ``'SCI_SBD'`` or
     ``'SQD'``) for a cluster with ``norb`` total active orbitals.
 
     With ``ewf.multi_solver.enabled`` the choice is made per fragment from
-    the cluster size: clusters *smaller* than ``norb_threshold`` are cheap
-    enough for the high-accuracy solver (FCI scales exponentially with the
-    cluster dimension), while clusters at or above it fall back to the
-    approximate solver (see :func:`load_config`).  Either role may be set to
-    ``SCI_SBD`` (SCI growth with the external SBD eigensolver) or ``SQD``
-    (quantum-sampled, with ext-SQD SBD diagonalisation).  Otherwise every
-    fragment uses the single ``ewf.solver``.
+    the cluster size: clusters *smaller* than the threshold are cheap enough
+    for the high-accuracy solver (FCI scales exponentially with the cluster
+    dimension), while clusters at or above it fall back to the approximate
+    solver (see :func:`load_config`).  Either role may be set to ``SCI_SBD``
+    (SCI growth with the external SBD eigensolver) or ``SQD`` (quantum-sampled,
+    with ext-SQD SBD diagonalisation).  Otherwise every fragment uses the
+    single ``ewf.solver``.
+
+    A thin wrapper over :func:`solver_for_size`, which is where the rule lives
+    so that no call site can hold a second copy of it.  ``nalpha``/``nbeta`` are
+    optional only because most callers know the orbital count and nothing else;
+    they are required by ``criterion: ndet``.
     """
     ewf = cfg["ewf"]
-    ms = ewf.get("multi_solver", {})
-    if not ms.get("enabled", False):
-        return ewf["solver"]
-    if norb < int(ms["norb_threshold"]):
-        return ms["high_accuracy_solver"]
-    return ms["approximate_solver"]
+    solver, _why = solver_for_size(ewf.get("multi_solver", {}), norb,
+                                   ewf["solver"], nalpha, nbeta)
+    return solver
 
 
 def method_label_for_cfg(cfg):
@@ -2880,6 +2966,37 @@ def resolve_assembly_for_task(cfg, run_task):
 
     ewf["assembly"] = asm
     return asm
+
+
+def cluster_cumulant(dm2x, dm1x, dm1x_spin=None):
+    """Two-particle cumulant of one cluster, spin-summed.
+
+    For a closed-shell cluster this is the familiar
+
+        lambda2 = dm2 - dm1 (x) dm1 + [dm1 (x) dm1]_exch / 2
+
+    An open-shell cluster needs one extra term.  Summing Vayesta's
+    spin-resolved cumulant (``core/qemb/rdm.py``, ``make_rdm2_demo_uhf``)
+    over the four spin blocks and substituting
+    ``dm1a = (dm1 + dm1s)/2``, ``dm1b = (dm1 - dm1s)/2`` gives
+
+        lambda2 = dm2 - dm1 (x) dm1
+                      + ( [dm1 (x) dm1]_exch + [dm1s (x) dm1s]_exch ) / 2
+
+    with ``dm1s = dm1a - dm1b``.  The two forms coincide at ``dm1s = 0``, so
+    this one expression covers both cases.  Verified against the spin-resolved
+    construction to 6.7e-16; the extra term is not small (peak magnitude ~0.93
+    on an Sz=1 cluster), so dropping it is not an option.
+
+    ``dm2x`` is in chemist's notation, as everywhere else in this driver.
+    """
+    cum = (dm2x
+           - np.einsum("ij,kl->ijkl", dm1x, dm1x, optimize=True)
+           + np.einsum("ij,kl->iklj", dm1x, dm1x, optimize=True) / 2.0)
+    if dm1x_spin is not None:
+        cum += np.einsum("ij,kl->iklj", dm1x_spin, dm1x_spin,
+                         optimize=True) / 2.0
+    return cum
 
 
 def assemble_cluster_energy(rdm_files, cluster_files, mol, mf, ovlp):

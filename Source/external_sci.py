@@ -56,6 +56,7 @@ Real SBD run on HPC::
     e, civec = myci.kernel(h1e, eri, norb, nelec, ecore=ecore)
 '''
 
+import copy
 import glob
 import os
 import shlex
@@ -77,6 +78,94 @@ from pyscf.fci import cistring
 import sbd_wrapper
 import scratch_pruning
 import scheduler
+
+
+# ---------------------------------------------------------------------------
+# SBD roles
+# ---------------------------------------------------------------------------
+# One `sbd:` block serves several call sites that may need different binaries,
+# launchers or partitions -- notably a multi-root-capable build where a
+# single-root one is enough elsewhere.  Rather than have each caller read a
+# different block, every SBD call site resolves its settings through
+# `role_config`, so which binary a solve uses is decided by WHERE it is called
+# from and never by whichever block a caller happened to pick up.
+#
+# `'excited'` names a configuration overlay, not a physical state: a
+# ground-state run with one multi-root binary needs no overlay at all and the
+# excited role then IS the ground role.
+# ---------------------------------------------------------------------------
+
+SBD_ROLES = ('ground', 'excited')
+
+
+def _merge_slurm(base, over):
+    '''Merge an overlay's ``slurm`` block into the base one.
+
+    One level down, so an overlay can change the preamble or the partition
+    without restating mem/time/exclude; ``sbatch`` merges the same way, and
+    ``sbatch.extra`` once more.  Scalars and the preamble REPLACE: a preamble is
+    an environment, and splicing two environments line by line is how an
+    OpenMPI PATH ends up in front of an MPICH binary.
+    '''
+    out = copy.deepcopy(base or {})
+    for key, val in (over or {}).items():
+        if key == 'sbatch' and isinstance(val, dict):
+            sb = dict(out.get('sbatch') or {})
+            for k2, v2 in val.items():
+                if k2 == 'extra' and isinstance(v2, dict):
+                    extra = dict(sb.get('extra') or {})
+                    extra.update(v2)
+                    sb['extra'] = extra
+                else:
+                    sb[k2] = copy.deepcopy(v2)
+            out['sbatch'] = sb
+        else:
+            out[key] = copy.deepcopy(val)
+    return out
+
+
+def role_config(sbd_cfg, role='ground'):
+    '''The ``sbd`` block as seen by one role.
+
+    ``role='ground'`` returns the block without its ``excited_state`` overlay.
+    ``role='excited'`` applies ``sbd.excited_state`` on top: any key it sets
+    replaces the base value, except ``slurm``, which is merged (see
+    :func:`_merge_slurm`).  Shared settings -- Davidson block, tolerance, RDM
+    options -- are therefore stated once and inherited.
+
+    With no ``excited_state`` block the excited role IS the ground role.  That
+    fallback is deliberate: a site with one multi-root-capable binary needs no
+    overlay, and the local test configs work that way.  ``_role`` and
+    ``_role_source`` record what was resolved, for :func:`describe_role`.
+
+    The result is a deep copy, so a caller can never mutate the shared config.
+    '''
+    if role not in SBD_ROLES:
+        raise ValueError("SBD role %r is not recognised; expected one of %s."
+                         % (role, ', '.join(SBD_ROLES)))
+    if not sbd_cfg:
+        return sbd_cfg
+    out = copy.deepcopy({k: v for k, v in sbd_cfg.items()
+                         if k != 'excited_state'})
+    overlay = sbd_cfg.get('excited_state') if role == 'excited' else None
+    if overlay:
+        if not isinstance(overlay, dict):
+            raise ValueError("sbd.excited_state must be a mapping of sbd keys "
+                             "to override; got %r." % (overlay,))
+        for key, val in overlay.items():
+            if key == 'excited_state':
+                raise ValueError("sbd.excited_state cannot itself contain "
+                                 "an excited_state block.")
+            if key == 'slurm' and isinstance(val, dict):
+                out['slurm'] = _merge_slurm(out.get('slurm'), val)
+            else:
+                out[key] = copy.deepcopy(val)
+    out['_role'] = role
+    out['_role_source'] = ('sbd.excited_state' if overlay
+                           else ('sbd (no excited_state block: excited role '
+                                 'uses the ground-state settings)'
+                                 if role == 'excited' else 'sbd'))
+    return out
 
 
 # ---------------------------------------------------------------------------
