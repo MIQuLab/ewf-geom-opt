@@ -316,6 +316,8 @@ grep -rh --include="*.sh" "mpirun.*diag" jobs*/ | head -1
 | Multi-GPU job is ~10x slower than one rank, energies correct, no error | Every rank pinned to GPU 0: MPICH sets no per-rank local-rank variable and Slurm's inherited `SLURM_LOCALID` is 0 | Rebuild SBD (reads `MPI_LOCALRANKID`) or use the `wrap.sh` above |
 | `CUDA startup: multiple visible devices require OMPI_COMM_WORLD_LOCAL_RANK, MPI_LOCALRANKID or SLURM_LOCALID` | Launcher exported no local rank at all | Launch through `mpirun`/`srun`, not a bare process, or use `wrap.sh` |
 | `unrecognized argument x` | OpenMPI-style `-x` sent to MPICH | `mpi_flavor: mpich` |
+| Open MPI `mpirun` fails at start-up under Slurm with a binding error (CPU build) | Open MPI's default process binding | `sbd.mpi_bind_to: none` / `sqd.mpi_bind_to: none`, or `export OMPI_MCA_hwloc_base_binding_policy=none` in the preamble |
+| Driver waits forever, a job's status file says `RUNNING` but the job is gone from the queue | Job killed with SIGKILL (out of memory, node failure) before its EXIT trap | Set a time limit in the job resources (the driver then marks it `FAILED lost ... OVERDUE` after limit + `deadline_margin`), or under Slurm opt in to `liveness_interval` (at least 300 s) |
 | `control_cb ... assert (!closed) failed` plus `oom_kill` in `slurm.err` | Out of memory | Raise `mem` |
 | `error while loading shared libraries: libmpi...` | Binary built without rpath | Rebuild with `-Wl,-rpath,$SBDENV/lib` |
 | `conda create -n ...` lands in the wrong folder | `envs_dirs` in `~/.condarc` | Use `-p <full path>` |

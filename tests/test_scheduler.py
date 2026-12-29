@@ -51,10 +51,12 @@ class TestSlurm(unittest.TestCase):
         self.assertIsNone(self.sched.submit_input("a.sh"))
         self.assertEqual(self.sched.parse_job_id("123;cluster\n"), "123")
 
-    def test_no_traps_and_plain_main_command(self):
-        self.assertEqual(self.sched.signal_traps, "")
-        self.assertEqual(self.sched.main_command("run"), "run\n")
+    def test_traps_and_background_main_command(self):
+        # as LSF (tests/test_job_status.py runs them)
+        self.assertEqual(self.sched.signal_traps, scheduler.Lsf.signal_traps)
+        self.assertEqual(self.sched.main_command("run"), "run &\nwait $!\n")
         self.assertFalse(self.sched.node_checks)
+        self.assertEqual(self.sched.liveness_interval, 0)
 
 
 class TestLsf(unittest.TestCase):

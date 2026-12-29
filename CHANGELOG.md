@@ -50,6 +50,25 @@ produced it. Dates are the date the work landed on `main`.
   `norb_threshold: 13` sends it to the approximate solver. The solve wave,
   the cluster-solve worker and `--task circuits` all apply the same rule,
   and the job script's assignment comment and the worker log state it.
+- **`deadline_margin`** (scheduler block, default 900 s): a job whose
+  resources set a time limit records it in its status, and a job still
+  `RUNNING` that long past start + limit is marked `FAILED lost ... OVERDUE`,
+  from the status files alone, under both schedulers.
+- **Slurm `liveness_interval`** (default 0, off): when set, the waits ask
+  `squeue` (one call for all of the user's jobs) for jobs that ended without
+  writing their status; at least 300 s apart per driver process, jittered,
+  backed off after a failed query.
+
+### Fixed
+
+- Slurm jobs ended by a signal (time limit, `scancel`) wrote `DONE`; their
+  scripts now trap the signals as LSF's do and write `FAILED <rc>`.
+- Legacy SQD loop: an iteration directory left by an earlier run
+  (`restart: false`) kept batches with a `DONE` status, which were skipped and
+  their old results read; each iteration the loop runs now starts empty.
+- `sbd.mpi_bind_to` / `sqd.mpi_bind_to` are honoured under Slurm when set
+  (unset, nothing is added, as before); `none` avoids an Open MPI binding
+  failure seen on one Slurm cluster.
 
 ## [0.1.0] - 2026-12-21
 

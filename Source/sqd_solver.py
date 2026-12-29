@@ -131,11 +131,11 @@ def _mpi_env_arg(proc_type, name, value, flavor=None):
 
 
 def _mpi_bind_arg(cfg, proc_type):
-    """``--bind-to <mode>`` for Open MPI's ``mpirun`` under LSF, else ``''``
-    -- see :func:`external_sci._mpi_bind_arg` (``mode`` from
-    ``sqd.mpi_bind_to``, default ``none``; ``''``, ``null`` or ``false`` pass
-    nothing)."""
-    if scheduler.get(cfg).name != "lsf":
+    """``--bind-to <mode>`` for Open MPI's ``mpirun`` under LSF, or under
+    Slurm when ``sqd.mpi_bind_to`` is set, else ``''`` -- see
+    :func:`external_sci._mpi_bind_arg` (``mode`` from ``sqd.mpi_bind_to``,
+    default ``none``; ``''``, ``null`` or ``false`` pass nothing)."""
+    if scheduler.get(cfg).name != "lsf" and "mpi_bind_to" not in cfg:
         return ""
     flavor = cfg.get("mpi_flavor")
     if flavor is None:
@@ -517,7 +517,7 @@ def _write_sqd_job_script(workdir, run_cmd, log_path, status_path, cfg,
         "}\n"
         "trap on_exit EXIT\n"
         f"{sched.signal_traps}"
-        f"echo \"RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
+        f"{scheduler.running_status(sched, sbatch)}"
         f"{preamble_block}"
         f"{launcher_guard}"
         f"{gpu_guard}"
@@ -654,7 +654,7 @@ def _wait_for_jobs(status_paths, poll_interval=15, jobs=None, cfg=None,
     in spirit to the per-cycle wait inside :mod:`external_sci`, just over
     a *set* of concurrent batches.  ``jobs`` (``(status_path, job id, node
     marker)`` per job) lets :class:`scheduler.LivenessCheck` mark a job that
-    ended without writing its status ``FAILED lost`` (LSF only).
+    ended without writing its status ``FAILED lost``.
     """
     n = len(status_paths)
     live = scheduler.LivenessCheck(cfg)
@@ -2098,6 +2098,14 @@ def _run_sqd_iterations(sqd_cfg: dict, sqd_workdir: str, norb: int,
         if converged:
             break
         iter_dir = os.path.join(sqd_workdir, f"iter_{it:03d}")
+        # An iteration directory left by an earlier run (restart: false, or
+        # past the restart point) holds batches with a DONE status, which
+        # the submission skips: their old results would be read as this
+        # iteration's.  Its batches are new, so the directory starts empty.
+        if os.path.isdir(iter_dir):
+            shutil.rmtree(iter_dir)
+            if verbose:
+                verbose.info("[SQD] cleared %s left by an earlier run", iter_dir)
         os.makedirs(iter_dir, exist_ok=True)
 
         if verbose:
