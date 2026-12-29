@@ -50,10 +50,11 @@ produced it. Dates are the date the work landed on `main`.
   `norb_threshold: 13` sends it to the approximate solver. The solve wave,
   the cluster-solve worker and `--task circuits` all apply the same rule,
   and the job script's assignment comment and the worker log state it.
-- **`deadline_margin`** (scheduler block, default 900 s): a job whose
-  resources set a time limit records it in its status, and a job still
-  `RUNNING` that long past start + limit is marked `FAILED lost ... OVERDUE`,
-  from the status files alone, under both schedulers.
+- **`deadline_margin`** (scheduler block, default and minimum 3 h): a job
+  whose resources set a time limit records it in its status, and a job still
+  `RUNNING` past start + limit + the larger of the margin and its own limit
+  is marked `FAILED lost ... OVERDUE`, from the status files alone, under
+  both schedulers.
 - **Slurm `liveness_interval`** (default 0, off): when set, the waits ask
   `squeue` (one call for all of the user's jobs) for jobs that ended without
   writing their status; at least 300 s apart per driver process, jittered,
