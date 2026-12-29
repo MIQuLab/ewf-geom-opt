@@ -88,6 +88,8 @@ ewf:
     norb_threshold: 13        # cluster-size cutoff (total active orbitals)
     high_accuracy_solver: FCI # used when norb <  norb_threshold
     approximate_solver: SCI   # used when norb >= norb_threshold  (FCI / SCI / SCI_SBD / SQD)
+    # criterion: norb         # or ndet: compare the determinant count instead
+    # ndet_threshold: 10000000  # cutoff for criterion: ndet
 
 calculation:
   run_task: geomopt           # geomopt | gradient | energy | circuits (see Run tasks)
@@ -146,6 +148,15 @@ norb >= norb_threshold   →   approximate_solver     (default SCI)
 ```
 
 With the defaults (`norb_threshold: 13`, `high_accuracy_solver: FCI`, `approximate_solver: SCI`), clusters with fewer than 13 active orbitals are small enough to be solved exactly with FCI, while clusters with 13 or more fall back to the cheaper truncated SCI solver. Each solver field accepts `FCI`, `SCI`, `SCI_SBD`, or `SQD` (see below), and SCI / SCI_SBD clusters continue to use `sci_select_cutoff` (the `SQD` solver ignores it and is configured through the dedicated `sqd:` block). The decision is made per cluster *after* its dimension is known (in the cluster-solve worker), and the solver used is recorded per fragment in the `rdm_<i>.h5` output and echoed in the driver's per-cluster energy log.
+
+**Counting determinants instead of orbitals (`criterion: ndet`).** The orbital count is blind to how the orbitals are filled: a cluster of 14 orbitals holding 4 electrons has only C(14,2)² = 8,281 determinants, yet `norb_threshold: 13` routes it to the approximate solver, while clusters of similar orbital count can differ by four orders of magnitude in determinant count. Setting `criterion: ndet` compares the full determinant count C(norb, n_α)·C(norb, n_β), which is what dense FCI and SBD actually store, against `ndet_threshold` (default 10⁷) instead:
+
+```
+ndet <  ndet_threshold   →   high_accuracy_solver
+ndet >= ndet_threshold   →   approximate_solver
+```
+
+`criterion` defaults to `norb`, so existing configs are unaffected, and any other value is refused when the config is loaded. Under either criterion the rule's reason is written to the solve-wave job script's `# multi-solver assignment` comment and the worker's log (`cluster ndet 8,281 < 10,000,000 (norb 14, nelec (2,2)) -> FCI`), and `--task circuits` builds circuits for exactly the clusters the rule sends to the approximate solver.
 
 Set `multi_solver.enabled: false` to disable size-based dispatch entirely; the driver then falls back to single-solver mode and applies `ewf.solver` to every fragment, exactly as before. Existing configs without a `multi_solver` block default to this behavior, so they are unaffected.
 

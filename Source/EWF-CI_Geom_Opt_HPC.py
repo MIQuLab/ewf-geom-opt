@@ -1335,6 +1335,17 @@ def solver_for_size(block, norb, explicit, nalpha=None, nbeta=None):
     """
     if not block or not block.get("enabled", False):
         return explicit, "explicit"
+    large, why = size_is_large(block, norb, nalpha, nbeta)
+    return (block["approximate_solver"] if large
+            else block["high_accuracy_solver"]), why
+
+
+def size_is_large(block, norb, nalpha=None, nbeta=None):
+    """``(large, reason)``: whether a space is at or above the multi-solver
+    threshold under the block's ``criterion`` (see :func:`solver_for_size`,
+    which routes ``large`` to ``approximate_solver``).  For callers that need
+    the size class rather than a solver -- circuit analysis targets exactly
+    the large clusters -- so that the comparison itself exists only here."""
     norb = int(norb)
     if block.get("criterion", "norb") == "ndet":
         if nalpha is None or nbeta is None:
@@ -1345,14 +1356,12 @@ def solver_for_size(block, norb, explicit, nalpha=None, nbeta=None):
         nd = cluster_ndet(norb, nalpha, nbeta)
         thr = int(block["ndet_threshold"])
         rel = "<" if nd < thr else ">="
-        why = (f"ndet {nd:,} {rel} {thr:,} "
-               f"(norb {norb}, nelec ({int(nalpha)},{int(nbeta)}))")
-        return (block["high_accuracy_solver"] if nd < thr
-                else block["approximate_solver"]), why
+        return nd >= thr, (f"ndet {nd:,} {rel} {thr:,} "
+                           f"(norb {norb}, nelec ({int(nalpha)},{int(nbeta)}))")
     thr = int(block["norb_threshold"])
     if norb < thr:
-        return block["high_accuracy_solver"], f"norb {norb} < {thr}"
-    return block["approximate_solver"], f"norb {norb} >= {thr}"
+        return False, f"norb {norb} < {thr}"
+    return True, f"norb {norb} >= {thr}"
 
 
 def choose_solver_for_cluster(norb, cfg, nalpha=None, nbeta=None):
@@ -1426,7 +1435,9 @@ def solve_cluster(cluster, cfg, solver=None, workdir=None, frag_idx=None,
     :func:`solve_cluster_sci_sbd`/:func:`solve_cluster_sqd` for details.
     """
     if solver is None:
-        solver = choose_solver_for_cluster(cluster.norb, cfg)
+        # Closed-shell cluster: nocc doubly occupied orbitals.
+        solver = choose_solver_for_cluster(cluster.norb, cfg,
+                                           cluster.nocc, cluster.nocc)
     if solver == "FCI":
         return solve_cluster_fci(
             cluster, conv_tol=float(cfg["calculation"]["fci_conv_tol"]),
@@ -1538,17 +1549,19 @@ def _stage_label(stage, cfg):
 def resolve_solve_solver(frag_idx, cfg, workdir):
     """Resolve the cluster solver for fragment ``frag_idx``'s solve job.
 
-    Returns ``(solver, norb)``.  In multi-solver mode ``norb`` is read from the
-    fragment's ``cluster_<i>.h5`` (written by the completed DUMP wave) and the
-    solver is chosen by size; ``norb`` is returned for the audit comment.  In
-    single-solver mode the solver is ``ewf.solver`` and ``norb`` is ``None``.
+    Returns ``(solver, norb, why)``.  In multi-solver mode ``norb`` and
+    ``nocc`` are read from the fragment's ``cluster_<i>.h5`` (written by the
+    completed DUMP wave) and the solver is chosen by size; ``norb`` and the
+    rule's ``why`` (see :func:`solver_for_size`) are returned for the audit
+    comment.  In single-solver mode the solver is ``ewf.solver`` and ``norb``
+    and ``why`` are ``None``.
 
     Used both to select the per-solver Slurm resource block and to write the
     explicit ``--solver`` hand-off, so the two can never disagree.
     """
     ms = cfg["ewf"].get("multi_solver", {})
     if not ms.get("enabled", False):
-        return cfg["ewf"]["solver"], None
+        return cfg["ewf"]["solver"], None, None
     cluster_h5, _ = fragment_paths(workdir, frag_idx)
     # Cross-node read of a DUMP-stage file; tolerate shared-FS visibility lag.
     if wait_for_files_visible([cluster_h5], label="cluster dump"):
@@ -1557,8 +1570,11 @@ def resolve_solve_solver(frag_idx, cfg, workdir):
             f"not found.  The DUMP wave must finish before the solve wave is "
             f"submitted.")
     with h5py.File(cluster_h5, "r") as h5:
-        norb = int(h5[list(h5.keys())[0]].attrs["norb"])
-    return choose_solver_for_cluster(norb, cfg), norb
+        attrs = h5[list(h5.keys())[0]].attrs
+        norb, nocc = int(attrs["norb"]), int(attrs["nocc"])
+    # Closed-shell cluster: nocc doubly occupied orbitals.
+    solver, why = solver_for_size(ms, norb, cfg["ewf"]["solver"], nocc, nocc)
+    return solver, norb, why
 
 
 def solve_stage_resources(cfg, solver):
@@ -1628,16 +1644,19 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
         # Solve wave: resolve THIS fragment's solver and request the matching
         # per-solver resource block.  In multi-solver mode also emit the audit
         # comment + the explicit ``--solver`` hand-off.
-        solver, norb = resolve_solve_solver(frag_idx, cfg, workdir)
+        solver, norb, why = resolve_solve_solver(frag_idx, cfg, workdir)
         sl_stage = solve_stage_resources(cfg, solver)
         ms = cfg["ewf"].get("multi_solver", {})
         if ms.get("enabled", False):
-            thr = int(ms["norb_threshold"])
-            op = "<" if norb < thr else ">="
+            if ms.get("criterion", "norb") == "ndet":
+                rule = f"cluster {why}"
+            else:
+                thr = int(ms["norb_threshold"])
+                op = "<" if norb < thr else ">="
+                rule = f"cluster norb={norb} {op} norb_threshold={thr}"
             solver_comment = (
                 f"# multi-solver assignment for fragment {frag_idx}: "
-                f"cluster norb={norb} {op} norb_threshold={thr} "
-                f"-> {solver} (slurm.{solver} resources)\n")
+                f"{rule} -> {solver} (slurm.{solver} resources)\n")
             solver_arg = f" --solver {solver}"
 
     sched = scheduler.get(cfg)
@@ -2135,13 +2154,19 @@ def run_fci_worker(frag_idx, cfg, solver_override=None):
 
     # Resolve the solver for THIS cluster from its size (multi-solver mode)
     # or from the single ``ewf.solver`` (single-solver mode).
-    solver = choose_solver_for_cluster(cluster.norb, cfg)
+    # Closed-shell cluster: nocc doubly occupied orbitals.
     ms = cfg["ewf"].get("multi_solver", {})
+    solver, why = solver_for_size(ms, cluster.norb, cfg["ewf"]["solver"],
+                                  cluster.nocc, cluster.nocc)
     if ms.get("enabled", False):
-        thr = int(ms["norb_threshold"])
-        op = "<" if cluster.norb < thr else ">="
-        print(f"[solve frag={frag_idx}] Multi-solver: cluster norb="
-              f"{cluster.norb} {op} norb_threshold={thr} -> {solver}")
+        if ms.get("criterion", "norb") == "ndet":
+            print(f"[solve frag={frag_idx}] Multi-solver: cluster {why} "
+                  f"-> {solver}")
+        else:
+            thr = int(ms["norb_threshold"])
+            op = "<" if cluster.norb < thr else ">="
+            print(f"[solve frag={frag_idx}] Multi-solver: cluster norb="
+                  f"{cluster.norb} {op} norb_threshold={thr} -> {solver}")
     if solver_override is not None:
         ovr = str(solver_override).upper()
         if ovr not in _VALID_SOLVERS:
@@ -3921,19 +3946,24 @@ def run_circuit_analysis(cfg, config_path, script_path, no_slurm=False):
 
     ms = cfg["ewf"].get("multi_solver", {}) or {}
     multi = bool(ms.get("enabled", False))
-    norb_threshold = int(ms.get("norb_threshold", 0))
 
     targets = []
     for i in range(nfrag):
         cluster_h5, _ = fragment_paths(workdir, i)
         with h5py.File(cluster_h5, "r") as h5:
-            norb = int(h5[list(h5.keys())[0]].attrs["norb"])
-        if (not multi) or (norb >= norb_threshold):
+            attrs = h5[list(h5.keys())[0]].attrs
+            norb, nocc = int(attrs["norb"]), int(attrs["nocc"])
+        # Closed-shell cluster: nocc doubly occupied orbitals.
+        if (not multi) or size_is_large(ms, norb, nocc, nocc)[0]:
             targets.append((i, norb))
 
     if multi:
+        if ms.get("criterion", "norb") == "ndet":
+            size_rule = f"ndet >= {int(ms['ndet_threshold']):,}"
+        else:
+            size_rule = f"norb >= {int(ms['norb_threshold'])}"
         print(f"[circuits] Multi-solver: {len(targets)}/{nfrag} fragment(s) "
-              f"with norb >= {norb_threshold} get a quantum circuit "
+              f"with {size_rule} get a quantum circuit "
               f"(the SQD-eligible clusters)")
     else:
         print(f"[circuits] All {nfrag} fragment(s) get a quantum circuit")
