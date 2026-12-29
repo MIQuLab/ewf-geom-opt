@@ -570,9 +570,9 @@ def status_job_id(status):
     return ""
 
 
-def status_overdue(status, now=None):
-    """Seconds by which a ``RUNNING <id> <start> limit=<s>`` status is past
-    its start + limit, or None (no limit, not running, not readable)."""
+def status_limit(status):
+    """``(start, limit)`` in seconds from a ``RUNNING <id> <start>
+    limit=<s>`` status, or None (no limit, not running, not readable)."""
     parts = (status or "").split()
     if len(parts) < 4 or parts[0] != "RUNNING":
         return None
@@ -584,7 +584,16 @@ def status_overdue(status, now=None):
         t0 = calendar.timegm(time.strptime(parts[2], "%Y-%m-%dT%H:%M:%SZ"))
     except ValueError:
         return None
-    return (time.time() if now is None else now) - (t0 + limit)
+    return t0, limit
+
+
+def status_overdue(status, now=None):
+    """Seconds by which a ``RUNNING <id> <start> limit=<s>`` status is past
+    its start + limit, or None (see :func:`status_limit`)."""
+    sl = status_limit(status)
+    if sl is None:
+        return None
+    return (time.time() if now is None else now) - (sl[0] + sl[1])
 
 
 # Last scheduler query per back end, across every LivenessCheck of the
@@ -617,9 +626,12 @@ class LivenessCheck:
 
     * Without any scheduler query: a status ``RUNNING <id> <start>
       limit=<s>`` (written when the job's resources set a time limit, see
-      :func:`running_status`) more than ``deadline_margin`` seconds (settings
-      block, default 900; ``null`` turns it off) past start + limit becomes
-      ``FAILED lost <id> OVERDUE``.  This is checked at most once a minute.
+      :func:`running_status`) past start + limit + margin becomes ``FAILED
+      lost <id> OVERDUE``.  The margin is the larger of ``deadline_margin``
+      (settings block, default and minimum ``min_deadline_margin`` = 3 h;
+      ``null`` turns the check off) and the job's own limit, so a long job
+      gets as much slack again as it asked for.  Checked at most once a
+      minute.
     * By asking the scheduler, at most every ``liveness_interval`` seconds
       (LSF: default 300; Slurm: default 0, off, and at least
       ``min_liveness_interval`` = 300 when set), plus up to 20 % jitter, and
@@ -634,6 +646,10 @@ class LivenessCheck:
     """
 
     deadline_every = 60
+    # A job still RUNNING this long past its time limit is not merely late:
+    # the scheduler would have ended it (and a job ended by a signal writes
+    # FAILED).  Generous on purpose: marking a live job lost fails the run.
+    min_deadline_margin = 3 * 3600
 
     def __init__(self, cfg, grace=60):
         self.sched = get(cfg)
@@ -649,9 +665,17 @@ class LivenessCheck:
                       f"queries can overload its controller.", file=sys.stderr)
             interval = float(floor)
         self.interval = interval
-        margin = block.get("deadline_margin", 900)
-        self.margin = (None if margin is None or margin is False
-                       else float(margin))
+        margin = block.get("deadline_margin", self.min_deadline_margin)
+        if margin is None or margin is False:
+            self.margin = None
+        else:
+            self.margin = float(margin)
+            if self.margin < self.min_deadline_margin:
+                if "deadline_margin" not in _warned:
+                    _warned.add("deadline_margin")
+                    print(f"[warn] deadline_margin={self.margin:g} raised to "
+                          f"{self.min_deadline_margin} s.", file=sys.stderr)
+                self.margin = float(self.min_deadline_margin)
         self.grace = grace
         self.backoff = 1
         self.last = self.last_deadline = time.monotonic()
@@ -681,15 +705,18 @@ class LivenessCheck:
             print(f"  {msg}")
 
     def _overdue(self, jobs, log):
-        """Mark RUNNING jobs past their time limit + ``deadline_margin``."""
+        """Mark RUNNING jobs past start + limit + max(margin, limit)."""
         if self.margin is None or time.monotonic() - self.last_deadline < self.deadline_every:
             return []
         self.last_deadline = time.monotonic()
         marked = []
         for path, jid, _ in jobs:
             st = self._read(path)
-            over = status_overdue(st)
-            if over is None or over <= self.margin:
+            sl = status_limit(st)
+            if sl is None:
+                continue
+            over = time.time() - (sl[0] + sl[1])
+            if over <= max(self.margin, sl[1]):
                 continue
             jid = str(jid or status_job_id(st))
             with open(path, "w") as fh:

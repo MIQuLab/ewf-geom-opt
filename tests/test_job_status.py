@@ -2,7 +2,8 @@
 
 * A job script killed by SIGTERM (time limit, scancel) writes ``FAILED 143``,
   not ``DONE`` (the shell's EXIT trap saw $? = 0 without the signal traps).
-* A ``RUNNING`` status past its time limit + ``deadline_margin`` becomes
+* A ``RUNNING`` status past its time limit + max(``deadline_margin`` (at
+  least 3 h), the limit) becomes
   ``FAILED lost ... OVERDUE`` without any scheduler query.
 * Slurm queries are opt-in, at least ``min_liveness_interval`` apart (also
   across several waits of one process), backed off after a failure, and an id
@@ -161,7 +162,7 @@ class TestTimeLimit(unittest.TestCase):
 
 
 class TestOverdue(_Base):
-    """The query-free check: RUNNING past start + limit + deadline_margin."""
+    """The query-free check: RUNNING past start + limit + margin."""
 
     def _check(self, cfg, status):
         live = scheduler.LivenessCheck(cfg)
@@ -170,22 +171,38 @@ class TestOverdue(_Base):
                                side_effect=AssertionError("queried")):
             return live.check([(status, None, None)])
 
+    H = 3600
+
     def test_overdue_is_failed_lost(self):
-        p = self.status(f"RUNNING 77 {_iso(time.time() - 3600 - 901)} limit=3600")
+        # 1 h limit: margin is the 3 h default
+        p = self.status(f"RUNNING 77 {_iso(time.time() - self.H - 3 * self.H - 60)} limit=3600")
         self.assertEqual(self._check({}, p), [p])
         self.assertTrue(_read(p).startswith("FAILED lost 77 OVERDUE "))
 
     def test_within_margin_is_kept(self):
-        text = f"RUNNING 77 {_iso(time.time() - 3600 - 600)} limit=3600"
+        text = f"RUNNING 77 {_iso(time.time() - self.H - 3 * self.H + 60)} limit=3600"
         p = self.status(text)
         self.assertEqual(self._check({}, p), [])
         self.assertEqual(_read(p), text)
 
-    def test_margin_setting_and_off(self):
-        text = f"RUNNING 77 {_iso(time.time() - 3600 - 120)} limit=3600"
+    def test_long_job_gets_its_own_limit_as_margin(self):
+        # 16 h CPU job, 20 h past its start: 4 h past the limit, well inside
+        # the 16 h margin; marked only past 32 h
+        text = f"RUNNING 8 {_iso(time.time() - 20 * self.H)} limit={16 * self.H}"
         p = self.status(text)
-        self.assertEqual(self._check({"slurm": {"deadline_margin": 1e6}}, p), [])
+        self.assertEqual(self._check({}, p), [])
+        self.assertEqual(_read(p), text)
+        p = self.status(f"RUNNING 8 {_iso(time.time() - 32 * self.H - 60)} limit={16 * self.H}")
+        self.assertEqual(self._check({}, p), [p])
+
+    def test_margin_setting_floor_and_off(self):
+        text = f"RUNNING 77 {_iso(time.time() - self.H - 4 * self.H)} limit=3600"
+        p = self.status(text)
+        self.assertEqual(self._check({"slurm": {"deadline_margin": 5 * self.H}}, p), [])
         self.assertEqual(self._check({"slurm": {"deadline_margin": None}}, p), [])
+        with mock.patch("sys.stderr"):
+            live = scheduler.LivenessCheck({"slurm": {"deadline_margin": 60}})
+        self.assertEqual(live.margin, 3 * self.H)
         self.assertEqual(_read(p), text)
         self.assertEqual(self._check({"slurm": {"deadline_margin": 60}}, p), [p])
 
