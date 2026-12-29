@@ -20,16 +20,20 @@ holds the job resources and the scheduler-independent job settings
 ``lsf:``.  Resource blocks are not translated between schedulers; each block is
 written in its own scheduler's options.
 
-The Slurm back end reproduces the scripts and the ``sbatch`` call that were
-previously written inline at each call site.  The LSF back end writes ``#BSUB``
+The Slurm back end writes the ``sbatch`` call that was previously written
+inline at each call site.  The LSF back end writes ``#BSUB``
 lines and submits with ``bsub < script`` (LSF reads embedded ``#BSUB`` options
 only from standard input).
 """
 
+import calendar
+import getpass
 import os
+import random
 import re
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -55,11 +59,27 @@ class Slurm:
         "communication connection failure", "connection refused", "timed out",
     )
 
-    # The waits never ask Slurm for job states (on some sites the rate of
-    # squeue / sacct queries destabilised the controller): see LivenessCheck.
+    # The waits ask Slurm for job states only when the settings block sets
+    # 'liveness_interval' (default 0: never).  On some sites the rate of
+    # squeue / sacct queries destabilised the controller, so the queries are
+    # opt-in, spaced at least min_liveness_interval seconds apart (smaller
+    # values are raised), jittered, backed off after a failed query, and one
+    # squeue call covers every job of the user (see job_states).
     liveness_interval = 0
-    # Lines after the job script's EXIT trap; none for Slurm (see Lsf).
-    signal_traps = ""
+    min_liveness_interval = 300
+    # squeue states of a job that has ended (squeue -t all lists them until
+    # the controller purges the job, MinJobAge).
+    ended_states = ("BOOT_FAIL", "CANCELLED", "COMPLETED", "DEADLINE", "FAILED",
+                    "NODE_FAIL", "OUT_OF_MEMORY", "PREEMPTED", "SPECIAL_EXIT",
+                    "TIMEOUT")
+    # Ends that point at the node; only these give the bad-node retry a host.
+    # An out-of-memory or time-limit end says nothing about the node.
+    node_fault_states = ("BOOT_FAIL", "NODE_FAIL")
+    # Same as Lsf.signal_traps: Slurm sends SIGTERM at the time limit and on
+    # scancel, and a shell ended by it ran its EXIT trap with $? = 0, so such a
+    # job wrote DONE (reported on a Slurm cluster; reproduced locally).
+    signal_traps = ('for s in HUP INT USR1 USR2 TERM XCPU ALRM VTALRM; '
+                    'do trap "exit $((128 + $(kill -l $s)))" $s; done\n')
     # The sub-jobs' node checks (the GPU check before mpirun, the reason line
     # in the node marker) and counting node retries per attempt are LSF-only:
     # they have not been checked on a Slurm cluster.  They are scheduler-
@@ -73,13 +93,76 @@ class Slurm:
     # seen on an LSF cluster.  Slurm also keeps the original retry messages.
     node_checks = False
 
+    def __init__(self):
+        self._absent = set()     # ids missing from the last successful squeue
+
     @staticmethod
     def main_command(line):
-        """The job script's main command line (see Lsf.main_command)."""
-        return f"{line}\n"
+        """The main command in the background, the shell waiting for it (see
+        Lsf.main_command): bash runs a trap only after its foreground command
+        ends."""
+        return f"{line} &\nwait $!\n"
+
+    @staticmethod
+    def time_limit(resources):
+        """Seconds of the ``time`` option (``extra`` included), or None.
+
+        Slurm's forms: ``M``, ``M:S``, ``H:M:S``, ``D-H``, ``D-H:M``,
+        ``D-H:M:S``; ``UNLIMITED`` / ``INFINITE`` give None."""
+        r = resources or {}
+        v = r.get("time")
+        if v is None and isinstance(r.get("extra"), dict):
+            v = r["extra"].get("time")
+        if v is None or str(v).strip().upper() in ("", "UNLIMITED", "INFINITE"):
+            return None
+        m = re.fullmatch(r"(?:(\d+)-)?(\d+)(?::(\d+))?(?::(\d+))?", str(v).strip())
+        if not m:
+            return None
+        d, a, b, c = (int(x) if x else None for x in m.groups())
+        if d is not None:                       # D-H[:M[:S]]
+            return ((d * 24 + a) * 60 + (b or 0)) * 60 + (c or 0)
+        if c is not None:                       # H:M:S
+            return (a * 60 + b) * 60 + c
+        if b is not None:                       # M:S
+            return a * 60 + b
+        return a * 60                           # M
 
     def job_states(self, job_ids):
-        return {}
+        """``{job id: (state, node, reason)}`` from one ``squeue`` call that
+        lists every job of the user (``-t all``: ended jobs too, until the
+        controller purges them).  An id squeue does not list in two successive
+        successful calls gets state ``GONE`` (one absence may be a job that
+        has just been purged, whose status write the caller's grace period
+        covers anyway; two make a lag in squeue itself unlikely).  Returns
+        None when squeue could not be asked, so the caller backs off."""
+        ids = [str(j) for j in job_ids if j]
+        if not ids:
+            return {}
+        try:
+            proc = subprocess.run(
+                ["squeue", "-h", "-t", "all", "-u", getpass.getuser(),
+                 "-o", "%i|%T|%N|%r"],
+                capture_output=True, text=True, timeout=60, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if proc.returncode != 0:
+            return None
+        listed = {}
+        for line in proc.stdout.splitlines():
+            parts = [x.strip() for x in line.split("|")]
+            if len(parts) < 2 or not parts[0].isdigit():
+                continue
+            node = parts[2] if len(parts) > 2 else ""
+            if node in ("", "(null)", "None assigned") or "[" in node or "," in node:
+                node = ""               # pending, or more than one node
+            reason = parts[3] if len(parts) > 3 and parts[3] not in ("None", "(null)") else ""
+            listed[parts[0]] = (parts[1].split()[0], node, reason)
+        out = {j: listed[j] for j in ids if j in listed}
+        absent = {j for j in ids if j not in listed}
+        for j in absent & self._absent:
+            out[j] = ("GONE", "", "")
+        self._absent = absent
+        return out
 
     @staticmethod
     def options(d):
@@ -147,8 +230,11 @@ class Lsf:
     liveness_interval = 300
     # Sub-job node checks and per-attempt retry counting (see Slurm.node_checks).
     node_checks = True
+    min_liveness_interval = 0
     # bjobs states of a job that has ended (ZOMBI: killed, host unreachable).
     ended_states = ("DONE", "EXIT", "ZOMBI")
+    # Any end gives the bad-node retry the job's host.
+    node_fault_states = None
     # The job script's EXIT trap writes DONE when $? is 0, and a shell ended by
     # an untrapped signal runs that trap with $? of the last finished command
     # (0): a job LSF killed at its run limit (SIGUSR2, then SIGTERM) wrote DONE
@@ -165,6 +251,17 @@ class Lsf:
         take the shell down before the trap wrote FAILED.  ``wait`` returns at
         once on a trapped signal, and otherwise with the command's status."""
         return f"{line} &\nwait $!\n"
+
+    @staticmethod
+    def time_limit(resources):
+        """Seconds of the ``W`` option (``[hour:]minute[/host]``), or None."""
+        v = (resources or {}).get("W")
+        if v is None:
+            return None
+        m = re.fullmatch(r"(?:(\d+):)?(\d+)", str(v).split("/")[0].strip())
+        if not m:
+            return None
+        return (int(m.group(1) or 0) * 60 + int(m.group(2))) * 60
 
     def job_states(self, job_ids):
         """``{job id: (state, first execution host, exit reason)}`` from one
@@ -454,6 +551,17 @@ def retry_note(retries, excluded, reason):
 # ---------------------------------------------------------------------------
 # Jobs that end without writing their status
 # ---------------------------------------------------------------------------
+def running_status(sched, resources):
+    """The job script's line that writes ``RUNNING <id> <UTC start>`` and,
+    when ``resources`` sets a time limit, ``limit=<seconds>``, from which
+    :class:`LivenessCheck` finds a job that outlived its limit without writing
+    its status."""
+    limit = sched.time_limit(resources)
+    tail = f" limit={limit}" if limit else ""
+    return (f'echo "RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ){tail}"'
+            f' > "$STATUS_FILE"\n')
+
+
 def status_job_id(status):
     """Job id in a ``SUBMITTED <id>`` / ``RUNNING <id> ...`` status, or ''."""
     parts = (status or "").split()
@@ -462,29 +570,96 @@ def status_job_id(status):
     return ""
 
 
+def status_overdue(status, now=None):
+    """Seconds by which a ``RUNNING <id> <start> limit=<s>`` status is past
+    its start + limit, or None (no limit, not running, not readable)."""
+    parts = (status or "").split()
+    if len(parts) < 4 or parts[0] != "RUNNING":
+        return None
+    limit = next((int(p[6:]) for p in parts[3:]
+                  if p.startswith("limit=") and p[6:].isdigit()), 0)
+    if not limit:
+        return None
+    try:
+        t0 = calendar.timegm(time.strptime(parts[2], "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return None
+    return (time.time() if now is None else now) - (t0 + limit)
+
+
+# Last scheduler query per back end, across every LivenessCheck of the
+# process (the SQD solver waits in several threads at once).
+_query_lock = threading.Lock()
+_last_query = {}
+_warned = set()
+
+
+def _claim_query(sched):
+    """True, and the time recorded, when ``sched`` may be asked now: at least
+    ``min_liveness_interval`` seconds after the process last asked it."""
+    with _query_lock:
+        now = time.monotonic()
+        last = _last_query.get(sched.name)
+        if last is not None and now - last < sched.min_liveness_interval:
+            return False
+        _last_query[sched.name] = now
+        return True
+
+
 class LivenessCheck:
-    """Find jobs the scheduler reports as ended whose status file is not
-    terminal, and mark them ``FAILED lost``.
+    """Find jobs that ended without writing their status file, and mark them
+    ``FAILED lost``.
 
     The waits read only status files, which each job writes itself (an EXIT
     trap writes DONE / FAILED <rc>).  A job killed with SIGKILL never runs its
-    trap, and the wait would last until the waiting job's own run limit.  So,
-    for back ends that report job states (LSF; not Slurm, whose waits stay
-    query-free), :meth:`check` asks the scheduler at most every
-    ``liveness_interval`` seconds.  A job that has ended while its status still
-    says SUBMITTED / RUNNING is given ``grace`` seconds for a late write, then
-    its status becomes ``FAILED lost <state> [<reason>]`` and, when a node
-    marker is given and the host is known, the marker gets the host and the
-    reason, so the bad-node retry resubmits the job elsewhere.
+    trap, and the wait would last until the waiting job's own run limit.  Two
+    checks find such a job:
+
+    * Without any scheduler query: a status ``RUNNING <id> <start>
+      limit=<s>`` (written when the job's resources set a time limit, see
+      :func:`running_status`) more than ``deadline_margin`` seconds (settings
+      block, default 900; ``null`` turns it off) past start + limit becomes
+      ``FAILED lost <id> OVERDUE``.  This is checked at most once a minute.
+    * By asking the scheduler, at most every ``liveness_interval`` seconds
+      (LSF: default 300; Slurm: default 0, off, and at least
+      ``min_liveness_interval`` = 300 when set), plus up to 20 % jitter, and
+      after a failed query 2, 4 then 8 times as long.  Slurm's ``squeue`` is
+      asked at most once per ``min_liveness_interval`` by the whole process.
+      A job that has ended while its status still says SUBMITTED / RUNNING is
+      given ``grace`` seconds for a late write, then its status becomes
+      ``FAILED lost <state> [<reason>]``; when a node marker is given, the host
+      is known and the end points at the node (LSF: any end; Slurm: NODE_FAIL,
+      BOOT_FAIL), the marker gets the host and the reason, so the bad-node
+      retry resubmits the job elsewhere.
     """
+
+    deadline_every = 60
 
     def __init__(self, cfg, grace=60):
         self.sched = get(cfg)
         block = (cfg or {}).get(self.sched.name, {}) or {}
-        self.interval = float(block.get("liveness_interval",
-                                        self.sched.liveness_interval) or 0)
+        interval = float(block.get("liveness_interval",
+                                   self.sched.liveness_interval) or 0)
+        floor = self.sched.min_liveness_interval
+        if 0 < interval < floor:
+            if self.sched.name not in _warned:
+                _warned.add(self.sched.name)
+                print(f"[warn] {self.sched.name}.liveness_interval={interval:g} "
+                      f"raised to {floor} s: more frequent {self.sched.label} "
+                      f"queries can overload its controller.", file=sys.stderr)
+            interval = float(floor)
+        self.interval = interval
+        margin = block.get("deadline_margin", 900)
+        self.margin = (None if margin is None or margin is False
+                       else float(margin))
         self.grace = grace
-        self.last = time.monotonic()
+        self.backoff = 1
+        self.last = self.last_deadline = time.monotonic()
+        self.wait = self._jitter(self.interval)
+
+    @staticmethod
+    def _jitter(seconds):
+        return seconds * random.uniform(1.0, 1.2)
 
     @staticmethod
     def _read(path):
@@ -498,12 +673,41 @@ class LivenessCheck:
     def _terminal(status):
         return status.startswith("DONE") or status.startswith("FAILED")
 
+    @staticmethod
+    def _say(msg, log):
+        if log:
+            log.info("  %s", msg)
+        else:
+            print(f"  {msg}")
+
+    def _overdue(self, jobs, log):
+        """Mark RUNNING jobs past their time limit + ``deadline_margin``."""
+        if self.margin is None or time.monotonic() - self.last_deadline < self.deadline_every:
+            return []
+        self.last_deadline = time.monotonic()
+        marked = []
+        for path, jid, _ in jobs:
+            st = self._read(path)
+            over = status_overdue(st)
+            if over is None or over <= self.margin:
+                continue
+            jid = str(jid or status_job_id(st))
+            with open(path, "w") as fh:
+                fh.write(f"FAILED lost {jid} OVERDUE {int(over)} s past its time limit\n")
+            self._say(f"job {jid} is {int(over)} s past its time limit without "
+                      f"writing its status (killed without running its EXIT "
+                      f"trap, or its node failed): {path}", log)
+            marked.append(path)
+        return marked
+
     def check(self, jobs, log=None):
         """``jobs``: iterable of ``(status_path, job_id or None, node_marker
         or None)``; a missing id is read from the status file.  Returns the
         status paths marked lost in this call."""
-        if self.interval <= 0 or time.monotonic() - self.last < self.interval:
-            return []
+        jobs = list(jobs)
+        marked = self._overdue(jobs, log)
+        if self.interval <= 0 or time.monotonic() - self.last < self.wait:
+            return marked
         self.last = time.monotonic()
         pending = {}
         for path, jid, marker in jobs:
@@ -513,16 +717,24 @@ class LivenessCheck:
             jid = str(jid or status_job_id(st))
             if jid:
                 pending[path] = (jid, marker)
-        if not pending:
-            return []
+        if not pending or not _claim_query(self.sched):
+            return marked
         states = self.sched.job_states([j for j, _ in pending.values()])
+        if states is None:
+            self.backoff = min(self.backoff * 2, 8)
+            self.wait = self._jitter(self.interval * self.backoff)
+            self._say(f"{self.sched.label} job query failed; next in "
+                      f"{self.wait:.0f} s", log)
+            return marked
+        self.backoff = 1
+        self.wait = self._jitter(self.interval)
         ended = {p: (j, m) + states[j] for p, (j, m) in pending.items()
                  if j in states and states[j][0] in
-                 tuple(getattr(self.sched, "ended_states", ())) + ("GONE",)}
+                 tuple(self.sched.ended_states) + ("GONE",)}
         if not ended:
-            return []
+            return marked
         time.sleep(self.grace)       # a status write may still be in flight
-        marked = []
+        faults = self.sched.node_fault_states
         for path, (jid, marker, state, host, reason) in ended.items():
             if self._terminal(self._read(path)):
                 continue
@@ -530,14 +742,10 @@ class LivenessCheck:
             with open(path, "w") as fh:
                 fh.write(f"FAILED lost {jid} {state}"
                          + (f" {reason}" if reason else "") + "\n")
-            if marker and host:
+            if marker and host and (faults is None or state in faults):
                 with open(marker, "w") as fh:
                     fh.write(f"{host}\njob ended without writing its status ({why})\n")
-            msg = (f"job {jid} ended without writing its status ({why}"
-                   + (f", host {host}" if host else "") + f"): {path}")
-            if log:
-                log.info("  %s", msg)
-            else:
-                print(f"  {msg}")
+            self._say(f"job {jid} ended without writing its status ({why}"
+                      + (f", host {host}" if host else "") + f"): {path}", log)
             marked.append(path)
         return marked

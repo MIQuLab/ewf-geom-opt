@@ -426,7 +426,8 @@ def _mpi_env_arg(proc_type, name, value, flavor=None):
 
 
 def _mpi_bind_arg(cfg, proc_type):
-    '''``--bind-to <mode>`` for Open MPI's ``mpirun`` under LSF, else ``''``.
+    '''``--bind-to <mode>`` for Open MPI's ``mpirun`` under LSF, or under
+    Slurm when ``mpi_bind_to`` is set, else ``''``.
 
     Under LSF the SBD jobs get no per-job cpuset, and Open MPI's default
     binding put ``mpirun -np 1`` on core 0 of the host (with its SMT sibling);
@@ -436,8 +437,12 @@ def _mpi_bind_arg(cfg, proc_type):
     A100) was 690 s with the default binding and 404 s with ``--bind-to
     none``.  ``mode`` is ``mpi_bind_to`` (default ``none``); ``''``, ``null`` or
     ``false`` pass nothing.  The flavor is resolved as in :func:`_mpi_env_arg`
-    (Open MPI unless it is ``mpich``).  Slurm jobs and MPICH are unchanged.'''
-    if scheduler.get(cfg).name != 'lsf':
+    (Open MPI unless it is ``mpich``).  MPICH is unchanged.
+
+    Under Slurm nothing is added unless ``mpi_bind_to`` is set: Open MPI's
+    default binding made ``mpirun`` fail on one Slurm cluster (CPU build), and
+    ``mpi_bind_to: none`` avoids it there; elsewhere the default is kept.'''
+    if scheduler.get(cfg).name != 'lsf' and 'mpi_bind_to' not in cfg:
         return ''
     flavor = cfg.get('mpi_flavor')
     if flavor is None:
@@ -873,7 +878,7 @@ def _write_sbd_job_script(workdir, run_cmd, log_path, status_path, cfg,
         "}\n"
         "trap on_exit EXIT\n"
         f"{sched.signal_traps}"
-        f"echo \"RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)\" > \"$STATUS_FILE\"\n"
+        f"{scheduler.running_status(sched, sbatch)}"
         f"{preamble_block}"
         f"{launcher_guard}"
         f"{gpu_guard}"
@@ -921,8 +926,8 @@ def _wait_for_job(status_path, poll_interval=15, log_path=None, jid=None,
     '''Block until the job's status file reaches a terminal state and return it
     (``"DONE"`` or ``"FAILED <rc>"``).  The caller decides how to handle a
     failure (e.g. the bad-node auto-retry in :func:`sbd_eigensolver`).  A job
-    the scheduler reports as ended without a status becomes ``FAILED lost``
-    (:class:`scheduler.LivenessCheck`; LSF only).'''
+    that ended without writing its status becomes ``FAILED lost``
+    (:class:`scheduler.LivenessCheck`).'''
     live = scheduler.LivenessCheck(cfg)
     while True:
         s = _read_status(status_path)

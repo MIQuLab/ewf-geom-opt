@@ -1665,8 +1665,8 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
     # The job manages its own status file so the driver never has to
     # call squeue/sacct.  An EXIT trap captures both successful and
     # failed exits; a shell ended by a signal runs it with $? of the last
-    # finished command, so the back end may add traps that turn the signal
-    # into a failing exit code (scheduler.Lsf.signal_traps).
+    # finished command, so the back end adds traps that turn the signal into
+    # a failing exit code (scheduler.Lsf.signal_traps).
     # Peak host memory for this fragment job.  These run PySCF (FCI / SCI) on
     # CPU, so no device sampling -- but they are where the large-cluster memory
     # questions arise, and the measurement costs nothing.  Output is named per
@@ -1705,7 +1705,7 @@ def write_job_script(stage, frag_idx, cfg, workdir, config_path,
         f'}}\n'
         f'trap on_exit EXIT\n'
         f'{sched.signal_traps}'
-        f'echo "RUNNING ${{{sched.job_id_var}:-?}} $(date -u +%FT%TZ)" > "$STATUS_FILE"\n'
+        f'{scheduler.running_status(sched, sl_stage)}'
         f'cd "{os.path.abspath(os.getcwd())}"\n'
         f'{preamble_block}'
         f'{probe_block}'
@@ -1792,21 +1792,22 @@ def submit_job(sh_path, cfg=None):
 def wait_for_jobs(status_files, poll_interval=15, cfg=None):
     """Block until every per-fragment status file reports a terminal state.
 
-    The driver intentionally avoids talking to the Slurm controller
-    (no ``squeue`` / ``sacct``) -- on some HPC systems the rate of those
-    queries can destabilise the scheduler.  Instead, each fragment job
-    writes its own status file (``RUNNING`` / ``DONE`` / ``FAILED <rc>``)
-    and the driver only reads from the local filesystem.
+    By default the driver does not talk to the Slurm controller (no
+    ``squeue`` / ``sacct``) -- on some HPC systems the rate of those queries
+    can destabilise the scheduler.  Instead, each fragment job writes its own
+    status file (``RUNNING`` / ``DONE`` / ``FAILED <rc>``) and the driver only
+    reads from the local filesystem.
 
     Parameters
     ----------
     status_files : list[str]
         Paths to the per-fragment status files (see ``status_file_path``).
     cfg : dict, optional
-        The run config.  Under LSF, a job the scheduler reports as ended while
-        its status file says SUBMITTED / RUNNING (killed before its EXIT trap
-        ran) is marked ``FAILED lost`` (:class:`scheduler.LivenessCheck`); the
-        Slurm back end never queries the scheduler.
+        The run config.  A job killed before its EXIT trap ran, whose status
+        file still says SUBMITTED / RUNNING, is marked ``FAILED lost``
+        (:class:`scheduler.LivenessCheck`): past its time limit, or when the
+        scheduler reports it ended (LSF; Slurm only with an explicit
+        ``liveness_interval``).
 
     Returns
     -------
