@@ -42,6 +42,14 @@ produced it. Dates are the date the work landed on `main`.
   `extSQD_*` / `plainSQD_*` files are written with `np.save` instead of
   `np.savetxt`, and a file of the other format under the same name is
   removed; ext-SQD and plain SQD read either format.
+- **`ewf.multi_solver.criterion: ndet`** (default `norb`, unchanged): choose
+  each cluster's solver from its full determinant count
+  C(norb, n_α)·C(norb, n_β) against `ewf.multi_solver.ndet_threshold`
+  (default 10⁷) instead of from its orbital count, which is blind to the
+  filling — a 14-orbital, 4-electron cluster is 8,281 determinants yet
+  `norb_threshold: 13` sends it to the approximate solver. The solve wave,
+  the cluster-solve worker and `--task circuits` all apply the same rule,
+  and the job script's assignment comment and the worker log state it.
 
 ## [0.1.0] - 2026-12-21
 
