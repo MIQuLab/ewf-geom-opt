@@ -2125,6 +2125,7 @@ class TestPlainSqdFinalJob(unittest.TestCase):
         self._run(augment=False)
         self.assertEqual(len(self.jobs), 1)
 
+    @unittest.skipUnless(HAVE_UPSTREAM, "qiskit-addon-sqd not installed")
     def test_the_augmented_route_needs_no_pyci_by_default(self):
         # sqd.ext_sqd_expansion defaults to qiskit (qiskit-addon-sqd)
         self._run(augment=True)
