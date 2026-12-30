@@ -14,6 +14,7 @@ published numbers.
 | [`make_sqd_golden.py`](make_sqd_golden.py) | records / verifies the seeded snapshot of the upstream sampling boundary |
 | `sqd_golden.json` | that snapshot, taken against `qiskit-addon-sqd==0.14.1`, committed |
 | [`../test_sqd_regression.py`](../test_sqd_regression.py) | the tests that consume both |
+| `ext_sqd_pyci_reference.json` | four archived ext-SQD runs made with PyCI (dominant determinants in, PyCI's unique alpha / beta strings out), ~80 KB; consumed by [`../test_ext_sqd_expansion.py`](../test_ext_sqd_expansion.py) |
 
 ```bash
 python tests/fixtures/extract_sqd_reference.py     # rebuild the reference

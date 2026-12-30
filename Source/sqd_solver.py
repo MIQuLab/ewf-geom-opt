@@ -208,13 +208,15 @@ def _sbd_carryover_on(cfg):
 
 def check_opt_in_options(sqd_cfg):
     """Raise on an invalid value or combination of the opt-in SQD options
-    (``sbd_wf_format``, ``sbd_carryover``, ``ext_files_format``) before any job -- sampling or SBD
+    (``sbd_wf_format``, ``sbd_carryover``, ``ext_files_format``,
+    ``ext_sqd_expansion``) before any job -- sampling or SBD
     -- is submitted.  Called by the driver when it loads the config and again
     by :func:`solve_with_sqd`; with the options unset it does nothing."""
     sqd_cfg = sqd_cfg or {}
     sbd_wrapper.wf_dump_name(sqd_cfg)
     _sbd_carryover_on(sqd_cfg)
     _ext_files_format(sqd_cfg)
+    _ext_sqd_expansion(sqd_cfg)
 
 
 def _build_sbd_command(cfg: dict, fcidump_path: str, adet_path: str,
@@ -1196,6 +1198,90 @@ def _ext_files_format(cfg):
     if fmt not in ("txt", "npy"):
         raise ValueError(f"sqd.ext_files_format must be txt or npy, not {fmt!r}")
     return fmt
+
+
+def _ext_sqd_expansion(cfg):
+    """``sqd.ext_sqd_expansion``: how ext-SQD adds the single excitations of
+    the dominant determinants.  ``qiskit`` (default): qiskit-addon-sqd's
+    ``enlarge_batch_from_transitions``; ``pyci``: PyCI, as in the original
+    ext-SQD (kept for reproducing earlier runs; PyCI is not a dependency).
+    Both give the same alpha and beta strings."""
+    val = str(cfg.get("ext_sqd_expansion", "qiskit") or "qiskit").strip().lower()
+    if val not in ("qiskit", "pyci"):
+        raise ValueError(
+            f"sqd.ext_sqd_expansion must be qiskit or pyci, not {val!r}")
+    return val
+
+
+def _single_excitation_closure(strings, norb, chunk=256):
+    """The unique strings of ``strings`` plus every string one same-spin
+    single excitation away (``a_p^+ a_q``, p != q), as sorted int64.
+
+    Applies qiskit-addon-sqd's ``fermion.enlarge_batch_from_transitions``
+    with the identity and all ``norb * (norb - 1)`` hops, to ``chunk`` rows at
+    a time (a fixed shape, so JAX compiles once; the last chunk is padded with
+    a repeated row), which bounds memory at about ``norb**3 * chunk`` bytes.
+    """
+    from qiskit_addon_sqd.fermion import enlarge_batch_from_transitions
+
+    norb = int(norb)
+    if norb > 63:
+        raise ValueError(f"ext-SQD addresses are int64; norb={norb} > 63")
+    strings = np.unique(np.asarray(strings, dtype=np.int64))
+    if strings.size == 0:
+        return strings
+    pw = np.left_shift(np.int64(1), np.arange(norb - 1, -1, -1, dtype=np.int64))
+    bits = (strings[:, None] & pw[None, :]) != 0           # column 0 = top bit
+    hops = [["I"] * norb]
+    for p in range(norb):
+        for q in range(norb):
+            if p != q:
+                row = ["I"] * norb
+                row[p], row[q] = "+", "-"
+                hops.append(row)
+    hops = np.array(hops)
+    chunk = max(1, min(int(chunk), bits.shape[0]))
+    found = []
+    for i in range(0, bits.shape[0], chunk):
+        block = bits[i:i + chunk]
+        if block.shape[0] < chunk:
+            block = np.concatenate(
+                [block, np.repeat(block[:1], chunk - block.shape[0], axis=0)])
+        aug = np.asarray(enlarge_batch_from_transitions(block, hops), dtype=bool)
+        found.append(np.unique(aug.astype(np.int64) @ pw))
+    return np.unique(np.concatenate(found))
+
+
+def _expand_singles_qiskit(a_prime, b_prime, norb):
+    """ext-SQD's alpha and beta strings with qiskit-addon-sqd: each spin's
+    dominant strings and their single excitations.  A determinant's single
+    excitations change one spin's string and keep the other, so the unique
+    strings per spin of the expanded set are exactly these (what
+    :func:`_expand_singles_pyci` returns)."""
+    return (_single_excitation_closure(a_prime, norb),
+            _single_excitation_closure(b_prime, norb))
+
+
+def _expand_singles_pyci(a_prime, b_prime, norb, nelec):
+    """ext-SQD's alpha and beta strings with PyCI, as in the original ext-SQD
+    (``sqd.ext_sqd_expansion: pyci``): every dominant determinant and its
+    single excitations, then the unique strings per spin."""
+    try:
+        import pyci  # type: ignore
+    except ImportError as exc:
+        raise ImportError(
+            "sqd.ext_sqd_expansion: pyci requires the `PyCI` package.  The "
+            "default, qiskit, needs no PyCI and gives the same strings."
+        ) from exc
+    det_array = np.stack((a_prime, b_prime), axis=-1)
+    wfn = pyci.fullci_wfn(norb, nelec[0], nelec[1])
+    for i in range(det_array.shape[0]):
+        wfn.add_det(det_array[i])
+    for i in range(det_array.shape[0]):
+        wfn.add_excited_dets(1, det_array[i])
+    dets_aug = wfn.to_det_array()
+    return (np.unique(dets_aug[:, 0]).astype(int),
+            np.unique(dets_aug[:, 1]).astype(int))
 
 
 def _save_ext_array(sqd_workdir, stem, arr, fmt):
@@ -3186,15 +3272,7 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
         sqd_workdir, "address_beta_for_lowest_energy_batch", as_int=True)
 
     if augment:
-        try:
-            import pyci  # type: ignore
-        except ImportError as exc:
-            raise ImportError(
-                "ext-SQD requires the `PyCI` package (single-excitation "
-                "expansion of the dominant configurations).  Set "
-                "sqd.ext_sqd: false to run plain SQD, which needs no PyCI."
-            ) from exc
-
+        expansion = _ext_sqd_expansion(sqd_cfg)
         dprime_cutoff = float(sqd_cfg.get("ext_sqd_dprime_cutoff", 1.0e-5))
         vec = _load_ext_array(sqd_workdir, "sci_vector_for_lowest_energy_batch")
 
@@ -3207,17 +3285,16 @@ def _run_ext_sqd(sqd_cfg: dict, sqd_workdir: str, norb: int, nelec,
         a_prime = addr_a[keep]
         b_prime = addr_b[keep]
 
-        # PyCI augmentation: all single excitations of the dominant dets.
-        occs = (nelec[0], nelec[1])
-        det_array = np.stack((a_prime, b_prime), axis=-1)
-        wfn = pyci.fullci_wfn(norb, *occs)
-        for i in range(det_array.shape[0]):
-            wfn.add_det(det_array[i])
-        for i in range(det_array.shape[0]):
-            wfn.add_excited_dets(1, det_array[i])
-        dets_aug = wfn.to_det_array()
-        addresses_alpha = np.unique(dets_aug[:, 0]).astype(int)
-        addresses_beta = np.unique(dets_aug[:, 1]).astype(int)
+        # All single excitations of the dominant determinants
+        # (sqd.ext_sqd_expansion: qiskit-addon-sqd, or PyCI as originally).
+        if expansion == "pyci":
+            addresses_alpha, addresses_beta = _expand_singles_pyci(
+                a_prime, b_prime, norb, nelec)
+        else:
+            addresses_alpha, addresses_beta = _expand_singles_qiskit(
+                a_prime, b_prime, norb)
+        print("[ext-SQD] single excitations added with %s" % (
+            "PyCI" if expansion == "pyci" else "qiskit-addon-sqd"))
     else:
         # Plain SQD: the recovery loop's own best subspace, unaugmented.  The
         # best-batch address files are written non-unique (one entry per

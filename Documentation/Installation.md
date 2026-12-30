@@ -36,7 +36,7 @@ pip install -e ".[sella]"            # or ".[sella,sqd]" -- see "Which extras" b
 > | | newest CPython with a Linux wheel |
 > |---|---|
 > | `h5py` | **3.14** — on 3.15 pip builds it and needs `libhdf5` (`error: libhdf5.so: cannot open shared object file`) |
-> | `qc-pyci` (the `sqd` extra) | **3.13** — above that pip uses the sdist, which does not compile anything: it just repackages the Linux `_pyci.so` it ships, so it works on Linux x86-64 and nowhere else ([details](#-macos-qc-pyci-cannot-be-made-to-work-so-ext-sqd-is-linux-only)) |
+> | `qc-pyci` (the optional `pyci` extra) | **3.13** — above that pip uses the sdist, which does not compile anything: it just repackages the Linux `_pyci.so` it ships, so it works on Linux x86-64 and nowhere else ([details](#-macos-qc-pyci-cannot-be-made-to-work)) |
 > | `pyscf` | *no wheels at any version* — always a source build from PyPI |
 >
 > Taking numpy, scipy, h5py and pyscf from **conda-forge** sidesteps all of
@@ -80,14 +80,15 @@ Five checks, in the order things break:
 python -c "import sys; print(sys.version)"                    # expect 3.10-3.13
 python -c "import h5py, pyscf; print('binaries OK')"           # the conda-forge half
 python -c "import vayesta; print('vayesta', vayesta.__version__)"
-python -c "import pyci; print(pyci.fullci_wfn)"                # only with [sqd]
+python -c "from qiskit_addon_sqd.fermion import enlarge_batch_from_transitions"  # only with [sqd]
 ewf-geom-opt --help | head -3
 ```
 
 The last line is the real test: the driver imports Vayesta, PySCF and h5py at
-module scope, so if `--help` prints, the core stack is sound. Note it is *not*
-enough on its own — it passes with the wrong PyCI installed, and that failure
-surfaces only in the ext-SQD stage of a real run.
+module scope, so if `--help` prints, the core stack is sound. With the
+optional `pyci` extra, also check `python -c "import pyci; print(pyci.fullci_wfn)"`:
+`--help` passes with the wrong PyCI installed, and that failure surfaces only
+in the ext-SQD stage of a run that asks for PyCI.
 
 #### Cloning without the Trp-cage archive
 
@@ -291,11 +292,35 @@ The optimizer is imported **lazily**, only when its backend is selected via `geo
 Needed only when `sqd.sample_on_the_fly` is true (drawing fresh samples from an IBM backend); not needed when a pre-collected `count_dict.txt` is supplied:
 
 - [Qiskit](https://www.ibm.com/quantum/qiskit) + [`qiskit-ibm-runtime`](https://github.com/Qiskit/qiskit-ibm-runtime) + [`qiskit-addon-sqd`](https://github.com/Qiskit/qiskit-addon-sqd)
-- [`ffsim`](https://github.com/qiskit-community/ffsim), [`rustworkx`](https://www.rustworkx.org/), and [`qc-pyci`](https://github.com/theochem/PyCI)
+- [`ffsim`](https://github.com/qiskit-community/ffsim) and [`rustworkx`](https://www.rustworkx.org/)
 - a configured **IBM Quantum** account (for live sampling / circuit transpilation)
 
 ```bash
-pip install qiskit qiskit-ibm-runtime "qiskit-addon-sqd==0.14.1" ffsim rustworkx qc-pyci
+pip install qiskit qiskit-ibm-runtime "qiskit-addon-sqd==0.14.1" ffsim rustworkx
+```
+
+ext-SQD (`sqd.ext_sqd: true`, the default) adds the single excitations of the
+dominant determinants with qiskit-addon-sqd's
+`fermion.enlarge_batch_from_transitions`, the routine IBM's own SBD examples
+use, so it needs nothing beyond the `sqd` extra and runs on Linux and macOS.
+
+The `qiskit-addon-sqd` version is pinned for the reason given [above](#1-pip-install-preferred); `pip install -e ".[sqd]"` applies the same pin.
+
+#### Optional: PyCI for ext-SQD (`sqd.ext_sqd_expansion: pyci`)
+
+*The `pyci` extra; Linux only*
+
+The original ext-SQD added the single excitations with
+[PyCI](https://github.com/theochem/PyCI). That route is kept behind
+`sqd.ext_sqd_expansion: pyci`, for reproducing earlier runs exactly or for
+experimenting with other PyCI features (which you would wire in yourself).
+Both routes give the same determinants: on four archived MIQuLab ext-SQD runs
+(15 orbitals / 18 electrons, three engines, and 24 orbitals / 16 electrons)
+the default reproduced PyCI's alpha and beta strings exactly. To use PyCI,
+install it yourself on Linux:
+
+```bash
+pip install -e ".[sqd,pyci]"     # or: pip install qc-pyci
 ```
 
 > **`qc-pyci`, not `pyci`.** theochem's PyCI is published under the
@@ -306,9 +331,7 @@ pip install qiskit qiskit-ibm-runtime "qiskit-addon-sqd==0.14.1" ffsim rustworkx
 > been paid for. Upgrading an older environment? `pip uninstall -y pyci` first:
 > both occupy the same import name, so the wrong one shadows the right one.
 
-The `qiskit-addon-sqd` version is pinned for the reason given [above](#1-pip-install-preferred); `pip install -e ".[sqd]"` applies the same pin.
-
-#### ⚠️ macOS: `qc-pyci` cannot be made to work, so ext-SQD is Linux-only
+#### ⚠️ macOS: `qc-pyci` cannot be made to work
 
 `qc-pyci` publishes manylinux / musllinux wheels for CPython 3.10–3.13 and
 **no macOS wheels at all**. On macOS the install nevertheless *appears to
@@ -345,19 +368,13 @@ actual blocker shows up — PyCI's C++ assumes Linux and libstdc++:
    (`does not provide a subscript operator`, `no matching function for call to
    '__sort3'`). libstdc++ accepts it; libc++ does not.
 
-The second one is not a one-line fix, so **there is no macOS path**. What to
-do instead:
-
-- **Run ext-SQD on Linux** — the cluster, a container, or WSL. This is the
-  normal case anyway: ext-SQD submits SBD/MPI jobs, which already require the
-  cluster.
-- **On macOS, set `sqd.ext_sqd: false`.** Everything else works. PyCI is
-  imported lazily, only inside the augmentation branch, so a macOS machine
-  runs plain SQD, every classical solver, the whole test suite and
-  `ewf-geom-opt --help` with a broken or absent PyCI. If you forget, the
-  driver says so plainly rather than crashing obscurely:
-  `ext-SQD requires the 'PyCI' package ... Set sqd.ext_sqd: false to run
-  plain SQD, which needs no PyCI.`
+The second one is not a one-line fix, so **there is no macOS path for PyCI**.
+None is needed: the default `sqd.ext_sqd_expansion: qiskit` gives the same
+determinants without PyCI, and PyCI is imported only when
+`sqd.ext_sqd_expansion: pyci` asks for it. A config that asks for it on a
+machine without PyCI stops with `sqd.ext_sqd_expansion: pyci requires the
+'PyCI' package.  The default, qiskit, needs no PyCI and gives the same
+strings.`
 
 **Linux x86-64 users are unaffected** — the wheel is used on 3.10–3.13, and
 even above that the shipped ELF matches the platform, so the sdist path works

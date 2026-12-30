@@ -68,7 +68,7 @@ Check it worked before going further — each of these fails *late and expensive
 python -c "import sys; print(sys.version)"                        # 3.10-3.13
 python -c "import h5py, pyscf; print('binaries OK')"
 python -c "import vayesta; print('vayesta', vayesta.__version__)"
-python -c "import pyci; print(pyci.fullci_wfn)"                   # only with [sqd]
+python -c "from qiskit_addon_sqd.fermion import enlarge_batch_from_transitions"  # only with [sqd]
 ewf-geom-opt --help | head -3
 ```
 
@@ -79,7 +79,7 @@ ewf-geom-opt --help | head -3
 | `".[sella]"` | `FCI`, `SCI`, `SCI_SBD`, `FCI_SBD`, `CCSD` |
 | `".[sella,sqd]"` | all of the above **+ `SQD`** |
 
-The `sqd` extra is what pulls in Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd` (pinned), `ffsim`, `rustworkx` and `qc-pyci`.
+The `sqd` extra is what pulls in Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd` (pinned), `ffsim` and `rustworkx`. ext-SQD adds single excitations with qiskit-addon-sqd, so SQD and ext-SQD run on Linux and macOS. The optional `pyci` extra (`qc-pyci`, Linux only) is needed only for `sqd.ext_sqd_expansion: pyci`, ext-SQD's original PyCI step, kept for reproducing earlier runs ([details](Documentation/Installation.md#optional-pyci-for-ext-sqd-sqdext_sqd_expansion-pyci)).
 
 `sella` is the default geometry optimizer; swap it for `geometric` or `berny` if you set `geomopt.optimizer` to one of those.
 
@@ -89,11 +89,9 @@ The `sqd` extra is what pulls in Qiskit, `qiskit-ibm-runtime`, `qiskit-addon-sqd
 
 **Vayesta is a prerequisite, not a dependency.** No `vayesta` distribution exists on PyPI *or* conda-forge, so naming it in `pyproject.toml` only made `pip install` fail with `No matching distribution found for vayesta`. It is built from its repository, as above, which is why the conda line installs compilers. The driver imports it at module scope, so it is needed for *every* run mode — without it even `ewf-geom-opt --help` fails.
 
-**Use Python 3.10–3.13.** `pyproject.toml` says 3.10+, but the binary dependencies set the real ceiling: `h5py` has no wheel past cp314, `qc-pyci` none past cp313, and `pyscf` ships no wheels at all. On a newer interpreter pip silently switches to building them from source and dies with `error: libhdf5.so: cannot open shared object file`. Taking them from conda-forge, as above, avoids this entirely.
+**Use Python 3.10–3.13.** `pyproject.toml` says 3.10+, but the binary dependencies set the real ceiling: `h5py` has no wheel past cp314, the optional `qc-pyci` none past cp313, and `pyscf` ships no wheels at all. On a newer interpreter pip silently switches to building them from source and dies with `error: libhdf5.so: cannot open shared object file`. Taking them from conda-forge, as above, avoids this entirely.
 
-**`qc-pyci`, not `pyci`.** The `sqd` extra needs theochem's PyCI, published as `qc-pyci`. PyPI's `pyci` is an unrelated package (a CI server); both import as `pyci`, so an environment carrying the wrong one shadows the right one and ext-SQD fails only after the whole SQD loop has run. If you are upgrading an older environment, `pip uninstall -y pyci` first.
-
-> **⚠️ On macOS, `qc-pyci` installs successfully and then cannot be imported.** It ships no macOS wheels, and its sdist contains a *prebuilt Linux `_pyci.so`* instead of compiling its C++ — so pip happily repackages an ELF binary into a `macosx_arm64` wheel and `import pyci` dies with `slice is not valid mach-o file`. Building from the repository does not help (its `setup.py` compiles nothing), and the real `make` build fails against libc++. **ext-SQD is Linux-only.** On macOS set `sqd.ext_sqd: false`; PyCI is imported lazily, so everything else — plain SQD, all classical solvers, the test suite — works without it. [Details](Documentation/Installation.md#-macos-qc-pyci-cannot-be-made-to-work-so-ext-sqd-is-linux-only).
+**`qc-pyci`, not `pyci`** (only with the optional `pyci` extra). theochem's PyCI is published as `qc-pyci`. PyPI's `pyci` is an unrelated package (a CI server); both import as `pyci`, so an environment carrying the wrong one shadows the right one and `ext_sqd_expansion: pyci` fails only after the whole SQD loop has run. If you are upgrading an older environment, `pip uninstall -y pyci` first. On macOS `qc-pyci` installs and then cannot be imported ([details](Documentation/Installation.md#-macos-qc-pyci-cannot-be-made-to-work)); the default ext-SQD does not need it.
 
 ### Cloning without the 6.7 GB Trp-cage archive
 
@@ -137,7 +135,7 @@ Copying `Source/*.py` into the run folder and calling `python EWF-CI_Geom_Opt_HP
 | `isolated_casci_gradient.py` | Analytic gradients: the EWF gradient `build_ewf_grad` (integral derivatives + CPHF orbital response) and the full-system CASCI gradient `build_grad` |
 | `external_sci.py` | `SCI_SBD` solver: PySCF Selected-CI growth with the external SBD eigensolver (CPU or GPU), driven through files and per-cycle Slurm sub-jobs |
 | `cluster_ccsd.py` | `CCSD` cluster solver (semicanonical cluster orbitals, in-process) and the T1 / D1 amplitude diagnostics behind `run_task: t1_diagnostic` |
-| `sqd_solver.py` | `SQD` solver: sample-based quantum diagonalization — quantum-sampled bitstrings drive an iterative SBD subspace-recovery loop (one Slurm job per parallel batch) followed by a final ext-SQD SBD job with PyCI single-excitation augmentation |
+| `sqd_solver.py` | `SQD` solver: sample-based quantum diagonalization — quantum-sampled bitstrings drive an iterative SBD subspace-recovery loop (one Slurm job per parallel batch) followed by a final ext-SQD SBD job on the dominant determinants plus their single excitations |
 | `sqd_quantum_sampling.py` | Quantum-sampling source for `SQD`: either reuses a pre-collected `count_dict.txt` or runs an LUCJ ansatz on an IBM Quantum backend via Qiskit IBM Runtime + ffsim |
 | `zigzag_layout.py` | Heavy-hex zigzag physical-qubit layout selector used by the LUCJ ansatz when `SQD` samples on the fly |
 | `sbd_wrapper.py` | Parser for the external SBD solver's output — energies, timings, Davidson iteration counts |

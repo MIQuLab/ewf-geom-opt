@@ -59,6 +59,20 @@ produced it. Dates are the date the work landed on `main`.
   `squeue` (one call for all of the user's jobs) for jobs that ended without
   writing their status; at least 300 s apart per driver process, jittered,
   backed off after a failed query.
+- **`sqd.ext_sqd_expansion`** (`qiskit`, the default, or `pyci`): the code
+  that adds the single excitations of ext-SQD's dominant determinants.
+  `pyci` keeps the original PyCI step for reproducing earlier runs; it needs
+  the new optional `pyci` extra (`qc-pyci`, Linux only).
+
+### Changed
+
+- **ext-SQD no longer needs PyCI.** By default it adds the single excitations
+  with qiskit-addon-sqd's `fermion.enlarge_batch_from_transitions` (the
+  routine IBM's SBD examples use), so SQD with ext-SQD now also runs on
+  macOS. On four archived ext-SQD runs made with PyCI (15 orbitals /
+  18 electrons from the legacy, upstream and trim engines; 24 orbitals /
+  16 electrons) it gives the same alpha and beta strings. The `sqd` extra no
+  longer installs `qc-pyci`.
 
 ### Fixed
 
