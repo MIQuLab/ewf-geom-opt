@@ -8,8 +8,8 @@ abstract: "Geometry optimization driven by Embedded Wave Function (EWF) analytic
   a choice of geometry optimizer (geomeTRIC, PyBerny, or Sella)."
 repository-code: "https://github.com/MIQuLab/ewf-geom-opt"
 license: MIT
-version: 0.1.0
-date-released: "2026-12-21"
+version: 0.2.0
+date-released: "2026-12-30"
 
 authors:
   - family-names: Kaliakin

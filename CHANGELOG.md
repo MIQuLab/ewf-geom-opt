@@ -11,6 +11,13 @@ produced it. Dates are the date the work landed on `main`.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
+ext-SQD no longer needs PyCI, and SQD with ext-SQD now also runs on macOS;
+clusters can be assigned solvers by determinant count; opt-in binary and
+`.npy` SQD files; Slurm job-status fixes. Apart from the fixes listed below,
+default settings compute the same results as 0.1.0.
+
 ### Added
 
 - **`sqd.sbd_wf_format` / `sbd.sbd_wf_format: bin`** (default `txt`,
@@ -205,5 +212,6 @@ re-sampling is the result worth reading here.
 - `Examples/Geometry_Optimization_Runs/compare_geomopt.py`, which existed only
   to diff against `Legacy_Code/` through a hardcoded path.
 
-[Unreleased]: https://github.com/MIQuLab/ewf-geom-opt/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/MIQuLab/ewf-geom-opt/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MIQuLab/ewf-geom-opt/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MIQuLab/ewf-geom-opt/releases/tag/v0.1.0
