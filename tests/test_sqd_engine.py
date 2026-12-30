@@ -2125,13 +2125,27 @@ class TestPlainSqdFinalJob(unittest.TestCase):
         self._run(augment=False)
         self.assertEqual(len(self.jobs), 1)
 
-    def test_the_augmented_route_still_demands_pyci(self):
+    def test_the_augmented_route_needs_no_pyci_by_default(self):
+        # sqd.ext_sqd_expansion defaults to qiskit (qiskit-addon-sqd)
+        self._run(augment=True)
+        self.assertEqual(len(self.jobs), 1)
+        self.assertEqual(os.path.basename(self.jobs[0]["workdir"]),
+                         "ext_sqd_iter")
+        # 0b0011 and 0b0101 and their singles: every 2-of-4 string
+        np.testing.assert_array_equal(self.jobs[0]["strsa"], [3, 5, 6, 9, 10, 12])
+        np.testing.assert_array_equal(self.jobs[0]["strsb"], [3, 5, 6, 9, 10, 12])
+
+    def test_the_pyci_route_still_demands_pyci(self):
         if _HAVE_PYCI:
             self.skipTest("pyci installed; the ImportError path cannot fire")
         with self.assertRaises(ImportError) as ctx:
-            self._run(augment=True)
-        self.assertIn("ext_sqd: false", str(ctx.exception),
-                      "the error should point at the knob that avoids PyCI")
+            sqd_solver._run_ext_sqd(
+                {"ext_sqd_dprime_cutoff": 1.0e-5, "ext_sqd_expansion": "pyci"},
+                self.tmp, self.NORB, self.NELEC, restart=False, with_rdm=True,
+                augment=True)
+        self.assertIn("default, qiskit", str(ctx.exception),
+                      "the error should point at the setting that avoids PyCI")
+        self.assertEqual(self.jobs, [])
 
     def test_the_two_routes_use_different_directories(self):
         self._run(augment=False)

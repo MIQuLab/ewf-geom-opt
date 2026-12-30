@@ -1274,7 +1274,8 @@ def solve_cluster_sqd(cluster, cfg, sqd_workdir, cluster_h5_path=None,
        feeds them to the next iteration's configuration recovery.
     3. **ext-SQD**.  Filters the lowest-energy SQD batch by
        ``sqd.ext_sqd_dprime_cutoff`` (square-weight cutoff), augments with
-       all single excitations via PyCI, and submits ONE SBD Slurm job to
+       all single excitations (qiskit-addon-sqd, or PyCI with
+       ``sqd.ext_sqd_expansion: pyci``), and submits ONE SBD Slurm job to
        deliver the final energy and CI vector -- with ``--rdm 1`` (1-/2-RDM)
        when ``need_rdm`` is set, or ``--rdm 0`` for the CI-coefficient routes
        (which reads only the CI amplitudes, so ``dm1 = dm2 = None``).

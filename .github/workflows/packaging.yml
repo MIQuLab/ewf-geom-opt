@@ -186,6 +186,12 @@ jobs:
           python -m unittest discover -s tests
           -p 'test_sqd_regression.py' -v
 
+      - name: ext-SQD single excitations against archived PyCI runs
+        # needs qiskit-addon-sqd, which only this job installs
+        run: >
+          python -m unittest discover -s tests
+          -p 'test_ext_sqd_expansion.py' -v
+
       - name: Verify the upstream sampling boundary directly
         # Same comparison as the test above, via the generator's own CLI, so
         # a mismatch prints which cluster/stage/batch moved.

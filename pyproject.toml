@@ -26,11 +26,11 @@ keywords = ["quantum chemistry", "embedding", "EWF", "SQD", "geometry optimizati
 # Trove classifiers.  No "License ::" classifier: PEP 639 deprecated those in
 # favour of the license field above, and setuptools warns when one is present.
 # The Python list stops at 3.13 deliberately: that is the
-# real ceiling the binary dependencies impose (`qc-pyci` publishes no wheel
-# above cp313, `h5py` none above cp314), not the >=3.10 floor declared above.
-# Both Linux and macOS are listed because the classical route -- FCI / SCI /
-# SCI_SBD / FCI_SBD -- runs on either; only the `sqd` extra is Linux-only,
-# since qc-pyci ships a Linux `.so` inside its macOS wheel.  See
+# real ceiling the binary dependencies impose (`h5py` publishes no wheel above
+# cp314; the optional `pyci` extra's `qc-pyci` none above cp313), not the
+# >=3.10 floor declared above.  Both Linux and macOS are listed: every solver,
+# SQD and ext-SQD included, runs on either; only the optional `pyci` extra is
+# Linux-only, since qc-pyci ships a Linux `.so` inside its macOS wheel.  See
 # Documentation/Installation.md.
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -93,16 +93,18 @@ sqd = [
     "qiskit-addon-sqd==0.14.1",
     "ffsim",
     "rustworkx",
-    # theochem's PyCI, which `sqd_solver.py` imports as `pyci` and calls
-    # `fullci_wfn` on.  The distribution name is `qc-pyci`, NOT `pyci`: PyPI's
-    # `pyci` is an unrelated package (a continuous-integration server for
-    # GitHub and MediaWiki, last released at 0.0.4) that installs cleanly, so
-    # the mistake surfaces only when ext-SQD reaches `pyci.fullci_wfn` and
-    # raises AttributeError, after the SQD loop has already been paid for.
-    # Wheels are Linux-only (cp310-cp313 manylinux/musllinux); on macOS pip
-    # builds the sdist.  See Documentation/Installation.md.
-    "qc-pyci",
 ]
+# ext-SQD's original single-excitation step (`sqd.ext_sqd_expansion: pyci`),
+# kept for reproducing earlier runs; the default uses qiskit-addon-sqd and
+# gives the same determinants.  theochem's PyCI, imported as `pyci`.  The
+# distribution name is `qc-pyci`, NOT `pyci`: PyPI's `pyci` is an unrelated
+# package (a continuous-integration server for GitHub and MediaWiki, last
+# released at 0.0.4) that installs cleanly, so the mistake surfaces only when
+# ext-SQD reaches `pyci.fullci_wfn` and raises AttributeError, after the SQD
+# loop has already been paid for.  Wheels are Linux-only (cp310-cp313
+# manylinux/musllinux); on macOS pip builds the sdist, which does not work.
+# See Documentation/Installation.md.
+pyci = ["qc-pyci"]
 # Geometry optimizers: you only need the one you intend to run.
 sella = ["sella", "ase"]
 geometric = ["geometric"]
